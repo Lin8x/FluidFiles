@@ -1,0 +1,259 @@
+name: Release
+# On a version tag (v0.1.0), or run by hand with a tag: builds FluidTransfer for Linux
+# (.deb, AppImage, .tar.gz), Windows (installer and .zip), macOS (.dmg) and Android (.apk),
+# puts them on a GitHub release with SHA256SUMS signed in SHA256SUMS.asc, and publishes it.
+# Run by hand without a tag, it only builds everything (Android with a throwaway key) and
+# attaches the files to the run, to check that every platform still builds.
+#
+# Signing uses the RELEASE_SIGNING_KEY and RELEASE_SIGNING_PASSPHRASE secrets, which
+# scripts/release-setup.sh sets up once. Without them the release is left as a draft. The
+# Android app needs ANDROID_KEYSTORE and ANDROID_KEYSTORE_PASSWORD (scripts/android-setup.sh).
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag to release, like v0.1.0. Leave empty to only build."
+        required: false
+permissions:
+  contents: read
+env:
+  FLUTTER_VERSION: 3.50.3
+  REF: ${{ inputs.tag || github.ref }}
+  RELEASE: ${{ (github.event_name == 'push' || inputs.tag != '') && 'true' || 'false' }}
+jobs:
+  linux:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.REF }}
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - name: Build dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev libfuse2
+          curl -fsSLo "$RUNNER_TEMP/appimagetool" https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
+          chmod +x "$RUNNER_TEMP/appimagetool"
+      - name: Build
+        run: |
+          v=$(cat VERSION)
+          flutter build linux --release --build-name="$v" --dart-define=FT_VERSION="$v"
+          APPIMAGETOOL="$RUNNER_TEMP/appimagetool" bash linux/packaging/package.sh "$v"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: out/*
+          if-no-files-found: error
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.REF }}
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - name: Build
+        shell: bash
+        run: |
+          v=$(cat VERSION)
+          flutter build windows --release --build-name="$v" --dart-define=FT_VERSION="$v"
+          mkdir -p out
+          d="FluidTransfer_${v}_windows-x64"
+          cp -r build/windows/x64/runner/Release "$d"
+          cp LICENSE README.md "$d/"
+          7z a -tzip "out/$d.zip" "$d" > /dev/null
+      - name: Installer
+        shell: pwsh
+        run: |
+          $v = (Get-Content VERSION).Trim()
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress | Out-Null }
+          & $iscc "/DVersion=$v" windows\packaging\installer.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Get-ChildItem out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: out/*
+          if-no-files-found: error
+
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.REF }}
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - name: Build
+        run: |
+          v=$(cat VERSION)
+          flutter build macos --release --build-name="$v" --dart-define=FT_VERSION="$v"
+          app=build/macos/Build/Products/Release/FluidTransfer.app
+          lipo -info "$app/Contents/MacOS/FluidTransfer"
+          # Signed for running locally only (ad hoc): there's no Apple Developer ID yet.
+          codesign --force --deep --sign - "$app"
+          d=$(mktemp -d)
+          cp -R "$app" "$d/"
+          ln -s /Applications "$d/Applications"
+          mkdir -p out
+          hdiutil create -volname FluidTransfer -srcfolder "$d" -ov -format UDZO "out/FluidTransfer_${v}_macos.dmg"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos
+          path: out/*
+          if-no-files-found: error
+
+  android:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.REF }}
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - name: Build and sign
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          v=$(cat VERSION)
+          IFS=. read -r ma mi pa <<< "$v"
+          code=$((ma * 10000 + mi * 100 + pa))
+          ks="$RUNNER_TEMP/fluidtransfer.keystore"
+          if [[ "$RELEASE" == true ]]; then
+            if [[ -z "$KEYSTORE" || -z "$KEYSTORE_PASSWORD" ]]; then
+              echo "::error::No Android signing key in this repository's secrets. Run scripts/android-setup.sh once."
+              exit 1
+            fi
+            printf '%s' "$KEYSTORE" | base64 -d > "$ks"
+            name="FluidTransfer_${v}_android.apk"
+          else
+            KEYSTORE_PASSWORD=$(openssl rand -hex 16)
+            keytool -genkeypair -keystore "$ks" -storetype PKCS12 -alias fluidtransfer -keyalg EC -groupname secp256r1 \
+              -validity 30 -dname "CN=FluidTransfer test build" -storepass:env KEYSTORE_PASSWORD -noprompt
+            name="FluidTransfer_${v}_android-test.apk"
+          fi
+          export FT_KEYSTORE="$ks" FT_KEYSTORE_PASSWORD="$KEYSTORE_PASSWORD"
+          build() { flutter build apk --release --build-name="$v" --build-number="$code" --dart-define=FT_VERSION="$v"; }
+          build || { echo "Retrying the Android build in 30 seconds…"; sleep 30; build; }
+          tools="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -n 1)"
+          mkdir -p out
+          cp build/app/outputs/flutter-apk/app-release.apk "out/$name"
+          "$tools/apksigner" verify --print-certs "out/$name"
+          rm -f "$ks"
+          ls -l out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android
+          path: out/*
+          if-no-files-found: error
+
+  publish:
+    needs: [linux, windows, macos, android]
+    if: github.event_name == 'push' || inputs.tag != ''
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.REF }}
+      # The signing key is checked against the one on the default branch (a tag made before
+      # the key was added doesn't have it).
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          path: trusted
+          sparse-checkout: docs
+      - uses: actions/download-artifact@v4
+        with:
+          path: files
+          merge-multiple: true
+      - name: Release files
+        id: files
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          v=${TAG#v}
+          if [[ "$v" != "$(cat VERSION)" ]]; then echo "tag $TAG doesn't match VERSION $(cat VERSION)"; exit 1; fi
+          grep -q "^version: $v+" pubspec.yaml || { echo "pubspec.yaml version isn't $v"; exit 1; }
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          # This version's part of the changelog becomes the release notes.
+          awk -v v="$v" '/^## /{p = index($0, v) > 0; next} p' CHANGELOG.md > notes.md
+          cat >> notes.md <<NOTES
+
+          ### Which file to download
+
+          | For | File |
+          | --- | --- |
+          | Windows 10 or 11 | \`FluidTransfer_${v}_windows-x64-setup.exe\` (or the \`.zip\`, no install) |
+          | macOS 12 or newer (Intel and Apple silicon) | \`FluidTransfer_${v}_macos.dmg\` |
+          | Linux (Debian, Ubuntu, Mint) | \`FluidTransfer_${v}_amd64.deb\` |
+          | Linux (any other) | \`FluidTransfer_${v}_x86_64.AppImage\` (or the \`.tar.gz\`) |
+          | Android 7 or newer | \`FluidTransfer_${v}_android.apk\` |
+
+          The macOS app isn't notarized yet: the first time, right-click it and choose Open, or
+          allow it in System Settings → Privacy & Security.
+
+          \`SHA256SUMS\` lists every file's checksum and is signed in \`SHA256SUMS.asc\` with
+          \`fluidtransfer-release-key.asc\`.
+          NOTES
+          mkdir out
+          find files -type f -exec mv -t out {} +
+          ls -l out
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            gh release upload "$TAG" out/* --clobber
+          else
+            gh release create "$TAG" out/* --draft --verify-tag --title "FluidTransfer $v" --notes-file notes.md
+          fi
+      - name: Sign and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.files.outputs.tag }}
+          KEY: ${{ secrets.RELEASE_SIGNING_KEY }}
+          PASS: ${{ secrets.RELEASE_SIGNING_PASSPHRASE }}
+        run: |
+          if [[ -z "$KEY" || -z "$PASS" || ! -f trusted/docs/release-signing-key.asc ]]; then
+            echo "::warning::No signing key in this repository's secrets: the release stays a draft. Run scripts/release-setup.sh once."
+            exit 0
+          fi
+          export GNUPGHOME=$(mktemp -d)
+          printf '%s\n' "$KEY" | gpg --batch --import
+          # The key must be the one published in the repository.
+          gpg --batch --import trusted/docs/release-signing-key.asc
+          fpr=$(gpg --with-colons --import-options show-only --import trusted/docs/release-signing-key.asc | awk -F: '/^fpr:/{print $10; exit}')
+          gpg --with-colons --list-secret-keys "$fpr" > /dev/null
+          cd out
+          rm -f SHA256SUMS SHA256SUMS.asc
+          sha256sum -- * > SHA256SUMS
+          cat SHA256SUMS
+          gpg --batch --pinentry-mode loopback --passphrase-fd 3 --armor --local-user "$fpr" \
+            --detach-sign --output SHA256SUMS.asc SHA256SUMS 3< <(printf '%s\n' "$PASS")
+          gpg --batch --verify SHA256SUMS.asc SHA256SUMS
+          cp ../trusted/docs/release-signing-key.asc fluidtransfer-release-key.asc
+          gh release upload "$TAG" SHA256SUMS SHA256SUMS.asc fluidtransfer-release-key.asc --clobber
+          gh release edit "$TAG" --draft=false --latest
+          rm -rf "$GNUPGHOME"

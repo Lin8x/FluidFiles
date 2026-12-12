@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=FluidTransfer
+GenericName=File transfer and backup
+Comment=Move and back up anything between phones and computers
+Exec=fluidtransfer %F
+Icon=io.github.lin8x.fluidtransfer
+Terminal=false
+Categories=Utility;FileTools;Network;
+Keywords=transfer;send;backup;phone;migrate;
+StartupWMClass=fluidtransfer
