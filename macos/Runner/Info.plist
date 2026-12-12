@@ -22,6 +22,14 @@
 	<string>$(FLUTTER_BUILD_NUMBER)</string>
 	<key>LSMinimumSystemVersion</key>
 	<string>$(MACOSX_DEPLOYMENT_TARGET)</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>FluidTransfer finds your phone and other computers on your local network.</string>
+	<key>NSDesktopFolderUsageDescription</key>
+	<string>So you can send and back up your Desktop.</string>
+	<key>NSDocumentsFolderUsageDescription</key>
+	<string>So you can send and back up your Documents.</string>
+	<key>NSDownloadsFolderUsageDescription</key>
+	<string>So you can send your Downloads and save what arrives there.</string>
 	<key>NSHumanReadableCopyright</key>
 	<string>$(PRODUCT_COPYRIGHT)</string>
 	<key>NSMainNibFile</key>

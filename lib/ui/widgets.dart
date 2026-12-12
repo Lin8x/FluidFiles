@@ -142,7 +142,8 @@ class _HeroPainter extends CustomPainter {
     canvas.scale(size.width / 330);
     final linked = w.state == HeroState.linked;
     double half(bool phone) => phone ? 29 : 51;
-    final L = w.mePhone ? 78.0 : 92.0, R = w.otherPhone ? 252.0 : 236.0;
+    final both = !w.mePhone && !w.otherPhone;
+    final L = w.mePhone ? 78.0 : (both ? 80.0 : 92.0), R = w.otherPhone ? 252.0 : (both ? 250.0 : 236.0);
     final fillScreen = linked ? pal.pc : pal.bg;
 
     if (w.state == HeroState.search && !pal.calm) {

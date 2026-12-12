@@ -5,10 +5,10 @@
 // 'flutter create' template.
 
 // The application's name. By default this is also the title of the Flutter window.
-PRODUCT_NAME = fluidtransfer
+PRODUCT_NAME = FluidTransfer
 
 // The application's bundle identifier
 PRODUCT_BUNDLE_IDENTIFIER = io.github.lin8x.fluidtransfer
 
 // The copyright displayed in application information
-PRODUCT_COPYRIGHT = Copyright © 2026 io.github.lin8x. All rights reserved.
+PRODUCT_COPYRIGHT = Copyright © 2026 Lin8x. Apache-2.0.

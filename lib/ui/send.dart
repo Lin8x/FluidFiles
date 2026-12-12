@@ -445,7 +445,7 @@ class _ChooseScreenState extends State<ChooseScreen> {
                 child: _Tile(
                   icon: iconFor[c.icon] ?? Icons.folder_rounded,
                   title: c.name,
-                  sub: scans[c.id] == null ? 'Counting…' : '${countText(scans[c.id]!.files)} · ${sizeText(scans[c.id]!.bytes)}',
+                  sub: scans[c.id] == null ? 'Counting…' : scans[c.id]!.files == 0 ? 'Empty' : '${countText(scans[c.id]!.files)} · ${sizeText(scans[c.id]!.bytes)}',
                   on: on.contains(c.id),
                   onTap: () => setState(() => on.contains(c.id) ? on.remove(c.id) : on.add(c.id)),
                 ),
@@ -735,7 +735,8 @@ class _ProgressScreenState extends State<ProgressScreen> {
           TxStatus.asking => 'Waiting for you',
           TxStatus.paused => 'Paused',
           TxStatus.reconnecting => 'Reconnecting…',
-          _ => secs == null ? (t.outgoing ? 'Starting…' : 'Receiving…') : 'About ${durationText(secs)} left',
+          _ when t.total > 0 && t.done >= t.total => 'Finishing up…',
+          _ => secs == null ? (t.outgoing ? 'Starting…' : 'Receiving…') : (secs < 60 ? 'Less than a minute left' : 'About ${durationText(secs)} left'),
         };
         if (t.status == TxStatus.failed) {
           return Screen(

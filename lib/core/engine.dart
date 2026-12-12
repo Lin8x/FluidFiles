@@ -44,8 +44,8 @@ class OfferPrompt {
 
 /// Pairing from this side: shows the code until the other device says yes or no.
 class PairAttempt extends ChangeNotifier {
-  final String name;
-  final String kind;
+  String name;
+  String kind;
   String? code;
   String status = 'connecting'; // connecting | waiting | approved | declined | failed
   String? error;
@@ -298,6 +298,9 @@ class Engine extends ChangeNotifier {
       try {
         final info = await c.get('/v1/info') as Map;
         final theirFp = c.seenFingerprint!;
+        a.name = '${info['name'] ?? a.name}';
+        a.kind = '${info['kind'] ?? a.kind}';
+        a.notifyListeners();
         final nonce = randomId(), secret = randomId(32);
         final start = await c.post('/v1/pair/start', {..._hello(), 'commit': commitOf(nonce)}) as Map;
         a.code = pairCode(me.fingerprint, theirFp, nonce, start['nonce']);
@@ -745,7 +748,7 @@ class Engine extends ChangeNotifier {
         route = await _sendOne(t, peer, link, route!, i, dup);
       }
       c.close();
-      (c, route) = await connect(peer, route!.link == 'usb' ? 'usb' : link);
+      c = _client(peer, route!);
       await c.post('/v1/end', {}, q: {'t': t.id, 'status': 'done'}, timeout: const Duration(minutes: 5));
       if (settings.freeUp && t.kind == 'send' && t.verify) {
         for (final f in t.files) {

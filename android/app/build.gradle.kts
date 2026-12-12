@@ -15,7 +15,6 @@ android {
     }
 
     defaultConfig {
-        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
         applicationId = "io.github.lin8x.fluidtransfer"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
@@ -29,11 +28,24 @@ android {
         versionName = flutter.versionName
     }
 
+    // Release builds are signed with the key in FT_KEYSTORE (a PKCS12 file) when it is set,
+    // as the Release workflow does; otherwise with the debug key, for local testing.
+    val ks = System.getenv("FT_KEYSTORE")
+    signingConfigs {
+        if (ks != null) {
+            create("release") {
+                storeFile = file(ks)
+                storePassword = System.getenv("FT_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("FT_KEY_ALIAS") ?: "fluidtransfer"
+                keyPassword = System.getenv("FT_KEYSTORE_PASSWORD")
+                storeType = "pkcs12"
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = if (ks != null) signingConfigs.getByName("release") else signingConfigs.getByName("debug")
         }
     }
 }
