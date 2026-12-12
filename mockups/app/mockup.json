@@ -1,0 +1,25 @@
+{
+  "name": "app",
+  "title": "FluidTransfer app (phone + desktop)",
+  "artifact": "https://claude.ai/artifact/ViAV1X6QpbqpFTtRmD7ayY",
+  "status": "approved",
+  "approved_on": "2026-12-12",
+  "approved_version": "none yet (pre-1.0, no app code)",
+  "approved_commit": null,
+  "sources": [],
+  "screens": [
+    "Shared screens on Android and desktop: connect (auto-find, QR, code, address), match code, home, send to (any linked phone or computer), what to send (categories + hand-picked folders), folder picker, transfer options, sending, receiving, done report, new-phone checklist, backup, backup places, restore (date, items, other device), settings (grouped), how to connect, look and feel, notifications, linked devices, history, about and updates",
+    "Android notification shade, heads-up and status-bar progress chip; desktop progress toast; share menu; incoming transfer request"
+  ],
+  "notes": [
+    "Draft 1 (2026-12-10) rejected: not simple enough, UI/UX not good enough.",
+    "Draft 2 (2026-12-10): one main action per screen. Dan: much better.",
+    "Draft 3 (2026-12-12): any device to any device; hand-picked folders; explicit connection choice (auto, Wi-Fi, Wi-Fi Direct, hotspot, USB cable, USB tethering, typed address); themes and colours editor; grouped settings; black wallpaper default with periwinkle/mint; desktop uses the same screens as the phone; new logo (logo.svg); transfer notifications; duplicate handling, verify, free-space check, transfer report, item restore, backup places.",
+    "Draft 3.1: the app never changes Wi-Fi; 'Turn on Wi-Fi' became 'Open Wi-Fi settings'; connection type moved to Settings.",
+    "Draft 4 (2026-12-12): Apple-style icon (water drop with two-way arrows on a blue gradient); default colour Fluid (#0a84ff / #64d2ff); Wi-Fi / USB cable / USB tethering chosen while connecting and asked on each send by default; duplicate files asked each time by default; calmer USB feedback in the connection bar; 'Where received files are saved' with sort-or-one-folder; onboarding with Android, macOS, Windows and Linux permission prompts.",
+    "Draft 4.1\u20134.2: logo options without liquid (Swap, Devices, Bridge, F monogram); no link-first step: Send finds nearby devices, a new device checks a 6-digit code once, then it's one tap; connecting by address is only a small link for other networks.",
+    "Approved by Dan on 2026-12-12 (draft 4.2). Logo: Swap option in use by default; Dan has not picked between the four options yet.",
+    "Real sources to be listed here once the native screens are built."
+  ],
+  "approved_artifact_version": "1797107649-8650"
+}

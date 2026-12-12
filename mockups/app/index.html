@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FluidTransfer mockup</title>
+<meta name="claude:search" content="Clickable prototype of FluidTransfer, an app that moves and backs up data between phones and computers in any direction, with no account. An Android phone and a matching desktop window share one design on a black wallpaper: pick a device to send to, flip on what to send or pick folders by hand, choose Wi-Fi, Wi-Fi Direct, USB cable or tethering, and watch a water-fill progress circle and live notifications. Includes backup and restore, a theme and colour editor, grouped settings and the app icon.">
+<link rel="icon" href="logo.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto+Flex:opsz,wght@8..144,400;8..144,500;8..144,600;8..144,700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@20..48,300..600,0..1,0&display=block">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="bar">
+  <div class="brand"><span id="brandLogo"></span><div><h1>FluidTransfer</h1><p>Clickable mockup · draft 4</p></div></div>
+  <div class="tools">
+    <div class="seg" role="group" aria-label="Show">
+      <button data-g="view" data-v="phone">Phone</button>
+      <button data-g="view" data-v="desk">Computer</button>
+      <button data-g="view" data-v="both">Both</button>
+    </div>
+    <label class="sim"><span>Try</span>
+      <select id="sim">
+        <option value="">a situation…</option>
+        <option value="first">First time opening the app (onboarding)</option>
+        <option value="none">Nothing found nearby</option>
+        <option value="wifioff">Wi-Fi is off</option>
+        <option value="usb">Plug in a USB cable</option>
+        <option value="notif">Show the transfer notifications</option>
+        <option value="drop">Connection drops mid-transfer</option>
+        <option value="incoming">New phone sends to this phone</option>
+        <option value="bfail">Last night’s backup failed</option>
+        <option value="share">Share photos from another app</option>
+        <option value="look">Open Look and feel</option>
+        <option value="reset">Start over</option>
+      </select>
+    </label>
+  </div>
+</header>
+
+<main class="stage">
+  <figure class="dev" id="phoneWrap">
+    <div class="phone"><div class="scr" id="phone"></div></div>
+    <figcaption>Android phone</figcaption>
+  </figure>
+  <figure class="dev" id="deskWrap">
+    <div class="win" id="desk"></div>
+    <figcaption>Windows, macOS and Linux computer</figcaption>
+  </figure>
+</main>
+
+<section class="brandband" aria-label="Logo options">
+  <div class="icons" id="icons"></div>
+  <p>Logo options. Tap one to use it everywhere in the mockup. Each is shown on black, on light, and as the one-colour notification icon.</p>
+</section>
+
+<footer class="foot">Made-up people, devices and numbers. Nothing is sent anywhere; codes and addresses are samples. Click the phone’s status bar to pull down notifications. <kbd>Esc</kbd> goes back.</footer>
+<input type="file" id="files" multiple hidden>
+<script src="app.js"></script>
+</body>
+</html>

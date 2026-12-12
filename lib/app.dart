@@ -1,0 +1,152 @@
+import 'dart:async';
+
+import 'package:material_ui/material_ui.dart';
+
+import 'core/engine.dart';
+import 'core/transfer.dart';
+import 'core/util.dart';
+import 'ui/home.dart';
+import 'ui/onboarding.dart';
+import 'ui/send.dart';
+import 'ui/theme.dart';
+import 'ui/widgets.dart';
+
+final engine = Engine();
+final navKey = GlobalKey<NavigatorState>();
+
+Route<T> fade<T>(Widget page) => PageRouteBuilder<T>(
+      pageBuilder: (_, _, _) => page,
+      transitionDuration: const Duration(milliseconds: 220),
+      reverseTransitionDuration: const Duration(milliseconds: 180),
+      transitionsBuilder: (_, a, _, child) => FadeTransition(
+        opacity: CurvedAnimation(parent: a, curve: Curves.easeOut),
+        child: SlideTransition(position: Tween(begin: const Offset(.04, 0), end: Offset.zero).animate(CurvedAnimation(parent: a, curve: Curves.easeOutCubic)), child: child),
+      ),
+    );
+
+class FluidApp extends StatefulWidget {
+  const FluidApp({super.key});
+  @override
+  State<FluidApp> createState() => _FluidAppState();
+}
+
+class _FluidAppState extends State<FluidApp> with WidgetsBindingObserver {
+  Object? _pairShown;
+  Object? _offerShown;
+  Transfer? _followed;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    engine.addListener(_onEngine);
+    engine.notifier.onTap = _openCurrent;
+  }
+
+  @override
+  void didChangePlatformBrightness() => setState(() {});
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState s) {
+    if (s == AppLifecycleState.resumed) {
+      engine.discovery.search();
+      engine.maybeAutoBackup();
+    }
+  }
+
+  void _openCurrent() {
+    final t = engine.current;
+    if (t != null && t.active) navKey.currentState?.push(fade(ProgressScreen(t)));
+  }
+
+  void _onEngine() {
+    setState(() {});
+    final ctx = navKey.currentContext;
+    if (ctx == null) return;
+    final pp = engine.pairPrompt;
+    if (pp != null && _pairShown != pp) {
+      _pairShown = pp;
+      _showPair(ctx, pp);
+    }
+    final op = engine.offerPrompt;
+    if (op != null && _offerShown != op) {
+      _offerShown = op;
+      _showOffer(ctx, op);
+    }
+    // Something started arriving: show its progress, like the mockup's receiving screen.
+    final t = engine.current;
+    if (t != null && !t.outgoing && t.active && _followed != t && t.link != 'folder') {
+      _followed = t;
+      navKey.currentState?.push(fade(ProgressScreen(t)));
+    }
+  }
+
+  Future<void> _showPair(BuildContext ctx, PairPrompt pp) async {
+    final yes = await showSheet<bool>(ctx, dismissible: false, (c) {
+      final pal = c.pal;
+      return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        SheetTitle('Connect ${pp.name}?'),
+        const Sub('Check it shows the same number.'),
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          child: Text(pp.code, textAlign: TextAlign.center, style: TextStyle(fontSize: 46, fontWeight: FontWeight.w600, letterSpacing: 2, color: pal.ink, fontFeatures: const [FontFeature.tabularFigures()])),
+        ),
+        Sub('It will be able to send files to this ${engine.kind} and back up here.'),
+        const SizedBox(height: 14),
+        Btn('Connect', big: true, onTap: () => Navigator.of(c).pop(true)),
+        const SizedBox(height: 8),
+        Btn('Not this one', kind: BtnKind.text, onTap: () => Navigator.of(c).pop(false)),
+      ]);
+    });
+    if (!pp.answer.isCompleted) pp.answer.complete(yes == true);
+    if (yes == true && ctx.mounted) snack(ctx, 'Connected to ${pp.name}', icon: Icons.link_rounded);
+  }
+
+  Future<void> _showOffer(BuildContext ctx, OfferPrompt op) async {
+    final yes = await showSheet<bool>(ctx, dismissible: false, (c) {
+      final enough = op.free < 0 || op.free >= op.bytes;
+      return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        SheetTitle('${op.peerName} wants to send'),
+        Sub('${op.title} · ${countText(op.files)} files · ${sizeText(op.bytes)}'),
+        const SizedBox(height: 8),
+        if (op.free >= 0)
+          Note(
+            icon: enough ? Icons.sd_card_rounded : Icons.sd_card_alert_rounded,
+            kind: enough ? NoteKind.info : NoteKind.err,
+            text: enough ? 'This ${engine.kind} has ${sizeText(op.free)} free. Enough room.' : 'Only ${sizeText(op.free)} free here. Not enough room for all of it.',
+          ),
+        Btn('Accept', big: true, onTap: () => Navigator.of(c).pop(true)),
+        const SizedBox(height: 8),
+        Btn('Decline', kind: BtnKind.text, onTap: () => Navigator.of(c).pop(false)),
+      ]);
+    });
+    if (!op.answer.isCompleted) op.answer.complete(yes == true);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final pal = Pal.from(engine.settings.theme, MediaQuery.platformBrightnessOf(context));
+    return PalScope(
+      pal: pal,
+      child: MaterialApp(
+        title: 'FluidTransfer',
+        debugShowCheckedModeBanner: false,
+        navigatorKey: navKey,
+        theme: pal.theme(),
+        builder: (context, child) => PalScope(pal: pal, child: child!),
+        home: engine.settings.onboarded ? const HomeScreen() : const WelcomeScreen(),
+      ),
+    );
+  }
+}
+
+/// Rebuilds when the engine (or a transfer) changes.
+class Watch extends StatelessWidget {
+  final Listenable? also;
+  final WidgetBuilder builder;
+  const Watch({super.key, this.also, required this.builder});
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(listenable: also == null ? engine : Listenable.merge([engine, also]), builder: (c, _) => builder(c));
+}
+
+void unawaitedSafe(Future<void> f) => unawaited(f.catchError((_) {}));
