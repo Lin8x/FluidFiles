@@ -5,7 +5,7 @@ downloads are on each [release page](https://github.com/Lin8x/FluidTransfer/rele
 
 ## Unreleased
 
-## 0.1.0 (2026-12-12)
+## 0.1.0 (2026-12-13)
 
 The first release, for Linux, Windows, macOS and Android.
 
