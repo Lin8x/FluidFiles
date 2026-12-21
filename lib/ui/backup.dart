@@ -7,6 +7,7 @@ import '../core/backup.dart';
 import '../core/categories.dart';
 import '../core/store.dart';
 import '../core/util.dart';
+import 'layout.dart';
 import 'send.dart';
 import 'theme.dart';
 import 'widgets.dart';
@@ -42,9 +43,7 @@ class _BackupScreenState extends State<BackupScreen> {
       final inc = engine.backupCatIds;
       final left = cats.where((c) => !inc.contains(c.id)).toList();
       final placeName = s.backupPlaces.isEmpty ? null : s.backupPlaces.map((b) => b.name).join(', ');
-      return Screen(
-        top: TopBar(title: 'Back up this ${engine.kind}'),
-        body: [
+      final summary = <Widget>[
           if (s.lastBackupError != null && s.backupPlaces.isNotEmpty) Note(icon: Icons.sync_problem_rounded, kind: NoteKind.err, title: 'The last backup didn’t finish', text: '${s.lastBackupError} It tries again later, or back up now.'),
           Padding(
             padding: const EdgeInsets.fromLTRB(4, 8, 4, 18),
@@ -71,7 +70,8 @@ class _BackupScreenState extends State<BackupScreen> {
             ]),
           ),
           Btn(starting || engine.backingUp ? 'Getting ready…' : 'Back up now', icon: Icons.backup_rounded, big: true, onTap: starting || (engine.current?.active ?? false) ? null : _now),
-          const SizedBox(height: 16),
+      ];
+      final options = <Widget>[
           Group(children: [
             Row1(icon: Icons.schedule_rounded, title: 'Back up automatically', sub: s.autoBackup ? (isPhone ? 'Once a day, when FluidTransfer is open' : 'Every day; missed runs catch up when the app opens') : 'Off', trail: Toggle(s.autoBackup, (v) {
               s.autoBackup = v;
@@ -82,7 +82,23 @@ class _BackupScreenState extends State<BackupScreen> {
             Row1(icon: Icons.history_rounded, title: 'Restore', sub: 'Everything or some of it, from any date', chevron: true, onTap: () => Navigator.of(context).push(fade(const RestoreScreen()))),
           ]),
           Sub('Backups from your other devices are kept in ${engine.backupHomeLabel}.'),
-        ],
+      ];
+      // Two columns when the window has room: what's backed up beside how.
+      final columns = context.shape.twoPane && MediaQuery.sizeOf(context).width >= Breakpoints.wide;
+      return Screen(
+        id: 'backup',
+        wide: columns,
+        fill: false,
+        top: TopBar(title: 'Back up this ${engine.kind}'),
+        body: columns
+            ? [
+                Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: summary)),
+                  const SizedBox(width: 24),
+                  Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: options)),
+                ]),
+              ]
+            : [...summary, const SizedBox(height: 16), ...options],
       );
     });
   }

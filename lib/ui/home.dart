@@ -10,7 +10,8 @@ import '../core/transfer.dart';
 import '../core/util.dart';
 import 'backup.dart';
 import 'send.dart';
-import 'settings.dart';
+import 'layout.dart';
+import 'shell.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
@@ -68,7 +69,10 @@ class _HomeScreenState extends State<HomeScreen> {
         sub: backupSub,
         subColor: backupFailed ? pal.err : null,
         chevron: true,
-        onTap: () => Navigator.of(context).push(fade(const BackupScreen())),
+        onTap: () {
+          final shell = AppShell.maybeOf(context);
+          shell == null ? Navigator.of(context).push(fade(const BackupScreen())) : shell.select(1);
+        },
       );
 
       Widget conn;
@@ -81,30 +85,55 @@ class _HomeScreenState extends State<HomeScreen> {
         conn = _ConnBar(icon: Icons.radar_rounded, title: 'Ready when you are', sub: 'Tap Send and it finds your devices nearby', plain: true);
       }
 
-      final body = <Widget>[
-        Expanded(child: Center(child: DevicesHero(state: other != null ? HeroState.linked : HeroState.idle, mePhone: isPhone, otherPhone: other?.kind == 'phone' || (other == null && !isPhone)))),
-        conn,
-        sendCard,
-        backupCard,
-        if (isDesktop) ...[
-          const SizedBox(height: 12),
-          _DropZone(
-            dragging: dragging,
-            text: other != null ? 'Or drop files and folders here to send them to ${other.name}' : 'Or drop files and folders here, then pick where they go',
-            onChoose: _choose,
+      final shape = context.shape;
+      final hero = DevicesHero(state: other != null ? HeroState.linked : HeroState.idle, mePhone: isPhone, otherPhone: other?.kind == 'phone' || (other == null && !isPhone));
+      final drop = isDesktop
+          ? _DropZone(
+              dragging: dragging,
+              text: other != null ? 'Or drop files and folders here to send them to ${other.name}' : 'Or drop files and folders here, then pick where they go',
+              onChoose: _choose,
+            )
+          : null;
+      final actions = <Widget>[conn, sendCard, backupCard, if (drop != null) ...[const SizedBox(height: 12), drop]];
+
+      // Same parts in every shape; only where they sit changes.
+      final List<Widget> body;
+      if (!shape.decorations) {
+        // Very short: the picture goes first, the actions keep the height.
+        body = [
+          conn,
+          if (MediaQuery.sizeOf(context).width >= Breakpoints.medium)
+            Row(crossAxisAlignment: CrossAxisAlignment.start, children: [Expanded(child: sendCard), const SizedBox(width: 12), Expanded(child: backupCard)])
+          else ...[sendCard, backupCard],
+          if (drop != null) ...[const SizedBox(height: 12), drop],
+        ];
+      } else if (shape == WindowShape.narrowTall || shape == WindowShape.medium) {
+        body = [Expanded(child: Center(child: hero)), ...actions];
+      } else {
+        // Side by side: the picture, the actions and, on very wide windows, recent transfers.
+        body = [
+          Expanded(
+            child: Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
+              Expanded(child: Center(child: Padding(padding: const EdgeInsets.all(12), child: hero))),
+              const SizedBox(width: 28),
+              SizedBox(width: 420, child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.stretch, children: actions)),
+              if (shape.threePane) ...[const SizedBox(width: 28), const SizedBox(width: Breakpoints.sidePane, child: _Recent())],
+            ]),
           ),
-        ],
-      ];
+        ];
+      }
 
       final screen = Screen(
-        top: SizedBox(
-          height: 60,
+        id: 'home',
+        wide: true,
+        top: AnimatedContainer(
+          duration: context.layoutAnim,
+          height: shape.short ? 48 : 60,
           child: Row(children: [
             const SizedBox(width: 20),
-            const Logo(size: 30),
+            Logo(size: shape.short ? 24 : 30),
             const SizedBox(width: 10),
-            Expanded(child: Text('FluidTransfer', style: TextStyle(fontSize: 21, fontWeight: FontWeight.w600, color: pal.ink))),
-            IconBtn(icon: Icons.settings_rounded, label: 'Settings', onTap: () => Navigator.of(context).push(fade(const SettingsScreen()))),
+            Expanded(child: Text('FluidTransfer', style: TextStyle(fontSize: shape.short ? 18 : 21, fontWeight: FontWeight.w600, color: pal.ink))),
             const SizedBox(width: 8),
           ]),
         ),
@@ -167,6 +196,7 @@ class _Action extends StatelessWidget {
   Widget build(BuildContext context) {
     final pal = context.pal;
     final fg = primary ? pal.onP : pal.ink;
+    final short = context.shape.short;
     Widget card() => Padding(
           padding: const EdgeInsets.only(top: 12),
           child: Material(
@@ -176,11 +206,11 @@ class _Action extends StatelessWidget {
               onTap: onTap,
               customBorder: RoundedRectangleBorder(borderRadius: BorderRadius.circular(pal.r1)),
               child: Padding(
-                padding: const EdgeInsets.all(18),
+                padding: EdgeInsets.all(short ? 12 : 18),
                 child: Row(children: [
                   Container(
-                    width: 52,
-                    height: 52,
+                    width: short ? 44 : 52,
+                    height: short ? 44 : 52,
                     decoration: BoxDecoration(color: fg.withValues(alpha: .13), borderRadius: BorderRadius.circular(18)),
                     child: icon == null ? Padding(padding: const EdgeInsets.all(15), child: CircularProgressIndicator(strokeWidth: 2.6, color: fg)) : Icon(icon, size: 28, color: iconColor ?? fg),
                   ),
@@ -224,6 +254,38 @@ class _DropZone extends StatelessWidget {
         Btn('Choose', kind: BtnKind.tonal, small: true, onTap: onChoose),
       ]),
     );
+  }
+}
+
+/// The last few transfers, beside the actions on very wide windows.
+class _Recent extends StatelessWidget {
+  const _Recent();
+  @override
+  Widget build(BuildContext context) {
+    final pal = context.pal;
+    final h = engine.store.history.take(5).toList();
+    void all() {
+      final shell = AppShell.maybeOf(context);
+      if (shell == null) return;
+      shell.settingsDetail.value = 'history';
+      shell.select(2);
+    }
+
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisAlignment: MainAxisAlignment.center, children: [
+      const H3('Recent'),
+      if (h.isEmpty)
+        Group(children: [Row1(icon: Icons.swap_vert_rounded, title: 'Nothing sent yet', sub: 'Your transfers show up here')])
+      else
+        Group(children: [
+          for (final e in h)
+            Row1(
+              lead: Icon(e.status == 'failed' ? Icons.error_rounded : e.outgoing ? Icons.arrow_upward_rounded : Icons.arrow_downward_rounded, color: e.status == 'failed' ? pal.err : pal.mut),
+              title: e.title,
+              sub: '${e.outgoing ? 'To' : 'From'} ${e.peerName} · ${dayText(e.when)}',
+            ),
+        ]),
+      Align(alignment: Alignment.centerRight, child: Btn('See all', kind: BtnKind.plain, small: true, onTap: all)),
+    ]);
   }
 }
 

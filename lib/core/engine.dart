@@ -19,7 +19,7 @@ import 'usb.dart';
 import 'util.dart';
 import 'worker.dart';
 
-const kVersion = String.fromEnvironment('FT_VERSION', defaultValue: '0.1.0');
+const kVersion = String.fromEnvironment('FT_VERSION', defaultValue: '0.2.0');
 
 /// Someone wants to link with this device; shown as "Connect X?" with the code.
 class PairPrompt {
@@ -137,6 +137,13 @@ class Engine extends ChangeNotifier {
     if (Platform.isAndroid) _watchUsbFromPhone();
     _backupTimer = Timer.periodic(const Duration(minutes: 15), (_) => maybeAutoBackup());
     Future.delayed(const Duration(seconds: 20), maybeAutoBackup);
+  }
+
+  /// Loads the saved state only: no server, no finding devices, no timers. For screen tests.
+  @visibleForTesting
+  Future<void> initForScreens({required String stateDir}) async {
+    await store.load(override: stateDir);
+    discovery = Discovery(hello: _hello, selfId: me.id);
   }
 
   Map<String, dynamic> _hello() => {'ft': 1, 't': 'hello', 'id': me.id, 'name': settings.deviceName, 'kind': kind, 'os': osName, 'port': port, 'fp': me.fingerprint};

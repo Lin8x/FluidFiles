@@ -5,9 +5,10 @@ import 'package:material_ui/material_ui.dart';
 import 'core/engine.dart';
 import 'core/transfer.dart';
 import 'core/util.dart';
-import 'ui/home.dart';
 import 'ui/onboarding.dart';
+import 'ui/layout.dart';
 import 'ui/send.dart';
+import 'ui/shell.dart';
 import 'ui/theme.dart';
 import 'ui/widgets.dart';
 
@@ -133,8 +134,9 @@ class _FluidAppState extends State<FluidApp> with WidgetsBindingObserver {
         debugShowCheckedModeBanner: false,
         navigatorKey: navKey,
         theme: pal.theme(),
-        builder: (context, child) => PalScope(pal: pal, child: child!),
-        home: engine.settings.onboarded ? const HomeScreen() : const WelcomeScreen(),
+        // The window shape is worked out once here, for every screen, sheet and dialog.
+        builder: (context, child) => PalScope(pal: pal, child: AdaptiveLayout(child: child!)),
+        home: engine.settings.onboarded ? const AppShell() : const WelcomeScreen(),
       ),
     );
   }

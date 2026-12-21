@@ -14,6 +14,7 @@ import '../core/platform.dart';
 import '../core/store.dart';
 import '../core/transfer.dart';
 import '../core/util.dart';
+import 'layout.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
@@ -82,7 +83,23 @@ class _SendToScreenState extends State<SendToScreen> {
             _DevCard(icon: deviceIcon(n.kind, n.os), name: n.name, sub: 'New · you’ll check a code once', linked: false, onTap: () => _pickNew(n)),
       ];
 
+      final shape = context.shape;
+      // More columns of devices on wider windows; the picture hides on very short ones.
+      final cols = shape.threePane ? 3 : shape.sidebar ? 2 : 1;
+      List<Widget> grid(List<Widget> items) => cols == 1
+          ? items
+          : [
+              for (var i = 0; i < items.length; i += cols)
+                Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  for (var j = i; j < i + cols; j++) ...[
+                    if (j > i) const SizedBox(width: 10),
+                    Expanded(child: j < items.length ? items[j] : const SizedBox()),
+                  ],
+                ]),
+            ];
       return Screen(
+        id: 'send-to',
+        wide: cols > 1,
         top: const TopBar(title: 'Send to'),
         body: [
           if (widget.paths != null) Lede('${widget.paths!.length == 1 ? p.basename(widget.paths!.first) : '${widget.paths!.length} items'}. Pick where it goes.') else const Lede('Open FluidTransfer on the other phone or computer and it shows up here.'),
@@ -93,20 +110,22 @@ class _SendToScreenState extends State<SendToScreen> {
               d.search();
             })
           else if (searching) ...[
-            Padding(padding: const EdgeInsets.fromLTRB(0, 10, 0, 18), child: Center(child: DevicesHero(state: HeroState.search, mePhone: isPhone, otherPhone: !isPhone))),
+            if (shape.decorations) Padding(padding: const EdgeInsets.fromLTRB(0, 10, 0, 18), child: Center(child: DevicesHero(state: HeroState.search, mePhone: isPhone, otherPhone: !isPhone))),
             const Pill('Looking nearby…', live: true),
           ] else if (cards.isEmpty) ...[
-            Padding(padding: const EdgeInsets.fromLTRB(0, 6, 0, 10), child: Center(child: DevicesHero(state: HeroState.idle, mePhone: isPhone, otherPhone: !isPhone))),
+            if (shape.decorations) Padding(padding: const EdgeInsets.fromLTRB(0, 6, 0, 10), child: Center(child: DevicesHero(state: HeroState.idle, mePhone: isPhone, otherPhone: !isPhone))),
             Note(icon: Icons.travel_explore_rounded, title: 'Nothing found yet', text: 'Is FluidTransfer open on the other device, on the same Wi-Fi? A USB cable works too.', action: 'Look again', onAction: d.search),
           ] else ...[
             const H3('Nearby'),
-            ...cards,
+            ...grid(cards),
             const Padding(padding: EdgeInsets.fromLTRB(0, 4, 0, 10), child: Pill('Still looking…', live: true)),
           ],
           if (away.isNotEmpty && !searching) ...[
             const H3('Not nearby'),
-            for (final peer in away)
-              Opacity(opacity: .55, child: _DevCard(icon: deviceIcon(peer.kind, peer.os), name: peer.name, sub: peer.lastSeen == null ? 'Not seen yet' : 'Last seen ${agoText(peer.lastSeen!)}', linked: true, onTap: () => _pickLinked(peer))),
+            ...grid([
+              for (final peer in away)
+                Opacity(opacity: .55, child: _DevCard(icon: deviceIcon(peer.kind, peer.os), name: peer.name, sub: peer.lastSeen == null ? 'Not seen yet' : 'Last seen ${agoText(peer.lastSeen!)}', linked: true, onTap: () => _pickLinked(peer))),
+            ]),
           ],
           const Spacer(),
           LinkBtn('Device on another network? Connect by address', onTap: () => Navigator.of(context).push(fade(ConnectAddressScreen(paths: widget.paths)))),
@@ -260,6 +279,7 @@ class _ConnectAddressScreenState extends State<ConnectAddressScreen> {
   Widget build(BuildContext context) {
     final pal = context.pal;
     return Screen(
+      id: 'connect-address',
       top: const TopBar(title: 'Connect another way'),
       body: [
         Seg(labels: const ['Type an address', 'This device'], index: tab, onChanged: (i) => setState(() => tab = i)),
@@ -267,8 +287,10 @@ class _ConnectAddressScreenState extends State<ConnectAddressScreen> {
           const Lede('For devices on another network, like over Tailscale or your own VPN.'),
           const Sub('Address and port'),
           TextField(
+            key: const ValueKey('address-field'),
             controller: ctl,
             autofocus: true,
+            scrollPadding: const EdgeInsets.all(80),
             keyboardType: TextInputType.url,
             onSubmitted: (_) => _connect(),
             style: TextStyle(fontSize: 17, color: pal.ink),
@@ -418,6 +440,8 @@ class _ChooseScreenState extends State<ChooseScreen> {
     final t = total;
     final tooBig = free != null && free! >= 0 && t > free!;
     return Screen(
+      id: 'choose',
+      fill: false,
       top: TopBar(title: 'What to send?', action: IconBtn(icon: Icons.tune_rounded, label: 'Transfer options', onTap: () => showTransferOptions(context))),
       body: [
         Padding(
@@ -800,7 +824,7 @@ class DoneScreen extends StatelessWidget {
     final groups = t.groups.entries.toList()..sort((a, b) => b.value.compareTo(a.value));
     final peer = engine.store.peers[t.peerId];
     return Screen(
-      top: const SizedBox(height: 60),
+      top: SizedBox(height: context.shape.short ? 12 : 60),
       body: [
         const BigCheck(),
         Title1(t.kind == 'backup' ? 'Backed up' : t.kind == 'restore' ? 'Restored' : sender ? 'All done' : 'Received', center: true),

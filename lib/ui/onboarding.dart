@@ -7,7 +7,8 @@ import 'package:url_launcher/url_launcher.dart';
 import '../app.dart';
 import '../core/discovery.dart';
 import '../core/platform.dart';
-import 'home.dart';
+import 'layout.dart';
+import 'shell.dart';
 import 'widgets.dart';
 
 class WelcomeScreen extends StatelessWidget {
@@ -19,10 +20,10 @@ class WelcomeScreen extends StatelessWidget {
       body: [
         Expanded(
           child: Center(
-            child: Column(mainAxisSize: MainAxisSize.min, children: const [
-              Logo(size: 112),
-              SizedBox(height: 20),
-              Title1('Move anything between your devices', center: true),
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              // The big logo is decoration: it shrinks on short windows and goes on very short ones.
+              if (context.shape.decorations) ...[Logo(size: context.shape.short ? 64 : 112), SizedBox(height: context.shape.short ? 10 : 20)],
+              const Title1('Move anything between your devices', center: true),
             ]),
           ),
         ),
@@ -141,10 +142,13 @@ class _PermsScreenState extends State<PermsScreen> with WidgetsBindingObserver {
     engine.settings.onboarded = true;
     await engine.save();
     if (!mounted) return;
-    if (widget.fromSettings) {
+    final pane = PaneScope.maybeOf(context);
+    if (pane != null) {
+      pane.onClose();
+    } else if (widget.fromSettings) {
       Navigator.of(context).pop();
     } else {
-      Navigator.of(context).pushAndRemoveUntil(fade(const HomeScreen()), (_) => false);
+      Navigator.of(context).pushAndRemoveUntil(fade(const AppShell()), (_) => false);
     }
   }
 

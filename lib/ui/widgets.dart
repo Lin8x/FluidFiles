@@ -2,7 +2,8 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
-import '../core/util.dart';
+import 'layout.dart';
+import 'shell.dart';
 import 'theme.dart';
 
 const iconFor = <String, IconData>{
@@ -258,9 +259,10 @@ class _WaterCircleState extends State<WaterCircle> with SingleTickerProviderStat
     } else if (!_c.isAnimating) {
       _c.repeat();
     }
-    return LayoutBuilder(builder: (context, box) {
-      final s = math.min(240.0, box.maxWidth * .74);
-      return Center(
+    // Sized from the window (not from the parent) so screens can measure it; smaller when short.
+    final win = MediaQuery.sizeOf(context);
+    final s = math.min(240.0, math.min(win.width * .6, math.max(120.0, win.height * .34)));
+    return Center(
         child: SizedBox.square(
           dimension: s,
           child: TweenAnimationBuilder<double>(
@@ -282,7 +284,6 @@ class _WaterCircleState extends State<WaterCircle> with SingleTickerProviderStat
           ),
         ),
       );
-    });
   }
 }
 
@@ -358,7 +359,8 @@ class _RingPainter extends CustomPainter {
 
 // ------------------------------------------------------------------ building blocks
 
-/// The top bar: back, title, an optional action.
+/// The top bar: back, title, an optional action. Compact when the window is short. The back
+/// button shows only when there is somewhere to go back to.
 class TopBar extends StatelessWidget {
   final String title;
   final Widget? action;
@@ -368,13 +370,18 @@ class TopBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final pal = context.pal;
-    return SizedBox(
-      height: 60,
+    final short = context.shape.short;
+    final pane = PaneScope.maybeOf(context);
+    final canPop = ModalRoute.of(context)?.canPop ?? false;
+    final VoidCallback? goBack = onBack ?? (canPop ? () => Navigator.of(context).maybePop() : pane?.onBack);
+    return AnimatedContainer(
+      duration: context.layoutAnim,
+      height: short ? 48 : 60,
       child: Row(children: [
         const SizedBox(width: 8),
-        if (back) IconBtn(icon: Icons.arrow_back_rounded, label: 'Back', onTap: onBack ?? () => Navigator.of(context).maybePop()),
+        if (back && goBack != null) IconBtn(icon: Icons.arrow_back_rounded, label: 'Back', onTap: goBack) else const SizedBox(width: 6),
         const SizedBox(width: 6),
-        Expanded(child: Text(title, style: TextStyle(fontSize: 22, fontWeight: FontWeight.w500, color: pal.ink), overflow: TextOverflow.ellipsis)),
+        Expanded(child: Text(title, style: TextStyle(fontSize: short ? 19 : 22, fontWeight: FontWeight.w500, color: pal.ink), overflow: TextOverflow.ellipsis, maxLines: 1)),
         ?action,
         const SizedBox(width: 8),
       ]),
@@ -388,44 +395,80 @@ class IconBtn extends StatelessWidget {
   final VoidCallback onTap;
   const IconBtn({super.key, required this.icon, required this.label, required this.onTap});
   @override
-  Widget build(BuildContext context) => IconButton(onPressed: onTap, tooltip: label, icon: Icon(icon, color: context.pal.ink), iconSize: 24, padding: const EdgeInsets.all(12));
+  Widget build(BuildContext context) => IconButton(
+        onPressed: onTap,
+        tooltip: label,
+        icon: Icon(icon, color: context.pal.ink),
+        iconSize: 24,
+        padding: const EdgeInsets.all(12),
+        constraints: const BoxConstraints(minWidth: Breakpoints.touch, minHeight: Breakpoints.touch),
+      );
 }
 
 /// A screen: top bar, scrolling body, and buttons kept at the bottom.
+///
+/// Every screen scrolls, so nothing is ever pushed off a short window. When the window is short
+/// the buttons scroll with the content instead of taking height from it, and the body keeps
+/// clear of the on-screen keyboard. Content stops growing at a readable width ([wide] screens
+/// may use more of it for columns).
 class Screen extends StatelessWidget {
   final Widget? top;
   final List<Widget> body;
   final List<Widget> foot;
   final bool scroll;
+  final bool wide;
+
+  /// The body has [Expanded] or [Spacer] parts that fill the window when it's tall enough.
+  final bool fill;
+
+  /// Remembers the scroll position under this name, also across layout changes.
+  final String? id;
   final CrossAxisAlignment align;
-  const Screen({super.key, this.top, required this.body, this.foot = const [], this.scroll = true, this.align = CrossAxisAlignment.stretch});
+  const Screen({super.key, this.top, required this.body, this.foot = const [], this.scroll = true, this.wide = false, this.fill = true, this.id, this.align = CrossAxisAlignment.stretch});
+
+  static double maxWidthFor(WindowShape shape, {bool wide = false}) {
+    if (!wide) return Breakpoints.readable;
+    return switch (shape) {
+      WindowShape.veryWide => Breakpoints.readableVeryWide,
+      WindowShape.wide || WindowShape.shortWide => Breakpoints.readableWide,
+      _ => Breakpoints.readable,
+    };
+  }
+
   @override
   Widget build(BuildContext context) {
     final pal = context.pal;
-    final content = Column(crossAxisAlignment: align, children: body);
+    final shape = context.shape;
+    final footInBody = shape.short && foot.isNotEmpty;
+    final pad = shape.short ? 16.0 : 20.0;
+    final footer = Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [for (final (i, f) in foot.indexed) Padding(padding: EdgeInsets.only(top: i == 0 ? 0 : 8), child: f)]);
+    final kids = [...body, if (footInBody) Padding(padding: const EdgeInsets.only(top: 12), child: footer)];
+    final content = Column(crossAxisAlignment: align, mainAxisSize: fill ? MainAxisSize.max : MainAxisSize.min, children: kids);
+    final key = id == null ? null : PageStorageKey<String>('scroll:$id');
     return Scaffold(
       backgroundColor: pal.bg,
       body: SafeArea(
         child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 720),
+          child: AnimatedContainer(
+            duration: context.layoutAnim,
+            constraints: BoxConstraints(maxWidth: maxWidthFor(shape, wide: wide)),
             child: MediaQuery(
               data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(pal.textScale)),
               child: Column(children: [
-                top ?? const SizedBox(height: 12),
+                top ?? SizedBox(height: shape.short ? 8 : 12),
                 Expanded(
                   child: scroll
                       ? LayoutBuilder(builder: (context, box) => SingleChildScrollView(
-                            padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
-                            child: ConstrainedBox(constraints: BoxConstraints(minHeight: box.maxHeight - 20), child: IntrinsicHeight(child: content)),
+                            key: key,
+                            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.manual,
+                            padding: EdgeInsets.fromLTRB(pad, 0, pad, pad),
+                            child: fill
+                                ? ConstrainedBox(constraints: BoxConstraints(minHeight: math.max(0, box.maxHeight - pad)), child: IntrinsicHeight(child: content))
+                                : content,
                           ))
-                      : Padding(padding: const EdgeInsets.fromLTRB(20, 0, 20, 20), child: content),
+                      : Padding(padding: EdgeInsets.fromLTRB(pad, 0, pad, pad), child: content),
                 ),
-                if (foot.isNotEmpty)
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 8, 20, 14),
-                    child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [for (final (i, f) in foot.indexed) Padding(padding: EdgeInsets.only(top: i == 0 ? 0 : 8), child: f)]),
-                  ),
+                if (foot.isNotEmpty && !footInBody) Padding(padding: EdgeInsets.fromLTRB(pad, 8, pad, 14), child: footer),
               ]),
             ),
           ),
@@ -442,7 +485,7 @@ class Title1 extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.symmetric(vertical: 8),
-        child: Text(text, textAlign: center ? TextAlign.center : TextAlign.start, style: TextStyle(fontSize: 30, height: 1.12, fontWeight: FontWeight.w600, letterSpacing: -.6, color: context.pal.ink)),
+        child: Text(text, textAlign: center ? TextAlign.center : TextAlign.start, style: TextStyle(fontSize: context.shape.short ? 24 : 30, height: 1.12, fontWeight: FontWeight.w600, letterSpacing: -.6, color: context.pal.ink)),
       );
 }
 
@@ -743,7 +786,8 @@ class Av extends StatelessWidget {
   }
 }
 
-/// A sheet that slides up on a phone and shows as a centred card on a computer.
+/// A sheet that slides up from the bottom on a narrow window and shows as a centred card
+/// otherwise. Either way it scrolls and keeps clear of the keyboard.
 Future<T?> showSheet<T>(BuildContext context, Widget Function(BuildContext) build, {bool dismissible = true}) {
   final pal = context.pal;
   Widget wrap(BuildContext c) => PalScope(
@@ -756,17 +800,18 @@ Future<T?> showSheet<T>(BuildContext context, Widget Function(BuildContext) buil
           ),
         ),
       );
-  if (isDesktop) {
+  if (!context.shape.bottomSheets) {
     return showDialog<T>(
       context: context,
       barrierDismissible: dismissible,
       barrierColor: Colors.black.withValues(alpha: .55),
       builder: (c) => Dialog(
+        insetPadding: EdgeInsets.symmetric(horizontal: 24, vertical: c.shape.short ? 8 : 24),
         backgroundColor: pal.s1,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(pal.r1)),
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 560),
-          child: SingleChildScrollView(padding: const EdgeInsets.fromLTRB(20, 20, 20, 24), child: wrap(c)),
+          child: SingleChildScrollView(padding: EdgeInsets.fromLTRB(20, c.shape.short ? 14 : 20, 20, c.shape.short ? 16 : 24), child: wrap(c)),
         ),
       ),
     );

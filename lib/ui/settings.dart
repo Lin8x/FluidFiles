@@ -11,7 +11,9 @@ import '../core/store.dart';
 import '../core/util.dart';
 import 'backup.dart';
 import 'onboarding.dart';
+import 'layout.dart';
 import 'send.dart';
+import 'shell.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
@@ -23,15 +25,96 @@ const _methods = [
   ('tether', 'USB tethering', 'A network over the cable. Turn on in Settings › Hotspot and tethering', Icons.settings_ethernet_rounded),
 ];
 
-class SettingsScreen extends StatelessWidget {
+/// The settings pages that open from the list.
+Widget settingsPage(String id) => switch (id) {
+      'devices' => const DevicesScreen(),
+      'history' => const HistoryScreen(),
+      'look' => const LookScreen(),
+      'notif' => const NotifScreen(),
+      'perms' => const PermsScreen(fromSettings: true),
+      _ => const AboutScreen(),
+    };
+
+/// Settings: the list, and the page picked from it. Side by side when the window has room,
+/// one over the other when it doesn't. Which page is open is kept by the app shell, so it
+/// stays open when the window changes shape.
+class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
+  @override
+  State<SettingsScreen> createState() => _SettingsScreenState();
+}
+
+class _SettingsScreenState extends State<SettingsScreen> {
+  ValueNotifier<String?>? _own;
+  ValueNotifier<String?> get _detail => AppShell.maybeOf(context)?.settingsDetail ?? (_own ??= ValueNotifier(null));
+  final _listKey = GlobalKey(debugLabel: 'settings-list');
+  final _pageKeys = <String, GlobalKey>{};
+
+  @override
+  void dispose() {
+    _own?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final shell = AppShell.maybeOf(context);
+    final detail = _detail;
+    return ValueListenableBuilder<String?>(
+      valueListenable: detail,
+      builder: (context, id, _) => LayoutBuilder(builder: (context, box) {
+        final two = context.shape.twoPane && box.maxWidth >= Breakpoints.listPane * 2;
+        void close() => detail.value = null;
+        final list = KeyedSubtree(
+          key: shell?.settingsListKey ?? _listKey,
+          child: _SettingsList(selected: two ? id : null, open: (v) => detail.value = v),
+        );
+        final page = id == null
+            ? null
+            : KeyedSubtree(
+                key: shell?.detailKey(id) ?? _pageKeys.putIfAbsent(id, GlobalKey.new),
+                child: PaneScope(onBack: two ? null : close, onClose: close, child: settingsPage(id)),
+              );
+        if (two) {
+          final pal = context.pal;
+          return ColoredBox(
+            color: pal.bg,
+            child: Row(children: [
+              SizedBox(width: box.maxWidth >= 1100 ? Breakpoints.listPane + 60 : Breakpoints.listPane, child: list),
+              VerticalDivider(width: 1, thickness: 1, color: pal.line),
+              Expanded(
+                child: page ??
+                    Screen(body: [
+                      const Spacer(),
+                      Icon(Icons.settings_rounded, size: 48, color: pal.mut),
+                      const Sub('Pick a setting to see it here.', center: true),
+                      const Spacer(),
+                    ]),
+              ),
+            ]),
+          );
+        }
+        return Stack(fit: StackFit.expand, children: [
+          Offstage(offstage: page != null, child: TickerMode(enabled: page == null, child: list)),
+          ?page,
+        ]);
+      }),
+    );
+  }
+}
+
+class _SettingsList extends StatelessWidget {
+  final String? selected;
+  final void Function(String) open;
+  const _SettingsList({required this.selected, required this.open});
   @override
   Widget build(BuildContext context) {
     return Watch(builder: (context) {
       final s = engine.settings;
       final t = s.theme;
-      void go(Widget w) => Navigator.of(context).push(fade(w));
+      final sel = selected;
       return Screen(
+        id: 'settings-list',
         top: const TopBar(title: 'Settings'),
         body: [
           const H3('This device'),
@@ -41,7 +124,7 @@ class SettingsScreen extends StatelessWidget {
           const H3('Connection'),
           Group(children: [
             Row1(lead: const Bub(Icons.cable_rounded), title: 'Connection type', sub: _methods.firstWhere((m) => m.$1 == s.method, orElse: () => _methods.first).$2, chevron: true, onTap: () => showSheet(context, (c) => const _MethodSheet())),
-            Row1(lead: const Bub(Icons.devices_rounded), title: 'Your devices', sub: engine.linked.isEmpty ? 'None yet' : '${engine.linked.length} connected before', chevron: true, onTap: () => go(const DevicesScreen())),
+            Row1(lead: const Bub(Icons.devices_rounded), title: 'Your devices', sub: engine.linked.isEmpty ? 'None yet' : '${engine.linked.length} connected before', chevron: true, selected: sel == 'devices', onTap: () => open('devices')),
             Row1(lead: const Bub(Icons.radar_rounded), title: 'Visible to devices nearby', sub: 'On the networks you’re on', trail: Toggle(s.discoverable, (v) {
               s.discoverable = v;
               engine.save();
@@ -55,21 +138,24 @@ class SettingsScreen extends StatelessWidget {
               engine.save();
             })),
             Row1(lead: const Bub(Icons.folder_rounded, second: true), title: 'Where received files are saved', sub: s.save == 'sort' ? (isPhone ? 'Sorted: photos to Pictures, music to Music…' : 'Sorted: photos to Pictures, music to Music…') : 'All in one folder', chevron: true, onTap: () => showSheet(context, (c) => const _SaveSheet())),
-            Row1(lead: const Bub(Icons.swap_vert_rounded, second: true), title: 'History', sub: 'What you’ve sent and received', chevron: true, onTap: () => go(const HistoryScreen())),
+            Row1(lead: const Bub(Icons.swap_vert_rounded, second: true), title: 'History', sub: 'What you’ve sent and received', chevron: true, selected: sel == 'history', onTap: () => open('history')),
           ]),
           const H3('Backup'),
           Group(children: [
-            Row1(lead: const Bub(Icons.cloud_done_rounded), title: 'Backup', sub: s.autoBackup ? 'Automatic' : 'Manual', chevron: true, onTap: () => go(const BackupScreen())),
+            Row1(lead: const Bub(Icons.cloud_done_rounded), title: 'Backup', sub: s.autoBackup ? 'Automatic' : 'Manual', chevron: true, onTap: () {
+              final shell = AppShell.maybeOf(context);
+              shell == null ? Navigator.of(context).push(fade(const BackupScreen())) : shell.select(1);
+            }),
           ]),
           const H3('Look and feel'),
           Group(children: [
-            Row1(lead: const Bub(Icons.palette_rounded, second: true), title: 'Theme and colours', sub: presets[t.preset]?.$1 ?? 'Custom', chevron: true, onTap: () => go(const LookScreen())),
-            Row1(lead: const Bub(Icons.wallpaper_rounded, second: true), title: 'Wallpaper', sub: const {'black': 'Black', 'dark': 'Dark', 'light': 'Light', 'system': 'Match system'}[t.wall], chevron: true, onTap: () => go(const LookScreen())),
+            Row1(lead: const Bub(Icons.palette_rounded, second: true), title: 'Theme and colours', sub: presets[t.preset]?.$1 ?? 'Custom', chevron: true, selected: sel == 'look', onTap: () => open('look')),
+            Row1(lead: const Bub(Icons.wallpaper_rounded, second: true), title: 'Wallpaper', sub: const {'black': 'Black', 'dark': 'Dark', 'light': 'Light', 'system': 'Match system'}[t.wall], chevron: true, onTap: () => open('look')),
           ]),
           const H3('Notifications and permissions'),
           Group(children: [
-            Row1(lead: const Bub(Icons.notifications_rounded), title: 'Notifications', sub: 'Progress while sending, and when done', chevron: true, onTap: () => go(const NotifScreen())),
-            Row1(lead: const Bub(Icons.verified_user_rounded), title: 'Permissions', sub: 'What FluidTransfer is allowed to do', chevron: true, onTap: () => go(const PermsScreen(fromSettings: true))),
+            Row1(lead: const Bub(Icons.notifications_rounded), title: 'Notifications', sub: 'Progress while sending, and when done', chevron: true, selected: sel == 'notif', onTap: () => open('notif')),
+            Row1(lead: const Bub(Icons.verified_user_rounded), title: 'Permissions', sub: 'What FluidTransfer is allowed to do', chevron: true, selected: sel == 'perms', onTap: () => open('perms')),
           ]),
           const H3('Privacy and security'),
           Group(children: [
@@ -77,7 +163,7 @@ class SettingsScreen extends StatelessWidget {
           ]),
           const H3('About'),
           Group(children: [
-            Row1(lead: const Bub(Icons.info_rounded), title: 'About and updates', sub: 'Version $kVersion', chevron: true, onTap: () => go(const AboutScreen())),
+            Row1(lead: const Bub(Icons.info_rounded), title: 'About and updates', sub: 'Version $kVersion', chevron: true, selected: sel == 'about', onTap: () => open('about')),
             Row1(lead: const Bub(Icons.help_rounded), title: 'Help and feedback', chevron: true, onTap: () => launchUrl(Uri.parse('https://github.com/Lin8x/FluidTransfer#readme'))),
           ]),
         ],
