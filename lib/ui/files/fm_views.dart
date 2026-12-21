@@ -48,7 +48,9 @@ class FilesView extends StatelessWidget {
     final ctl = host.ctl;
     final c = context.fm;
     if (pane.loading && pane.visible.isEmpty) {
-      return Center(child: SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2, color: c.mut)));
+      return Center(
+        child: SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2, color: c.mut)),
+      );
     }
     if (pane.error != null) return _Empty(icon: Icons.folder_off_rounded, title: pane.error!, sub: '');
     if (pane.visible.isEmpty && ctl.view != ViewMode.columns) {

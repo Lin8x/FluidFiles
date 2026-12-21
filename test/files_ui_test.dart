@@ -64,7 +64,7 @@ void main() {
             pal: pal,
             child: AdaptiveLayout(child: w!),
           ),
-          home: FileManager(start: home, home: home, trash: Trash(p.join(tmp.path, 'Trash')), dirs: {'documents': docs, 'pictures': pics, 'downloads': p.join(home, 'Downloads')}),
+          home: FileManager(start: home, home: home, trash: Trash(p.join(tmp.path, 'Trash')), dirs: {'documents': docs, 'pictures': pics, 'downloads': p.join(home, 'Downloads')}, systemLook: false),
         ),
       ),
     );

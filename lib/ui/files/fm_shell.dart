@@ -9,6 +9,7 @@ import 'package:path/path.dart' as p;
 import '../../app.dart';
 import '../../core/platform.dart';
 import '../../core/store.dart';
+import '../../files/icon_theme.dart';
 import '../../files/item.dart';
 import '../../files/kinds.dart';
 import '../../files/ops.dart';
@@ -19,6 +20,7 @@ import 'controller.dart';
 import 'fm_apps.dart';
 import 'fm_bars.dart';
 import 'fm_details.dart';
+import 'fm_icons.dart';
 import 'fm_sidebar.dart';
 import 'fm_theme.dart';
 import 'fm_views.dart';
@@ -38,7 +40,10 @@ class FileManager extends StatefulWidget {
   final Map<String, String>? dirs;
   final String? home;
 
-  const FileManager({super.key, this.start, this.trash, this.dirs, this.home});
+  /// System icons and real thumbnails (screen tests turn them off so they look the same everywhere).
+  final bool systemLook;
+
+  const FileManager({super.key, this.start, this.trash, this.dirs, this.home, this.systemLook = true});
   @override
   State<FileManager> createState() => FileManagerState();
 }
@@ -72,6 +77,16 @@ class FileManagerState extends State<FileManager> implements FmHost, SidebarHost
     );
     ctl.asker = _askConflict;
     ctl.init();
+    FmLook.system = widget.systemLook;
+    final special = <String, String>{ctl.home: 'user-home'};
+    for (final v in ctl.dirs.values) {
+      final name = SystemIcons.specialFolder(v, ctl.dirs, ctl.home);
+      if (name != null) special[v] = name;
+    }
+    SystemIcons.special = special;
+    if (widget.systemLook && SystemIcons.instance == null) {
+      SystemIcons.load().then((_) => _onCtl());
+    }
     ctl.addListener(_onCtl);
     engine.addListener(_onCtl);
   }

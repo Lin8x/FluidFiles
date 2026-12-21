@@ -208,7 +208,9 @@ class DeviceView extends StatelessWidget {
       builder: (context, _) {
         final Peer? peer = engine.store.peers[id];
         if (peer == null) {
-          return Center(child: Text('This device isn’t linked any more.', style: TextStyle(color: c.mut)));
+          return Center(
+            child: Text('This device isn’t linked any more.', style: TextStyle(color: c.mut)),
+          );
         }
         final online = engine.isOnline(peer.id);
         return Center(
