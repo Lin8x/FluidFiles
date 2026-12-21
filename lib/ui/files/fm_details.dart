@@ -22,7 +22,7 @@ class QuickAction {
 class DetailsPane extends StatefulWidget {
   final FmHost host;
   final List<QuickAction> Function(List<FsItem> sel) actions;
-  final List<(String, Widget)> Function(FsItem it) statusRows;
+  final List<(String, Widget)> Function(BuildContext context, FsItem it) statusRows;
   const DetailsPane({super.key, required this.host, required this.actions, required this.statusRows});
   @override
   State<DetailsPane> createState() => _DetailsPaneState();
@@ -69,7 +69,7 @@ class _DetailsPaneState extends State<DetailsPane> {
         if (it.kind == Kind.image) _Dimensions(it.path),
         if (more) ...[_Accessed(it.path), _Row('Where', it.parent), if (it.isLink) _Link(it.path)],
       ]);
-      final st = widget.statusRows(it);
+      final st = widget.statusRows(context, it);
       if (st.isNotEmpty) {
         kids.add(const _H5('Status'));
         for (final (l, v) in st) {

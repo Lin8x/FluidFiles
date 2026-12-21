@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:fluidtransfer/app.dart';
+import 'package:fluidtransfer/files/status.dart';
 import 'package:fluidtransfer/files/trash.dart';
 import 'package:fluidtransfer/ui/files/controller.dart';
 import 'package:fluidtransfer/ui/files/fm_shell.dart';
@@ -54,7 +55,7 @@ void main() {
     }
   }
 
-  Future<void> open(WidgetTester t, {Size size = const Size(1400, 860)}) async {
+  Future<void> open(WidgetTester t, {Size size = const Size(1400, 860), EncryptionService encryption = const NoEncryption(), BackupScope Function()? backup}) async {
     setWindow(t, size);
     final pal = Pal.from(engine.settings.theme, Brightness.dark);
     await t.pumpWidget(
@@ -66,7 +67,15 @@ void main() {
             pal: pal,
             child: AdaptiveLayout(child: w!),
           ),
-          home: FileManager(start: home, home: home, trash: Trash(p.join(tmp.path, 'Trash')), dirs: {'documents': docs, 'pictures': pics, 'downloads': p.join(home, 'Downloads')}, systemLook: false),
+          home: FileManager(
+            start: home,
+            home: home,
+            trash: Trash(p.join(tmp.path, 'Trash')),
+            dirs: {'documents': docs, 'pictures': pics, 'downloads': p.join(home, 'Downloads')},
+            systemLook: false,
+            encryption: encryption,
+            backupScope: backup,
+          ),
         ),
       ),
     );
@@ -361,4 +370,53 @@ void main() {
     expect(colors().rowSelInactive, const Color(0xFF3A3A3C));
     await finish(t);
   });
+
+  testWidgets('the Status column, badges and Details pane show backup and encryption', (t) async {
+    final last = DateTime.now().subtract(const Duration(days: 2));
+    await t.runAsync(() => File(p.join(home, 'Notes.txt')).setLastModified(DateTime(2025)));
+    await open(
+      t,
+      encryption: _FakeLocks({p.join(home, 'Budget 2026.xlsx')}),
+      backup: () => BackupScope(roots: [home], last: last),
+    );
+    expect(find.text('Status'), findsOneWidget);
+    expect(_iconLabelled('Locked'), findsWidgets, reason: 'the encrypted spreadsheet');
+    expect(_iconLabelled('Backed up'), findsWidgets, reason: 'Notes.txt is older than the last backup');
+    expect(_iconLabelled('Not backed up'), findsWidgets, reason: 'files made after the last backup');
+    expect(find.text('Backed up'), findsWidgets, reason: 'the open folder, in the status bar');
+    await click(t, find.text('Notes.txt'));
+    expect(find.text('Backup'), findsWidgets, reason: 'a Status row in the Details pane');
+    fm(t).ctl.setView(ViewMode.icons);
+    await idle(t);
+    expect(_iconLabelled('Locked'), findsWidgets, reason: 'a badge on the icon');
+    await finish(t);
+  });
+
+  testWidgets('Settings › Features turns features off', (t) async {
+    await open(t);
+    expect(find.text('Nearby'), findsOneWidget);
+    await t.tap(find.text('Settings').last);
+    await idle(t);
+    await t.tap(find.text('Features').last);
+    await idle(t);
+    expect(find.text('Open as a file manager'), findsOneWidget);
+    final row = find.ancestor(of: find.text('Send to nearby devices'), matching: find.byType(Row)).first;
+    await t.tap(find.descendant(of: row, matching: find.byType(Switch)));
+    await idle(t, 6);
+    expect(engine.settings.feature('send'), isFalse);
+    expect(find.text('Nearby'), findsNothing, reason: 'gone from the sidebar');
+    engine.settings.featuresOff = {};
+    await finish(t);
+  });
 }
+
+class _FakeLocks implements EncryptionService {
+  final Set<String> locked;
+  _FakeLocks(this.locked);
+  @override
+  bool get available => true;
+  @override
+  Lock? stateOf(String path) => locked.contains(path) ? Lock.locked : null;
+}
+
+Finder _iconLabelled(String label) => find.byWidgetPredicate((w) => w is Icon && w.semanticLabel == label);

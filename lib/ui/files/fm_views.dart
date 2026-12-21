@@ -9,6 +9,7 @@ import '../../files/item.dart';
 import '../../files/kinds.dart';
 import 'controller.dart';
 import 'fm_icons.dart';
+import 'fm_status.dart';
 import 'fm_theme.dart';
 import 'fm_widgets.dart';
 
@@ -777,15 +778,32 @@ class _IconsView extends StatelessWidget {
 class BigIcon extends StatelessWidget {
   final FsItem item;
   final double size;
-  const BigIcon(this.item, {super.key, required this.size});
+
+  /// Backup and encryption badges in the corner.
+  final bool badges;
+  const BigIcon(this.item, {super.key, required this.size, this.badges = true});
   @override
-  Widget build(BuildContext context) => item.kind.visual
-      ? FileIcon(item, size: size)
-      : SizedBox(
-          width: size,
-          height: size * .84,
-          child: Center(child: FileIcon(item, size: size * .72)),
-        );
+  Widget build(BuildContext context) {
+    final icon = item.kind.visual
+        ? FileIcon(item, size: size)
+        : SizedBox(
+            width: size,
+            height: size * .84,
+            child: Center(child: FileIcon(item, size: size * .72)),
+          );
+    if (!badges || size < 40) return icon;
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        icon,
+        Positioned(
+          right: item.kind.visual ? 4 : size * .1,
+          bottom: 4,
+          child: StatusBadges(item: item, size: size),
+        ),
+      ],
+    );
+  }
 }
 
 // ------------------------------------------------------------------ columns

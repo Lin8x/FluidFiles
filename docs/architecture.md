@@ -16,6 +16,8 @@ system calls differ (`lib/core/platform.dart`, and `MainActivity.kt` on Android)
 | `lib/core/store.dart` | This device's identity, linked devices, settings and history. |
 | `lib/core/categories.dart` | What "Photos", "Documents" and the rest mean on each system. |
 | `lib/ui/` | The screens, built from the mockup in `mockups/app/`. |
+| `lib/files/` | The file manager's file work: listing, copy and move on a background isolate with name-clash answers, the trash (freedesktop.org layout), undo, drives and folders, system icons (MIME database plus icon theme), thumbnails, backup status. |
+| `lib/ui/files/` | The file manager window on computers, built from `mockups/files/` (draft 12): `fm_shell.dart` (window, commands, keys, fitting the window), `controller.dart` (tabs, panes, history, selection), `fm_views.dart` (Details, List, Icons, Columns, Gallery), `fm_sidebar.dart`, `fm_details.dart`, `fm_status.dart`, `fm_apps.dart` (Nearby, Activity and the app's own screens inside the window). |
 | `lib/ui/layout.dart` | Window shapes and every breakpoint the layout switches at. |
 | `lib/ui/shell.dart` | The app frame: bottom bar, rail or sidebar around one navigator per place. |
 | `test/engine_test.dart` | Two engines talking over real HTTPS on this machine. |
@@ -51,6 +53,23 @@ window.
 Golden images are rendered with the app's own font (`flutter_test_config.dart` loads Roboto Flex
 and the Material icons) and compared with a 0.5 % tolerance. After a deliberate change:
 `flutter test --update-goldens --tags golden`.
+
+## The file manager
+
+On Linux, Windows and macOS the app opens as a file manager (`FileManager`, switchable in
+Settings › Features); phones keep the tabbed `AppShell`. Its sidebar holds the FluidTransfer
+places, which open the existing screens inside the window in their own navigators.
+
+Every change to files goes through `FileOps`, which records an undo step for it. Copies run on
+a background isolate with pause and cancel; name clashes are all asked about before anything
+is written. Deleting moves to the trash: on Linux the same freedesktop.org trash the desktop
+uses (`~/.local/share/Trash`, or `.Trash-<uid>` on other drives); on Windows and macOS a trash
+folder in the app's data for now.
+
+The window follows the mockup's width rules (labels fold below 1150 px, the Details pane hides
+below 980, the sidebar becomes a rail below 820 and a button below 480); Details columns drop
+by pane width. Backup status comes from the backup settings (which folders, the last backup);
+encryption isn't built yet, so nothing shows as encrypted.
 
 ## Finding devices
 

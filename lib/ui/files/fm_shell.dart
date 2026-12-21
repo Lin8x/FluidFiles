@@ -13,7 +13,9 @@ import '../../files/icon_theme.dart';
 import '../../files/item.dart';
 import '../../files/kinds.dart';
 import '../../files/ops.dart';
+import '../../core/categories.dart';
 import '../../files/places.dart';
+import '../../files/status.dart';
 import '../../files/trash.dart';
 import '../send.dart';
 import 'controller.dart';
@@ -22,6 +24,7 @@ import 'fm_bars.dart';
 import 'fm_details.dart';
 import 'fm_icons.dart';
 import 'fm_sidebar.dart';
+import 'fm_status.dart';
 import 'fm_theme.dart';
 import 'fm_views.dart';
 import 'fm_widgets.dart';
@@ -43,7 +46,13 @@ class FileManager extends StatefulWidget {
   /// System icons and real thumbnails (screen tests turn them off so they look the same everywhere).
   final bool systemLook;
 
-  const FileManager({super.key, this.start, this.trash, this.dirs, this.home, this.systemLook = true});
+  /// Encryption for the Status column and badges. Not built yet: nothing is encrypted.
+  final EncryptionService encryption;
+
+  /// Which folders backups cover (from the backup settings by default). Tests pass their own.
+  final BackupScope Function()? backupScope;
+
+  const FileManager({super.key, this.start, this.trash, this.dirs, this.home, this.systemLook = true, this.encryption = const NoEncryption(), this.backupScope});
   @override
   State<FileManager> createState() => FileManagerState();
 }
@@ -107,13 +116,33 @@ class FileManagerState extends State<FileManager> implements FmHost, SidebarHost
 
   // ------------------------------------------------------------ host
 
-  @override
-  bool get statusColumn => false;
+  /// What backups cover right now, from Settings › Backup.
+  BackupScope _backupScope() {
+    final f = widget.backupScope;
+    if (f != null) return f();
+    final s = engine.settings;
+    final ids = engine.backupCatIds.toSet();
+    return BackupScope(
+      roots: [
+        for (final cat in categoriesForThisDevice())
+          if (ids.contains(cat.id)) ...cat.roots,
+      ],
+      last: s.lastBackup,
+      running: engine.backingUp,
+      hasPlaces: s.backupPlaces.isNotEmpty,
+    );
+  }
+
+  bool get _showBackup => engine.settings.feature('backup');
+  bool get _showLock => engine.settings.feature('encrypt') && widget.encryption.available;
 
   @override
-  Widget statusCell(FsItem it, {required bool onSel, bool words = true}) => const SizedBox.shrink();
+  bool get statusColumn => _showBackup || _showLock;
 
-  List<(String, Widget)> statusRows(FsItem it) => const [];
+  @override
+  Widget statusCell(FsItem it, {required bool onSel, bool words = true}) => StatusCell(item: it, onSelection: onSel, words: words);
+
+  List<(String, Widget)> _statusRows(BuildContext ctx, FsItem it) => statusRows(ctx, it, lastBackup: engine.settings.lastBackup);
 
   @override
   int? folderCount(FsItem it) => ctl.counts[it.path];
@@ -211,7 +240,12 @@ class FileManagerState extends State<FileManager> implements FmHost, SidebarHost
     );
   }
 
-  Future<void> encrypt() => showNotYet(context, icon: Icons.lock_rounded, title: 'Encrypt', text: 'Encryption isn’t built yet.');
+  Future<void> encrypt() => showNotYet(
+    context,
+    icon: Icons.lock_rounded,
+    title: 'Encrypt',
+    text: 'Encryption isn’t built yet. Nothing has been changed. When it is, encrypted files and folders show a lock in the Status column and on their icons.',
+  );
 
   void convertMenu() {
     final s = _sel.where((i) => !i.isDir).toList();
@@ -519,7 +553,9 @@ class FileManagerState extends State<FileManager> implements FmHost, SidebarHost
             onKeyEvent: _onKey,
             child: Material(
               color: c.bg,
-              child: SafeArea(child: _frame(context, c)),
+              child: SafeArea(
+                child: FmStatus(backup: _showBackup ? _backupScope() : null, encryption: widget.encryption, showBackup: _showBackup, showLock: _showLock, child: _frame(context, c)),
+              ),
             ),
           ),
         ),
@@ -583,7 +619,7 @@ class FileManagerState extends State<FileManager> implements FmHost, SidebarHost
       children: [
         if (!_noSidebar) FmSidebar(host: this, rail: _rail),
         Expanded(child: l.isApp ? _app(l) : _panes(c)),
-        if (ctl.detailsPane && detailsFit && l.hasFiles) DetailsPane(host: this, actions: _quickActions, statusRows: statusRows),
+        if (ctl.detailsPane && detailsFit && l.hasFiles) DetailsPane(host: this, actions: _quickActions, statusRows: _statusRows),
       ],
     );
     return Stack(
@@ -825,6 +861,25 @@ class FileManagerState extends State<FileManager> implements FmHost, SidebarHost
         left.add(Text('${sel.length} selected${bytes > 0 ? ' · ${fileSize(bytes)}' : ''}'));
       }
       if (ctl.clip != null) left.add(Text('${ctl.clip!.paths.length} on the clipboard (${ctl.clip!.cut ? 'cut' : 'copy'})'));
+      final here0 = ctl.here;
+      if (here0 != null && _showBackup) {
+        final st = _backupScope().stateOf(FsItem(path: here0, name: p.basename(here0), isDir: true, size: 0, modified: DateTime(0)));
+        if (st != null) {
+          final (icon, color) = backupLook(st, c);
+          left.add(
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(icon, size: 13, color: color),
+                const SizedBox(width: 4),
+                Flexible(
+                  child: Text(st == BackupState.ok ? 'Backed up' : st.label, style: TextStyle(color: st == BackupState.old ? c.warn : null)),
+                ),
+              ],
+            ),
+          );
+        }
+      }
       if (ctl.view == ViewMode.icons) {
         right.add(
           SizedBox(

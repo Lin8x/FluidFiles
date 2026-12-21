@@ -32,6 +32,7 @@ Widget settingsPage(String id) => switch (id) {
       'look' => const LookScreen(),
       'notif' => const NotifScreen(),
       'perms' => const PermsScreen(fromSettings: true),
+      'features' => const FeaturesScreen(),
       _ => const AboutScreen(),
     };
 
@@ -120,6 +121,17 @@ class _SettingsList extends StatelessWidget {
           const H3('This device'),
           Group(children: [
             Row1(lead: const Bub(Icons.badge_rounded), title: 'Name', sub: s.deviceName, chevron: true, onTap: () => _rename(context)),
+          ]),
+          const H3('Features'),
+          Group(children: [
+            Row1(
+              lead: const Bub(Icons.toggle_on_rounded, second: true),
+              title: 'Features',
+              sub: '${isDesktop ? (s.fileManager ? 'File manager · ' : 'Simple app · ') : ''}${5 - s.featuresOff.length} of 5 on',
+              chevron: true,
+              selected: sel == 'features',
+              onTap: () => open('features'),
+            ),
           ]),
           const H3('Connection'),
           Group(children: [
@@ -424,6 +436,60 @@ class NotifScreen extends StatelessWidget {
             await engine.notifier.requestPermission();
             await engine.notifier.done('All done · 41.4 GB sent', 'Everything is on your other device, every file checked. (This is a sample.)');
           }),
+        ],
+      );
+    });
+  }
+}
+
+// ------------------------------------------------------------------ features
+
+/// Turns parts of the app on and off. Switched-off features leave the file manager's sidebar,
+/// command bar, menus and Status column.
+class FeaturesScreen extends StatelessWidget {
+  const FeaturesScreen({super.key});
+
+  static const features = [
+    ('send', 'Send to nearby devices', 'Nearby, Share and dropping files on a device', Icons.cell_tower_rounded, false),
+    ('backup', 'Backup', 'Backups, and the backup status of files', Icons.backup_rounded, false),
+    ('convert', 'Convert files', 'Turn files into other formats. Not built yet', Icons.autorenew_rounded, true),
+    ('encrypt', 'Encryption', 'Lock files and folders. Not built yet', Icons.lock_rounded, true),
+    ('auto', 'Automations', 'Rules that move and back up files by themselves. Not built yet', Icons.bolt_rounded, true),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    return Watch(builder: (context) {
+      final s = engine.settings;
+      return Screen(
+        top: const TopBar(title: 'Features'),
+        body: [
+          if (isDesktop)
+            Group(children: [
+              Row1(
+                lead: const Bub(Icons.folder_copy_rounded),
+                title: 'Open as a file manager',
+                sub: 'Browse, copy and send files in one window. Off: the simple Send and Backup screens',
+                trail: Toggle(s.fileManager, (v) async {
+                  s.fileManager = v;
+                  await engine.save();
+                  navKey.currentState?.pushAndRemoveUntil(fade(homeScreen()), (_) => false);
+                }),
+              ),
+            ]),
+          Group(children: [
+            for (final (id, title, sub, icon, preview) in features)
+              Row1(
+                lead: Bub(icon, second: preview),
+                title: title,
+                sub: sub,
+                trail: Toggle(s.feature(id), (v) {
+                  v ? s.featuresOff.remove(id) : s.featuresOff.add(id);
+                  engine.save();
+                }),
+              ),
+          ]),
+          const Sub('Turning a feature off hides it. Nothing is deleted.', center: true),
         ],
       );
     });
