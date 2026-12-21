@@ -148,7 +148,7 @@ class _PermsScreenState extends State<PermsScreen> with WidgetsBindingObserver {
     } else if (widget.fromSettings) {
       Navigator.of(context).pop();
     } else {
-      Navigator.of(context).pushAndRemoveUntil(fade(const AppShell()), (_) => false);
+      Navigator.of(context).pushAndRemoveUntil(fade(homeScreen()), (_) => false);
     }
   }
 

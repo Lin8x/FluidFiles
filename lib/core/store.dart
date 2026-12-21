@@ -134,6 +134,17 @@ class Settings {
   DateTime? lastUpdateCheck;
   Set<String> checklist = {};
 
+  /// Computers open in the file manager (the approved mockup in `mockups/files/`).
+  bool fileManager = true;
+
+  /// Features turned off in Settings › Features: send, convert, backup, encrypt, auto.
+  Set<String> featuresOff = {};
+
+  /// The file manager's view choices: view, sort, hidden files, details pane, icon size.
+  Map<String, dynamic> fm = {};
+
+  bool feature(String id) => !featuresOff.contains(id);
+
   Map<String, dynamic> toJson() => {
         'deviceName': deviceName, 'onboarded': onboarded, 'method': method, 'discoverable': discoverable, 'autoAccept': autoAccept,
         'dup': dup, 'verify': verify, 'keepDates': keepDates, 'freeUp': freeUp, 'save': save, 'saveFolder': saveFolder,
@@ -141,6 +152,7 @@ class Settings {
         'lastBackup': lastBackup?.toIso8601String(), 'lastBackupError': lastBackupError, 'theme': theme.toJson(),
         'notifyProgress': notifyProgress, 'notifyDone': notifyDone, 'checkUpdates': checkUpdates,
         'lastUpdateCheck': lastUpdateCheck?.toIso8601String(), 'checklist': checklist.toList(),
+        'fileManager': fileManager, 'featuresOff': featuresOff.toList(), 'fm': fm,
       };
 
   static Settings fromJson(Map j) {
@@ -167,6 +179,9 @@ class Settings {
     s.checkUpdates = j['checkUpdates'] ?? true;
     s.lastUpdateCheck = j['lastUpdateCheck'] == null ? null : DateTime.tryParse(j['lastUpdateCheck']);
     s.checklist = Set<String>.from(j['checklist'] ?? const ['connect']);
+    s.fileManager = j['fileManager'] ?? true;
+    s.featuresOff = Set<String>.from(j['featuresOff'] ?? const []);
+    s.fm = Map<String, dynamic>.from(j['fm'] ?? const {});
     return s;
   }
 }

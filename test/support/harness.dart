@@ -26,6 +26,7 @@ Future<void> setUpFakeDevice() async {
   final s = engine.settings;
   s.deviceName = 'Test Laptop';
   s.onboarded = true;
+  s.fileManager = false; // these tests cover the tabbed app; test/files_*_test.dart cover the file manager
   engine.store.peers
     ..clear()
     ..['p1'] = Peer(id: 'p1', name: 'Pixel Demo', kind: 'phone', os: 'Android 16', fingerprint: 'f1', secret: 's1')

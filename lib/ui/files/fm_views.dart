@@ -1,0 +1,1046 @@
+import 'dart:math' as math;
+
+import 'package:flutter/gestures.dart';
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:path/path.dart' as p;
+
+import '../../files/item.dart';
+import '../../files/kinds.dart';
+import 'controller.dart';
+import 'fm_icons.dart';
+import 'fm_theme.dart';
+import 'fm_widgets.dart';
+
+/// What the views ask the window to do: menus, drops and sending.
+abstract class FmHost {
+  FmController get ctl;
+  void itemMenu(FsItem it, Offset at, PaneState pane);
+  void backgroundMenu(Offset at, PaneState pane);
+  Future<void> dropPaths(List<String> paths, String dir);
+  Widget statusCell(FsItem it, {required bool onSel});
+  bool get statusColumn;
+  int? folderCount(FsItem it);
+}
+
+/// The columns the Details view shows at this width (fewer on narrow windows).
+class DetailCols {
+  final bool status, date, size, kind;
+  const DetailCols({this.status = true, this.date = true, this.size = true, this.kind = true});
+  static DetailCols forWidth(double w, {required bool status}) {
+    if (w < 520) return DetailCols(status: false, date: false, size: true, kind: false);
+    if (w < 700) return DetailCols(status: status, date: false, size: true, kind: false);
+    return DetailCols(status: status);
+  }
+}
+
+const rowH = 28.0;
+
+/// The files in one pane, in the chosen view.
+class FilesView extends StatelessWidget {
+  final FmHost host;
+  final PaneState pane;
+  final bool active;
+  const FilesView({super.key, required this.host, required this.pane, required this.active});
+
+  @override
+  Widget build(BuildContext context) {
+    final ctl = host.ctl;
+    final c = context.fm;
+    if (pane.loading && pane.visible.isEmpty) {
+      return Center(child: SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2, color: c.mut)));
+    }
+    if (pane.error != null) return _Empty(icon: Icons.folder_off_rounded, title: pane.error!, sub: '');
+    if (pane.visible.isEmpty && ctl.view != ViewMode.columns) {
+      final searching = pane.query.isNotEmpty;
+      return _Background(
+        host: host,
+        pane: pane,
+        child: _Empty(
+          icon: searching
+              ? Icons.search_off_rounded
+              : pane.loc.kind == 'trash'
+              ? Icons.delete_outline_rounded
+              : Icons.folder_open_rounded,
+          title: searching
+              ? (pane.searching ? 'Searching…' : 'No matches')
+              : pane.loc.kind == 'trash'
+              ? 'The Trash is empty'
+              : pane.loc.kind == 'recent'
+              ? 'Nothing opened recently'
+              : 'This folder is empty',
+          sub: pane.loc.isDir && !searching ? 'Drop files here to add them.' : '',
+        ),
+      );
+    }
+    return switch (ctl.view) {
+      ViewMode.details => _DetailsList(host: host, pane: pane, active: active),
+      ViewMode.list => _ListView(host: host, pane: pane, active: active),
+      ViewMode.icons => _IconsView(host: host, pane: pane, active: active),
+      ViewMode.columns => _ColumnsView(host: host, pane: pane, active: active),
+      ViewMode.gallery => _GalleryView(host: host, pane: pane, active: active),
+    };
+  }
+}
+
+class _Empty extends StatelessWidget {
+  final IconData icon;
+  final String title, sub;
+  const _Empty({required this.icon, required this.title, required this.sub});
+  @override
+  Widget build(BuildContext context) {
+    final c = context.fm;
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 40, color: c.faint),
+            const SizedBox(height: 8),
+            Text(
+              title,
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: c.mut),
+            ),
+            if (sub.isNotEmpty)
+              Text(
+                sub,
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 12.5, color: c.faint),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+// ------------------------------------------------------------------ shared item behaviour
+
+/// Set by an item's pointer-down so the background underneath knows not to clear the selection.
+bool _itemHit = false;
+
+/// Empty space: a click clears the selection, a right-click opens the folder's menu, and
+/// files dropped here go into the open folder.
+class _Background extends StatelessWidget {
+  final FmHost host;
+  final PaneState pane;
+  final Widget child;
+  const _Background({required this.host, required this.pane, required this.child});
+
+  @override
+  Widget build(BuildContext context) {
+    final dir = pane.loc.isDir ? pane.loc.path : null;
+    final Widget body = Listener(
+      behavior: HitTestBehavior.translucent,
+      onPointerDown: (e) {
+        if (_itemHit) {
+          _itemHit = false;
+          return;
+        }
+        if (e.buttons == kSecondaryMouseButton) {
+          host.ctl.activate(pane);
+          host.backgroundMenu(e.position, pane);
+        } else if (!ctrlDown && !shiftDown) {
+          host.ctl.clearSelection(pane);
+        }
+        FocusScope.of(context).requestFocus(FmFocus.of(context));
+      },
+      child: child,
+    );
+    if (dir == null) return body;
+    return DragTarget<FmDrag>(
+      onWillAcceptWithDetails: (d) => d.data.paths.every((x) => !p.equals(p.dirname(x), dir) && !p.equals(x, dir)),
+      onAcceptWithDetails: (d) => host.dropPaths(d.data.paths, dir),
+      builder: (context, cand, _) => Container(
+        foregroundDecoration: cand.isEmpty
+            ? null
+            : BoxDecoration(
+                border: Border.all(color: context.fm.selBorder, width: 2),
+                borderRadius: BorderRadius.circular(8),
+              ),
+        child: body,
+      ),
+    );
+  }
+}
+
+/// The focus node the whole file manager listens to keys on.
+class FmFocus extends InheritedWidget {
+  final FocusNode node;
+  const FmFocus({super.key, required this.node, required super.child});
+  static FocusNode? of(BuildContext context) => context.dependOnInheritedWidgetOfExactType<FmFocus>()?.node;
+  @override
+  bool updateShouldNotify(FmFocus old) => old.node != node;
+}
+
+/// Click, Ctrl/Shift-click, double-click, right-click, dragging and dropping onto folders.
+class ItemGestures extends StatefulWidget {
+  final FmHost host;
+  final PaneState pane;
+  final FsItem item;
+  final Widget Function(BuildContext context, bool dropping) builder;
+  const ItemGestures({super.key, required this.host, required this.pane, required this.item, required this.builder});
+  @override
+  State<ItemGestures> createState() => _ItemGesturesState();
+}
+
+DateTime _lastDown = DateTime(0);
+String? _lastDownPath;
+
+class _ItemGesturesState extends State<ItemGestures> {
+  bool _pending = false;
+  bool _dragged = false;
+
+  FmController get ctl => widget.host.ctl;
+
+  void _down(PointerDownEvent e) {
+    _itemHit = true;
+    FocusScope.of(context).requestFocus(FmFocus.of(context));
+    final it = widget.item;
+    if (e.buttons == kSecondaryMouseButton) {
+      ctl.ensureSelected(it, on: widget.pane);
+      widget.host.itemMenu(it, e.position, widget.pane);
+      return;
+    }
+    if (e.buttons != kPrimaryButton) return;
+    final now = DateTime.now();
+    final dbl = _lastDownPath == it.path && now.difference(_lastDown) < kDoubleTapTimeout && !ctrlDown && !shiftDown;
+    _lastDown = now;
+    _lastDownPath = it.path;
+    if (dbl) {
+      _lastDownPath = null;
+      ctl.open(it, on: widget.pane);
+      return;
+    }
+    _dragged = false;
+    if (widget.pane.sel.contains(it.path) && !ctrlDown && !shiftDown) {
+      // Keep a multiple selection until the button comes up, so it can be dragged together.
+      _pending = true;
+      ctl.activate(widget.pane);
+      widget.pane.focus = it.path;
+    } else {
+      ctl.click(it, ctrl: ctrlDown, shift: shiftDown, on: widget.pane);
+    }
+  }
+
+  void _up(PointerUpEvent e) {
+    if (_pending && !_dragged) ctl.click(widget.item, on: widget.pane);
+    _pending = false;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final it = widget.item;
+    final pn = widget.pane;
+    final c = context.fm;
+    final trash = pn.loc.kind == 'trash';
+    Widget body(bool dropping) => widget.builder(context, dropping);
+    Widget w = it.isDir && !trash
+        ? DragTarget<FmDrag>(
+            onWillAcceptWithDetails: (d) => !d.data.paths.contains(it.path) && d.data.paths.every((x) => !p.equals(p.dirname(x), it.path) && !p.isWithin(x, it.path)),
+            onAcceptWithDetails: (d) => widget.host.dropPaths(d.data.paths, it.path),
+            builder: (context, cand, _) => body(cand.isNotEmpty),
+          )
+        : body(false);
+    if (ctl.renaming != it.path && !trash) {
+      final paths = pn.sel.contains(it.path) ? pn.selected.map((i) => i.path).toList() : [it.path];
+      w = Draggable<FmDrag>(
+        data: FmDrag(paths),
+        dragAnchorStrategy: pointerDragAnchorStrategy,
+        onDragStarted: () {
+          _dragged = true;
+          _pending = false;
+        },
+        feedback: FmTheme(
+          c: c,
+          child: _DragFeedback(item: it, count: paths.length),
+        ),
+        childWhenDragging: Opacity(opacity: .5, child: w),
+        child: w,
+      );
+    }
+    return Listener(
+      onPointerDown: _down,
+      onPointerUp: _up,
+      child: MouseRegion(cursor: SystemMouseCursors.basic, child: w),
+    );
+  }
+}
+
+class _DragFeedback extends StatelessWidget {
+  final FsItem item;
+  final int count;
+  const _DragFeedback({required this.item, required this.count});
+  @override
+  Widget build(BuildContext context) {
+    final c = context.fm;
+    return Transform.translate(
+      offset: const Offset(8, 8),
+      child: Material(
+        color: Colors.transparent,
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: [
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              decoration: BoxDecoration(
+                color: c.light ? Colors.white : c.bar,
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: c.line),
+                boxShadow: c.shadow,
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  FileIcon(item, size: 22),
+                  const SizedBox(width: 8),
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 200),
+                    child: Text(
+                      item.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 12.5, color: c.ink),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            if (count > 1)
+              Positioned(
+                right: -8,
+                top: -8,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                  decoration: BoxDecoration(color: c.acc, borderRadius: BorderRadius.circular(9)),
+                  child: Text(
+                    '$count',
+                    style: const TextStyle(fontSize: 11, color: Colors.white, fontWeight: FontWeight.w600),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Renaming in place: the name without its extension is selected, Enter keeps it, Esc cancels.
+class RenameField extends StatefulWidget {
+  final FmController ctl;
+  final FsItem item;
+  final TextAlign align;
+  const RenameField({super.key, required this.ctl, required this.item, this.align = TextAlign.start});
+  @override
+  State<RenameField> createState() => _RenameFieldState();
+}
+
+class _RenameFieldState extends State<RenameField> {
+  late final TextEditingController _t = TextEditingController(text: widget.item.name);
+  final _focus = FocusNode();
+  bool _done = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final n = widget.item.name;
+    final dot = n.lastIndexOf('.');
+    _t.selection = TextSelection(baseOffset: 0, extentOffset: !widget.item.isDir && dot > 0 ? dot : n.length);
+    _focus.addListener(() {
+      if (!_focus.hasFocus) _commit();
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _focus.requestFocus();
+    });
+  }
+
+  void _commit() {
+    if (_done) return;
+    _done = true;
+    widget.ctl.commitRename(widget.item.path, _t.text);
+  }
+
+  @override
+  void dispose() {
+    _t.dispose();
+    _focus.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.fm;
+    return Focus(
+      onKeyEvent: (n, e) {
+        if (e is KeyDownEvent && e.logicalKey == LogicalKeyboardKey.escape) {
+          _done = true;
+          widget.ctl.cancelRename();
+          return KeyEventResult.handled;
+        }
+        return KeyEventResult.ignored;
+      },
+      child: TextField(
+        key: const ValueKey('rename-field'),
+        controller: _t,
+        focusNode: _focus,
+        textAlign: widget.align,
+        style: TextStyle(fontSize: 13, color: c.ink),
+        cursorColor: c.acc,
+        onSubmitted: (_) => _commit(),
+        decoration: InputDecoration(
+          isDense: true,
+          filled: true,
+          fillColor: c.bg,
+          contentPadding: const EdgeInsets.symmetric(horizontal: 5, vertical: 4),
+          enabledBorder: OutlineInputBorder(
+            borderSide: BorderSide(color: c.acc),
+            borderRadius: BorderRadius.circular(4),
+          ),
+          focusedBorder: OutlineInputBorder(
+            borderSide: BorderSide(color: c.acc, width: 1.5),
+            borderRadius: BorderRadius.circular(4),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+String sizeCell(FmHost host, FsItem it) {
+  if (!it.isDir) return fileSize(it.size);
+  final n = host.folderCount(it);
+  return n == null ? '—' : (n == 1 ? '1 item' : '$n items');
+}
+
+// ------------------------------------------------------------------ details
+
+class _DetailsList extends StatelessWidget {
+  final FmHost host;
+  final PaneState pane;
+  final bool active;
+  const _DetailsList({required this.host, required this.pane, required this.active});
+
+  @override
+  Widget build(BuildContext context) {
+    final ctl = host.ctl;
+    final c = context.fm;
+    final cut = ctl.clip?.cut == true ? ctl.clip!.paths.toSet() : const <String>{};
+    final trash = pane.loc.kind == 'trash';
+    return LayoutBuilder(
+      builder: (context, box) {
+        final cols = DetailCols.forWidth(box.maxWidth, status: host.statusColumn);
+        Widget head(String label, SortKey? k, {double? w, bool flex = false}) {
+          final on = k != null && ctl.sortKey == k;
+          final cell = InkWell(
+            onTap: k == null ? null : () => ctl.sortBy(k),
+            hoverColor: c.hover,
+            child: Container(
+              height: rowH,
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              alignment: Alignment.centerLeft,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Flexible(
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w500, color: on ? c.ink : c.mut),
+                    ),
+                  ),
+                  if (on) Icon(ctl.sortAsc ? Icons.arrow_upward_rounded : Icons.arrow_downward_rounded, size: 13, color: c.mut),
+                ],
+              ),
+            ),
+          );
+          return flex ? Expanded(child: cell) : SizedBox(width: w, child: cell);
+        }
+
+        final header = Container(
+          decoration: BoxDecoration(
+            color: c.bg,
+            border: Border(bottom: BorderSide(color: c.line)),
+          ),
+          padding: const EdgeInsets.symmetric(horizontal: 4),
+          child: Row(
+            children: [
+              head('Name', SortKey.name, flex: true),
+              if (cols.status) head('Status', null, w: 116),
+              if (cols.date) head(trash ? 'Date deleted' : 'Date modified', SortKey.date, w: 150),
+              if (cols.size) head('Size', SortKey.size, w: 84),
+              if (cols.kind) head(trash ? 'From' : 'Kind', SortKey.kind, w: 128),
+            ],
+          ),
+        );
+        return Column(
+          children: [
+            header,
+            Expanded(
+              child: _Background(
+                host: host,
+                pane: pane,
+                child: Scrollbar(
+                  controller: pane.scroll,
+                  child: ListView.builder(
+                    controller: pane.scroll,
+                    padding: const EdgeInsets.only(top: 2, bottom: 40),
+                    itemExtent: rowH,
+                    itemCount: pane.visible.length,
+                    itemBuilder: (context, i) {
+                      final it = pane.visible[i];
+                      final sel = pane.sel.contains(it.path);
+                      return ItemGestures(
+                        key: ValueKey(it.path),
+                        host: host,
+                        pane: pane,
+                        item: it,
+                        builder: (context, dropping) {
+                          final onSel = sel && active;
+                          final ink = sel ? c.selInk(active) : c.ink, mut = sel ? c.selMut(active) : c.mut;
+                          final rec = trash ? pane.trash[it.path] : null;
+                          Widget cell(String t, double w) => SizedBox(
+                            width: w,
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 8),
+                              child: Text(
+                                t,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(fontSize: 13, color: mut),
+                              ),
+                            ),
+                          );
+                          return Opacity(
+                            opacity: cut.contains(it.path) ? .45 : 1,
+                            child: Container(
+                              margin: const EdgeInsets.symmetric(horizontal: 4),
+                              decoration: BoxDecoration(
+                                color: dropping ? c.drop : (sel ? (active ? c.rowSel : c.rowSelInactive) : null),
+                                borderRadius: BorderRadius.circular(5),
+                                border: dropping ? Border.all(color: c.selBorder) : null,
+                              ),
+                              child: _Hover(
+                                enabled: !sel && !dropping,
+                                child: Row(
+                                  children: [
+                                    Expanded(
+                                      child: Padding(
+                                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                                        child: Row(
+                                          children: [
+                                            FileIcon(it, size: 18, onSelection: onSel),
+                                            const SizedBox(width: 8),
+                                            Expanded(
+                                              child: ctl.renaming == it.path
+                                                  ? RenameField(ctl: ctl, item: it)
+                                                  : Text(
+                                                      rec?.name ?? it.name,
+                                                      maxLines: 1,
+                                                      overflow: TextOverflow.ellipsis,
+                                                      style: TextStyle(fontSize: 13, color: ink),
+                                                    ),
+                                            ),
+                                            if (it.isLink) Icon(Icons.link_rounded, size: 14, color: mut),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                    if (cols.status)
+                                      SizedBox(
+                                        width: 116,
+                                        child: Padding(
+                                          padding: const EdgeInsets.symmetric(horizontal: 8),
+                                          child: host.statusCell(it, onSel: onSel),
+                                        ),
+                                      ),
+                                    if (cols.date) cell(fileDate(rec?.deletedAt ?? it.modified), 150),
+                                    if (cols.size) cell(sizeCell(host, it), 84),
+                                    if (cols.kind) cell(rec != null ? p.dirname(rec.originalPath) : kindText(it.name, dir: it.isDir), 128),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          );
+                        },
+                      );
+                    },
+                  ),
+                ),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _Hover extends StatefulWidget {
+  final bool enabled;
+  final Widget child;
+  final BorderRadius radius;
+  const _Hover({required this.enabled, required this.child, this.radius = const BorderRadius.all(Radius.circular(5))});
+  @override
+  State<_Hover> createState() => _HoverState();
+}
+
+class _HoverState extends State<_Hover> {
+  bool on = false;
+  @override
+  Widget build(BuildContext context) => MouseRegion(
+    onEnter: (_) => setState(() => on = true),
+    onExit: (_) => setState(() => on = false),
+    child: Container(
+      decoration: BoxDecoration(color: on && widget.enabled ? context.fm.hover : null, borderRadius: widget.radius),
+      child: widget.child,
+    ),
+  );
+}
+
+// ------------------------------------------------------------------ list
+
+class _ListView extends StatelessWidget {
+  final FmHost host;
+  final PaneState pane;
+  final bool active;
+  const _ListView({required this.host, required this.pane, required this.active});
+  @override
+  Widget build(BuildContext context) {
+    final c = context.fm;
+    final ctl = host.ctl;
+    return _Background(
+      host: host,
+      pane: pane,
+      child: LayoutBuilder(
+        builder: (context, box) {
+          final perCol = math.max(1, ((box.maxHeight - 16) / rowH).floor());
+          final cols = (pane.visible.length / perCol).ceil();
+          ctl.gridColumns = 1;
+          return Scrollbar(
+            controller: pane.scroll,
+            child: ListView.builder(
+              controller: pane.scroll,
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.all(8),
+              itemCount: cols,
+              itemBuilder: (context, col) => SizedBox(
+                width: 240,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (var i = col * perCol; i < math.min(pane.visible.length, (col + 1) * perCol); i++)
+                      SizedBox(
+                        height: rowH,
+                        child: ItemGestures(
+                          key: ValueKey(pane.visible[i].path),
+                          host: host,
+                          pane: pane,
+                          item: pane.visible[i],
+                          builder: (context, dropping) {
+                            final it = pane.visible[i];
+                            final sel = pane.sel.contains(it.path);
+                            return Container(
+                              margin: const EdgeInsets.only(right: 6),
+                              padding: const EdgeInsets.symmetric(horizontal: 8),
+                              decoration: BoxDecoration(color: dropping ? c.drop : (sel ? (active ? c.rowSel : c.rowSelInactive) : null), borderRadius: BorderRadius.circular(5)),
+                              child: Row(
+                                children: [
+                                  FileIcon(it, size: 18, onSelection: sel && active),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: ctl.renaming == it.path
+                                        ? RenameField(ctl: ctl, item: it)
+                                        : Text(
+                                            it.name,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(fontSize: 13, color: sel ? c.selInk(active) : c.ink),
+                                          ),
+                                  ),
+                                ],
+                              ),
+                            );
+                          },
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+// ------------------------------------------------------------------ icons
+
+class _IconsView extends StatelessWidget {
+  final FmHost host;
+  final PaneState pane;
+  final bool active;
+  const _IconsView({required this.host, required this.pane, required this.active});
+  @override
+  Widget build(BuildContext context) {
+    final ctl = host.ctl;
+    final c = context.fm;
+    final cell = ctl.iconSize;
+    final cut = ctl.clip?.cut == true ? ctl.clip!.paths.toSet() : const <String>{};
+    return _Background(
+      host: host,
+      pane: pane,
+      child: LayoutBuilder(
+        builder: (context, box) {
+          final ext = cell + 28;
+          ctl.gridColumns = math.max(1, ((box.maxWidth - 16) / (ext + 4)).ceil());
+          return Scrollbar(
+            controller: pane.scroll,
+            child: GridView.builder(
+              controller: pane.scroll,
+              padding: const EdgeInsets.fromLTRB(8, 8, 8, 40),
+              gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(maxCrossAxisExtent: ext, mainAxisExtent: cell * .84 + 72, crossAxisSpacing: 4, mainAxisSpacing: 4),
+              itemCount: pane.visible.length,
+              itemBuilder: (context, i) {
+                final it = pane.visible[i];
+                final sel = pane.sel.contains(it.path);
+                return ItemGestures(
+                  key: ValueKey(it.path),
+                  host: host,
+                  pane: pane,
+                  item: it,
+                  builder: (context, dropping) => Opacity(
+                    opacity: cut.contains(it.path) ? .45 : 1,
+                    child: _Hover(
+                      enabled: !sel,
+                      radius: BorderRadius.circular(8),
+                      child: Container(
+                        decoration: BoxDecoration(
+                          color: dropping ? c.drop : null,
+                          borderRadius: BorderRadius.circular(8),
+                          border: dropping ? Border.all(color: c.selBorder) : null,
+                        ),
+                        padding: const EdgeInsets.fromLTRB(4, 8, 4, 4),
+                        child: Column(
+                          children: [
+                            Container(
+                              width: cell,
+                              height: cell * .84,
+                              alignment: Alignment.center,
+                              decoration: BoxDecoration(
+                                color: sel ? c.hover.withValues(alpha: c.light ? .08 : .12) : null,
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              child: BigIcon(it, size: cell * .84),
+                            ),
+                            const SizedBox(height: 4),
+                            if (ctl.renaming == it.path)
+                              RenameField(ctl: ctl, item: it, align: TextAlign.center)
+                            else
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 5),
+                                decoration: BoxDecoration(color: sel ? (active ? c.rowSel : c.rowSelInactive) : null, borderRadius: BorderRadius.circular(5)),
+                                child: Text(
+                                  it.name,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(fontSize: 12, height: 1.3, color: sel ? c.selInk(active) : c.ink),
+                                ),
+                              ),
+                            Text(sizeCell(host, it), maxLines: 1, style: TextStyle(fontSize: 11, color: c.faint)),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                );
+              },
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+/// A big icon or thumbnail, for the icons view, the gallery and the Details pane.
+class BigIcon extends StatelessWidget {
+  final FsItem item;
+  final double size;
+  const BigIcon(this.item, {super.key, required this.size});
+  @override
+  Widget build(BuildContext context) => item.kind.visual
+      ? FileIcon(item, size: size)
+      : SizedBox(
+          width: size,
+          height: size * .84,
+          child: Center(child: FileIcon(item, size: size * .72)),
+        );
+}
+
+// ------------------------------------------------------------------ columns
+
+class _ColumnsView extends StatelessWidget {
+  final FmHost host;
+  final PaneState pane;
+  final bool active;
+  const _ColumnsView({required this.host, required this.pane, required this.active});
+
+  @override
+  Widget build(BuildContext context) {
+    final ctl = host.ctl;
+    final c = context.fm;
+    final here = pane.loc.path;
+    if (here == null) return _DetailsList(host: host, pane: pane, active: active);
+    final top = p.isWithin(ctl.home, here) || p.equals(ctl.home, here)
+        ? ctl.home
+        : p.rootPrefix(here).isEmpty
+        ? '/'
+        : p.rootPrefix(here);
+    final chain = <String>[here];
+    while (!p.equals(chain.first, top) && p.dirname(chain.first) != chain.first) {
+      chain.insert(0, p.dirname(chain.first));
+    }
+    final sel = pane.selected;
+    final preview = sel.length == 1 && !sel.first.isDir ? sel.first : null;
+    Widget row(FsItem it, {required bool onPath, required bool selected, required VoidCallback onTap}) => Container(
+      height: rowH,
+      margin: const EdgeInsets.symmetric(horizontal: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 8),
+      decoration: BoxDecoration(
+        color: selected
+            ? (active ? c.rowSel : c.rowSelInactive)
+            : onPath
+            ? c.s2
+            : null,
+        borderRadius: BorderRadius.circular(5),
+      ),
+      child: Row(
+        children: [
+          FileIcon(it, size: 17, onSelection: selected && active),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              it.name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 13, color: selected ? c.selInk(active) : c.ink),
+            ),
+          ),
+          if (it.isDir) Icon(Icons.chevron_right_rounded, size: 16, color: selected ? c.selMut(active) : c.faint),
+        ],
+      ),
+    );
+    final columns = <Widget>[
+      for (var i = 0; i < chain.length - 1; i++)
+        _Col(
+          child: FutureBuilder<List<FsItem>>(
+            future: ctl.columnItems(chain[i]),
+            builder: (context, snap) => ListView(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              children: [
+                for (final it in snap.data ?? const <FsItem>[])
+                  GestureDetector(
+                    onTap: () {
+                      ctl.activate(pane);
+                      if (it.isDir) {
+                        ctl.go(Loc.dir(it.path), on: pane);
+                      } else {
+                        ctl.go(Loc.dir(p.dirname(it.path)), on: pane);
+                      }
+                    },
+                    child: row(it, onPath: p.equals(it.path, chain[i + 1]), selected: false, onTap: () {}),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      _Col(
+        child: _Background(
+          host: host,
+          pane: pane,
+          child: ListView(
+            controller: pane.scroll,
+            padding: const EdgeInsets.symmetric(vertical: 4),
+            children: [
+              for (final it in pane.visible)
+                ItemGestures(
+                  key: ValueKey(it.path),
+                  host: host,
+                  pane: pane,
+                  item: it,
+                  builder: (context, dropping) => Container(
+                    decoration: dropping ? BoxDecoration(color: c.drop, borderRadius: BorderRadius.circular(5)) : null,
+                    child: ctl.renaming == it.path
+                        ? Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 4),
+                            child: SizedBox(
+                              height: rowH,
+                              child: RenameField(ctl: ctl, item: it),
+                            ),
+                          )
+                        : row(it, onPath: false, selected: pane.sel.contains(it.path), onTap: () {}),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+      if (preview != null)
+        SizedBox(
+          width: 240,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(14, 20, 14, 14),
+            child: Column(
+              children: [
+                BigIcon(preview, size: 150),
+                const SizedBox(height: 10),
+                Text(
+                  preview.name,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: c.ink),
+                ),
+                Text('${kindText(preview.name)} · ${fileSize(preview.size)}', style: TextStyle(fontSize: 11.5, color: c.mut)),
+                Text(fileDate(preview.modified), style: TextStyle(fontSize: 11.5, color: c.mut)),
+              ],
+            ),
+          ),
+        ),
+    ];
+    return LayoutBuilder(
+      builder: (context, box) => SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        reverse: true,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(minWidth: box.maxWidth),
+          child: SizedBox(
+            height: box.maxHeight,
+            child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: columns),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _Col extends StatelessWidget {
+  final Widget child;
+  const _Col({required this.child});
+  @override
+  Widget build(BuildContext context) => Container(
+    width: 220,
+    decoration: BoxDecoration(
+      border: Border(right: BorderSide(color: context.fm.line)),
+    ),
+    child: child,
+  );
+}
+
+// ------------------------------------------------------------------ gallery
+
+class _GalleryView extends StatelessWidget {
+  final FmHost host;
+  final PaneState pane;
+  final bool active;
+  const _GalleryView({required this.host, required this.pane, required this.active});
+  @override
+  Widget build(BuildContext context) {
+    final c = context.fm;
+    final ctl = host.ctl;
+    final cur = pane.focused ?? (pane.selected.isNotEmpty ? pane.selected.first : pane.visible.first);
+    ctl.gridColumns = 1;
+    return _Background(
+      host: host,
+      pane: pane,
+      child: Column(
+        children: [
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: LayoutBuilder(
+                builder: (context, box) => Row(
+                  children: [
+                    Expanded(
+                      child: Container(
+                        decoration: BoxDecoration(color: c.s1, borderRadius: BorderRadius.circular(10)),
+                        alignment: Alignment.center,
+                        child: BigIcon(cur, size: math.max(48, math.min(box.maxHeight - 20, box.maxWidth - 240) * .8)),
+                      ),
+                    ),
+                    if (box.maxWidth > 420) ...[
+                      const SizedBox(width: 14),
+                      SizedBox(
+                        width: 200,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Text(
+                              cur.name,
+                              style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: c.ink),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(cur.isDir ? 'Folder' : '${kindText(cur.name)} · ${fileSize(cur.size)}', style: TextStyle(fontSize: 12, color: c.mut)),
+                            Text(fileDate(cur.modified), style: TextStyle(fontSize: 12, color: c.mut)),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+          ),
+          Container(
+            height: 104,
+            decoration: BoxDecoration(
+              border: Border(top: BorderSide(color: c.line)),
+            ),
+            child: ListView.builder(
+              controller: pane.scroll,
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+              itemCount: pane.visible.length,
+              itemBuilder: (context, i) {
+                final it = pane.visible[i];
+                final sel = pane.sel.contains(it.path);
+                return ItemGestures(
+                  key: ValueKey(it.path),
+                  host: host,
+                  pane: pane,
+                  item: it,
+                  builder: (context, dropping) => Container(
+                    width: 76,
+                    margin: const EdgeInsets.only(right: 4),
+                    padding: const EdgeInsets.all(4),
+                    decoration: BoxDecoration(
+                      color: dropping ? c.drop : null,
+                      border: Border.all(color: sel ? (active ? c.acc : c.rowSelInactive) : Colors.transparent, width: 2),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Column(
+                      children: [
+                        Expanded(child: Center(child: BigIcon(it, size: 48))),
+                        Text(
+                          it.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(fontSize: 11, color: c.ink),
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

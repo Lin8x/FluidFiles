@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'core/engine.dart';
 import 'core/transfer.dart';
 import 'core/util.dart';
+import 'ui/files/fm_shell.dart';
 import 'ui/onboarding.dart';
 import 'ui/layout.dart';
 import 'ui/send.dart';
@@ -136,11 +137,15 @@ class _FluidAppState extends State<FluidApp> with WidgetsBindingObserver {
         theme: pal.theme(),
         // The window shape is worked out once here, for every screen, sheet and dialog.
         builder: (context, child) => PalScope(pal: pal, child: AdaptiveLayout(child: child!)),
-        home: engine.settings.onboarded ? const AppShell() : const WelcomeScreen(),
+        home: engine.settings.onboarded ? homeScreen() : const WelcomeScreen(),
       ),
     );
   }
 }
+
+/// The first screen after setup: the file manager on computers (unless it's switched off in
+/// Settings), the tabbed app on phones.
+Widget homeScreen() => isDesktop && engine.settings.fileManager ? const FileManager() : const AppShell();
 
 /// Rebuilds when the engine (or a transfer) changes.
 class Watch extends StatelessWidget {
