@@ -18,19 +18,22 @@ abstract class FmHost {
   void itemMenu(FsItem it, Offset at, PaneState pane);
   void backgroundMenu(Offset at, PaneState pane);
   Future<void> dropPaths(List<String> paths, String dir);
-  Widget statusCell(FsItem it, {required bool onSel});
+  Widget statusCell(FsItem it, {required bool onSel, bool words = true});
   bool get statusColumn;
   int? folderCount(FsItem it);
 }
 
-/// The columns the Details view shows at this width (fewer on narrow windows).
+/// The columns the Details view shows at this pane width, and how wide they are. Narrow
+/// panes drop Date and Kind, then Status (the mockup's rules for narrow windows).
 class DetailCols {
-  final bool status, date, size, kind;
-  const DetailCols({this.status = true, this.date = true, this.size = true, this.kind = true});
+  final double status, date, size, kind; // 0: hidden
+  final bool statusWords;
+  const DetailCols({this.status = 116, this.date = 150, this.size = 84, this.kind = 128, this.statusWords = true});
   static DetailCols forWidth(double w, {required bool status}) {
-    if (w < 520) return DetailCols(status: false, date: false, size: true, kind: false);
-    if (w < 700) return DetailCols(status: status, date: false, size: true, kind: false);
-    return DetailCols(status: status);
+    if (w >= 760) return DetailCols(status: status ? 116 : 0);
+    if (w >= 520) return DetailCols(status: status ? 54 : 0, date: 118, size: 66, kind: 100, statusWords: false);
+    if (w >= 380) return DetailCols(status: status ? 46 : 0, date: 0, size: 72, kind: 0, statusWords: false);
+    return const DetailCols(status: 0, date: 0, size: 72, kind: 0, statusWords: false);
   }
 }
 
@@ -471,10 +474,10 @@ class _DetailsList extends StatelessWidget {
           child: Row(
             children: [
               head('Name', SortKey.name, flex: true),
-              if (cols.status) head('Status', null, w: 116),
-              if (cols.date) head(trash ? 'Date deleted' : 'Date modified', SortKey.date, w: 150),
-              if (cols.size) head('Size', SortKey.size, w: 84),
-              if (cols.kind) head(trash ? 'From' : 'Kind', SortKey.kind, w: 128),
+              if (cols.status > 0) head('Status', null, w: cols.status),
+              if (cols.date > 0) head(trash ? 'Date deleted' : 'Date modified', SortKey.date, w: cols.date),
+              if (cols.size > 0) head('Size', SortKey.size, w: cols.size),
+              if (cols.kind > 0) head(trash ? 'From' : 'Kind', SortKey.kind, w: cols.kind),
             ],
           ),
         );
@@ -551,17 +554,17 @@ class _DetailsList extends StatelessWidget {
                                         ),
                                       ),
                                     ),
-                                    if (cols.status)
+                                    if (cols.status > 0)
                                       SizedBox(
-                                        width: 116,
+                                        width: cols.status,
                                         child: Padding(
                                           padding: const EdgeInsets.symmetric(horizontal: 8),
-                                          child: host.statusCell(it, onSel: onSel),
+                                          child: host.statusCell(it, onSel: onSel, words: cols.statusWords),
                                         ),
                                       ),
-                                    if (cols.date) cell(fileDate(rec?.deletedAt ?? it.modified), 150),
-                                    if (cols.size) cell(sizeCell(host, it), 84),
-                                    if (cols.kind) cell(rec != null ? p.dirname(rec.originalPath) : kindText(it.name, dir: it.isDir), 128),
+                                    if (cols.date > 0) cell(fileDate(rec?.deletedAt ?? it.modified), cols.date),
+                                    if (cols.size > 0) cell(sizeCell(host, it), cols.size),
+                                    if (cols.kind > 0) cell(rec != null ? p.dirname(rec.originalPath) : kindText(it.name, dir: it.isDir), cols.kind),
                                   ],
                                 ),
                               ),

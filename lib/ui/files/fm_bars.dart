@@ -28,7 +28,8 @@ IconData locIcon(Loc l) => switch (l.kind) {
 class TabStrip extends StatefulWidget {
   final FmController ctl;
   final Future<void> Function(List<String> paths, String dir) onDrop;
-  const TabStrip({super.key, required this.ctl, required this.onDrop});
+  final bool compact;
+  const TabStrip({super.key, required this.ctl, required this.onDrop, this.compact = false});
   @override
   State<TabStrip> createState() => _TabStripState();
 }
@@ -59,8 +60,8 @@ class _TabStripState extends State<TabStrip> {
     final c = context.fm;
     final ctl = widget.ctl;
     return Container(
-      height: 42,
-      padding: const EdgeInsets.only(left: 10, top: 7),
+      height: widget.compact ? 36 : 42,
+      padding: EdgeInsets.only(left: 10, top: widget.compact ? 5 : 7),
       decoration: BoxDecoration(
         color: c.side,
         border: Border(bottom: BorderSide(color: c.line)),
@@ -87,6 +88,7 @@ class _TabStripState extends State<TabStrip> {
                       widget.onDrop(d.data.paths, t.pane.loc.path!);
                     },
                     builder: (context, cand, _) => _Tab(
+                      height: widget.compact ? 30 : 35,
                       key: ValueKey('tab-$i'),
                       label: ctl.locName(t.pane.loc),
                       icon: locIcon(t.pane.loc),
@@ -118,7 +120,9 @@ class _Tab extends StatelessWidget {
   final bool current, dropping, canClose;
   final VoidCallback onTap, onClose;
   final void Function(Offset at) onMenu;
+  final double height;
   const _Tab({
+    this.height = 35,
     super.key,
     required this.label,
     required this.icon,
@@ -143,7 +147,7 @@ class _Tab extends StatelessWidget {
           borderRadius: const BorderRadius.vertical(top: Radius.circular(8)),
           hoverColor: c.hover,
           child: Container(
-            height: 35,
+            height: height,
             constraints: const BoxConstraints(maxWidth: 200),
             padding: const EdgeInsets.only(left: 12, right: 6),
             child: Row(
@@ -315,7 +319,10 @@ class SearchBox extends StatefulWidget {
   final FmController ctl;
   final FocusNode focus;
   final double width;
-  const SearchBox({super.key, required this.ctl, required this.focus, this.width = 220});
+
+  /// On narrow windows the box is just a search button until it's clicked.
+  final bool collapses;
+  const SearchBox({super.key, required this.ctl, required this.focus, this.width = 220, this.collapses = false});
   @override
   State<SearchBox> createState() => _SearchBoxState();
 }
@@ -325,7 +332,18 @@ class _SearchBoxState extends State<SearchBox> {
   PaneState? _for;
 
   @override
+  void initState() {
+    super.initState();
+    widget.focus.addListener(_onFocus);
+  }
+
+  void _onFocus() {
+    if (mounted) setState(() {});
+  }
+
+  @override
   void dispose() {
+    widget.focus.removeListener(_onFocus);
     _t.dispose();
     super.dispose();
   }
@@ -335,13 +353,17 @@ class _SearchBoxState extends State<SearchBox> {
     final c = context.fm;
     final ctl = widget.ctl;
     final pn = ctl.pane;
+    final collapsed = widget.collapses && !widget.focus.hasFocus && pn.query.isEmpty;
+    if (collapsed) {
+      return TbButton(icon: Icons.search_rounded, tooltip: 'Search (Ctrl+F)', height: 34, onTap: pn.loc.hasFiles ? widget.focus.requestFocus : null);
+    }
     if (_for != pn || (_t.text != pn.query && !widget.focus.hasFocus)) {
       _for = pn;
       _t.text = pn.query;
     }
     return AnimatedContainer(
       duration: const Duration(milliseconds: 150),
-      width: widget.width,
+      width: widget.collapses ? 160 : widget.width,
       height: 34,
       padding: const EdgeInsets.symmetric(horizontal: 8),
       decoration: BoxDecoration(color: c.s1, borderRadius: BorderRadius.circular(7)),
@@ -450,8 +472,18 @@ class StatusBar extends StatelessWidget {
           data: IconThemeData(size: 13, color: c.mut),
           child: Row(
             children: [
-              for (final w in left) Padding(padding: const EdgeInsets.only(right: 14), child: w),
-              const Spacer(),
+              Expanded(
+                child: ClipRect(
+                  child: Row(
+                    children: [
+                      for (final w in left)
+                        Flexible(
+                          child: Padding(padding: const EdgeInsets.only(right: 14), child: w),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
               for (final w in right) Padding(padding: const EdgeInsets.only(left: 14), child: w),
             ],
           ),

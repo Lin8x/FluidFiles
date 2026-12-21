@@ -111,7 +111,7 @@ class FileManagerState extends State<FileManager> implements FmHost, SidebarHost
   bool get statusColumn => false;
 
   @override
-  Widget statusCell(FsItem it, {required bool onSel}) => const SizedBox.shrink();
+  Widget statusCell(FsItem it, {required bool onSel, bool words = true}) => const SizedBox.shrink();
 
   List<(String, Widget)> statusRows(FsItem it) => const [];
 
@@ -527,14 +527,63 @@ class FileManagerState extends State<FileManager> implements FmHost, SidebarHost
     );
   }
 
-  Widget _frame(BuildContext context, FmColors c) {
+  // ------------------------------------------------------------ fitting the window
+  //
+  // The mockup's rules (draft 11): labels fold away below 1150, the Details pane hides below
+  // 980, the sidebar becomes an icon rail below 820 and hides below 480, and the bars get
+  // shorter on windows under 620 high. Columns drop by pane width (see DetailCols).
+
+  double _w = 1400, _h = 900;
+  bool get _allLabels => _w > 1150;
+  bool get _someLabels => _w > 980;
+  bool get detailsFit => _w > 980;
+  bool get _rail => _w <= 820 && _w > 480;
+  bool get _noSidebar => _w <= 480;
+  bool get _compact => _h <= 620;
+  double get _searchW => _w > 1150 ? 220 : (_w > 820 ? 180 : 140);
+  bool get _searchCollapses => _w <= 680;
+
+  void _openSidebarSheet() {
+    showGeneralDialog(
+      context: context,
+      barrierDismissible: true,
+      barrierLabel: 'Close places',
+      barrierColor: Colors.black38,
+      pageBuilder: (ctx, _, _) => FmTheme(
+        c: context.fm,
+        child: Align(
+          alignment: Alignment.centerLeft,
+          child: Material(
+            elevation: 8,
+            child: SizedBox(
+              height: double.infinity,
+              child: ListenableBuilder(
+                listenable: ctl,
+                builder: (_, _) => FmSidebar(host: this),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _frame(BuildContext context, FmColors c) => LayoutBuilder(
+    builder: (context, box) {
+      _w = box.maxWidth;
+      _h = box.maxHeight;
+      return _frameAt(context, c);
+    },
+  );
+
+  Widget _frameAt(BuildContext context, FmColors c) {
     final l = ctl.pane.loc;
     final body = Row(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        FmSidebar(host: this),
+        if (!_noSidebar) FmSidebar(host: this, rail: _rail),
         Expanded(child: l.isApp ? _app(l) : _panes(c)),
-        if (ctl.detailsPane && l.hasFiles) DetailsPane(host: this, actions: _quickActions, statusRows: statusRows),
+        if (ctl.detailsPane && detailsFit && l.hasFiles) DetailsPane(host: this, actions: _quickActions, statusRows: statusRows),
       ],
     );
     return Stack(
@@ -542,7 +591,7 @@ class FileManagerState extends State<FileManager> implements FmHost, SidebarHost
         Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            TabStrip(ctl: ctl, onDrop: dropPaths),
+            TabStrip(ctl: ctl, onDrop: dropPaths, compact: _compact),
             _toolbar(c),
             if (l.hasFiles) _commandBar(c),
             if (l.hasFiles && ctl.pane.query.isNotEmpty) SearchScope(ctl: ctl),
@@ -565,22 +614,23 @@ class FileManagerState extends State<FileManager> implements FmHost, SidebarHost
   }
 
   Widget _toolbar(FmColors c) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+    padding: EdgeInsets.symmetric(horizontal: 10, vertical: _compact ? 4 : 7),
     decoration: BoxDecoration(
       color: c.bg,
       border: Border(bottom: BorderSide(color: c.line)),
     ),
     child: Row(
       children: [
+        if (_noSidebar) TbButton(icon: Icons.menu_rounded, tooltip: 'Places', onTap: _openSidebarSheet),
         TbButton(icon: Icons.arrow_back_rounded, tooltip: 'Back (Alt+Left)', onTap: ctl.canBack ? ctl.back : null),
-        TbButton(icon: Icons.arrow_forward_rounded, tooltip: 'Forward (Alt+Right)', onTap: ctl.canForward ? ctl.forward : null),
+        if (!_noSidebar) TbButton(icon: Icons.arrow_forward_rounded, tooltip: 'Forward (Alt+Right)', onTap: ctl.canForward ? ctl.forward : null),
         TbButton(icon: Icons.arrow_upward_rounded, tooltip: 'Up (Backspace)', onTap: ctl.canUp ? ctl.up : null),
         const SizedBox(width: 6),
         Expanded(
           child: PathBar(ctl: ctl, onDrop: dropPaths),
         ),
         const SizedBox(width: 6),
-        SearchBox(ctl: ctl, focus: _searchFocus),
+        SearchBox(ctl: ctl, focus: _searchFocus, width: _searchW, collapses: _searchCollapses),
       ],
     ),
   );
@@ -591,46 +641,65 @@ class FileManagerState extends State<FileManager> implements FmHost, SidebarHost
     final s = engine.settings;
     final trash = _inTrash;
     final files = _sel.where((i) => !i.isDir).toList();
+    String? a(String l) => _allLabels ? l : null; // folds away below 1150
+    String? b(String l) => _someLabels ? l : null; // folds away below 980
+    final narrow = _w <= 820;
+    final left = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (trash) ...[
+          TbButton(icon: Icons.restore_from_trash_rounded, label: 'Put back', tooltip: 'Put back where it was', onTap: sel ? ctl.restoreSel : null),
+          TbButton(icon: Icons.delete_forever_rounded, label: 'Delete for good', tooltip: 'Delete for good (Delete)', onTap: sel ? deleteForever : null),
+          const VSep(),
+          TbButton(icon: Icons.delete_sweep_rounded, label: 'Empty Trash', tooltip: 'Empty the Trash', onTap: ctl.pane.visible.isNotEmpty ? emptyTrash : null),
+        ] else ...[
+          TbButton(
+            buttonKey: _newKey,
+            icon: Icons.add_circle_outline_rounded,
+            label: 'New',
+            menu: true,
+            tooltip: 'New folder or file',
+            onTap: dir ? () => showMenuUnder(context, _newKey, _newItems()) : null,
+          ),
+          const VSep(),
+          if (!narrow) TbButton(icon: Icons.content_cut_rounded, label: a('Cut'), tooltip: 'Cut (Ctrl+X)', onTap: sel ? () => ctl.copySel(cut: true) : null),
+          if (!narrow) TbButton(icon: Icons.content_copy_rounded, label: a('Copy'), tooltip: 'Copy (Ctrl+C)', onTap: sel ? () => ctl.copySel() : null),
+          TbButton(icon: Icons.content_paste_rounded, label: a('Paste'), tooltip: 'Paste (Ctrl+V)', onTap: ctl.clip != null && dir ? () => ctl.paste() : null),
+          TbButton(icon: Icons.edit_rounded, label: a('Rename'), tooltip: 'Rename (F2)', onTap: sel ? () => ctl.startRename() : null),
+          TbButton(icon: Icons.delete_rounded, label: b('Delete'), tooltip: 'Move to Trash (Delete)', onTap: sel ? ctl.trashSel : null),
+          const VSep(),
+          if (s.feature('send')) TbButton(icon: Icons.ios_share_rounded, label: 'Share', primary: true, tooltip: 'Share with people nearby or your devices (Ctrl+Shift+S)', onTap: sel ? share : null),
+          if (s.feature('convert')) TbButton(buttonKey: _convertKey, icon: Icons.autorenew_rounded, label: b('Convert'), tooltip: 'Convert', onTap: files.isNotEmpty ? convertMenu : null),
+          if (s.feature('encrypt')) TbButton(icon: Icons.lock_rounded, label: b('Encrypt'), tooltip: 'Encrypt (Ctrl+Shift+E)', onTap: sel ? encrypt : null),
+        ],
+      ],
+    );
+    final right = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        TbButton(buttonKey: _sortKey, icon: Icons.sort_rounded, label: b('Sort'), menu: true, tooltip: 'Sort', onTap: () => showMenuUnder(context, _sortKey, _sortItems())),
+        TbButton(buttonKey: _viewKey, icon: _viewIcon(ctl.view), label: _w > 680 ? 'View' : null, menu: true, tooltip: 'View', onTap: () => showMenuUnder(context, _viewKey, _viewItems())),
+        if (!narrow) TbButton(icon: Icons.vertical_split_rounded, label: a('Split'), pressed: ctl.split, tooltip: 'Split view (F3)', onTap: ctl.toggleSplit),
+        if (detailsFit) TbButton(icon: Icons.view_sidebar_rounded, label: a('Details pane'), pressed: ctl.detailsPane, tooltip: 'Details pane (Ctrl+I)', onTap: ctl.toggleDetails),
+      ],
+    );
     return Container(
-      constraints: const BoxConstraints(minHeight: 42),
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      constraints: BoxConstraints(minHeight: _compact ? 36 : 42),
+      padding: EdgeInsets.symmetric(horizontal: 10, vertical: _compact ? 2 : 5),
       decoration: BoxDecoration(
         color: c.bg,
         border: Border(bottom: BorderSide(color: c.line)),
       ),
+      // If the window is narrower still, the left group scrolls rather than overflowing.
       child: Row(
         children: [
-          if (trash) ...[
-            TbButton(icon: Icons.restore_from_trash_rounded, label: 'Put back', tooltip: 'Put back where it was', onTap: sel ? ctl.restoreSel : null),
-            TbButton(icon: Icons.delete_forever_rounded, label: 'Delete for good', tooltip: 'Delete for good (Delete)', onTap: sel ? deleteForever : null),
-            const VSep(),
-            TbButton(icon: Icons.delete_sweep_rounded, label: 'Empty Trash', tooltip: 'Empty the Trash', onTap: ctl.pane.visible.isNotEmpty ? emptyTrash : null),
-          ] else ...[
-            TbButton(
-              buttonKey: _newKey,
-              icon: Icons.add_circle_outline_rounded,
-              label: 'New',
-              menu: true,
-              tooltip: 'New folder or file',
-              onTap: dir ? () => showMenuUnder(context, _newKey, _newItems()) : null,
+          Expanded(
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: SingleChildScrollView(scrollDirection: Axis.horizontal, child: left),
             ),
-            const VSep(),
-            TbButton(icon: Icons.content_cut_rounded, label: 'Cut', tooltip: 'Cut (Ctrl+X)', onTap: sel ? () => ctl.copySel(cut: true) : null),
-            TbButton(icon: Icons.content_copy_rounded, label: 'Copy', tooltip: 'Copy (Ctrl+C)', onTap: sel ? () => ctl.copySel() : null),
-            TbButton(icon: Icons.content_paste_rounded, label: 'Paste', tooltip: 'Paste (Ctrl+V)', onTap: ctl.clip != null && dir ? () => ctl.paste() : null),
-            TbButton(icon: Icons.edit_rounded, label: 'Rename', tooltip: 'Rename (F2)', onTap: sel ? () => ctl.startRename() : null),
-            TbButton(icon: Icons.delete_rounded, label: 'Delete', tooltip: 'Move to Trash (Delete)', onTap: sel ? ctl.trashSel : null),
-            const VSep(),
-            if (s.feature('send'))
-              TbButton(icon: Icons.ios_share_rounded, label: 'Share', primary: true, tooltip: 'Share with people nearby or your devices (Ctrl+Shift+S)', onTap: sel ? share : null),
-            if (s.feature('convert')) TbButton(buttonKey: _convertKey, icon: Icons.autorenew_rounded, label: 'Convert', tooltip: 'Convert', onTap: files.isNotEmpty ? convertMenu : null),
-            if (s.feature('encrypt')) TbButton(icon: Icons.lock_rounded, label: 'Encrypt', tooltip: 'Encrypt (Ctrl+Shift+E)', onTap: sel ? encrypt : null),
-          ],
-          const Spacer(),
-          TbButton(buttonKey: _sortKey, icon: Icons.sort_rounded, label: 'Sort', menu: true, tooltip: 'Sort', onTap: () => showMenuUnder(context, _sortKey, _sortItems())),
-          TbButton(buttonKey: _viewKey, icon: _viewIcon(ctl.view), label: 'View', menu: true, tooltip: 'View', onTap: () => showMenuUnder(context, _viewKey, _viewItems())),
-          TbButton(icon: Icons.vertical_split_rounded, label: 'Split', pressed: ctl.split, tooltip: 'Split view (F3)', onTap: ctl.toggleSplit),
-          TbButton(icon: Icons.view_sidebar_rounded, label: 'Details pane', pressed: ctl.detailsPane, tooltip: 'Details pane (Ctrl+I)', onTap: ctl.toggleDetails),
+          ),
+          right,
         ],
       ),
     );

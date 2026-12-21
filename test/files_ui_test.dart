@@ -4,6 +4,8 @@ import 'package:fluidtransfer/app.dart';
 import 'package:fluidtransfer/files/trash.dart';
 import 'package:fluidtransfer/ui/files/controller.dart';
 import 'package:fluidtransfer/ui/files/fm_shell.dart';
+import 'package:fluidtransfer/ui/files/fm_theme.dart';
+import 'package:fluidtransfer/ui/files/fm_views.dart';
 import 'package:fluidtransfer/ui/layout.dart';
 import 'package:fluidtransfer/ui/theme.dart';
 import 'package:flutter/gestures.dart';
@@ -320,6 +322,43 @@ void main() {
     expect(find.text('Encrypt'), findsNothing);
     expect(find.text('Automations'), findsNothing);
     engine.settings.featuresOff = {};
+    await finish(t);
+  });
+
+  testWidgets('fits every window size: labels fold, panes hide, nothing overflows', (t) async {
+    for (final (size, rail, sidebar, detailsPane) in const [
+      (Size(1400, 860), false, true, true),
+      (Size(1100, 760), false, true, true),
+      (Size(960, 720), false, true, false),
+      (Size(760, 700), true, true, false),
+      (Size(600, 700), true, true, false),
+      (Size(440, 760), false, false, false),
+      (Size(1280, 560), false, true, true),
+      (Size(900, 400), false, true, false),
+    ]) {
+      await open(t, size: size);
+      expect(t.takeException(), isNull, reason: '\$size');
+      expect(find.text('Favourites'), sidebar && !rail ? findsOneWidget : findsNothing, reason: 'sidebar labels at \$size');
+      expect(find.byTooltip('Places'), sidebar ? findsNothing : findsOneWidget, reason: 'places button at \$size');
+      expect(find.byTooltip('Details pane (Ctrl+I)'), detailsPane ? findsOneWidget : findsNothing, reason: 'details pane at \$size');
+      expect(find.text('Cut'), size.width > 1150 ? findsOneWidget : findsNothing, reason: 'labels fold at \$size');
+      await t.pumpWidget(const SizedBox());
+    }
+    await finish(t);
+  });
+
+  testWidgets('light and dark follow the app’s theme; selection is solid blue, grey in the other pane', (t) async {
+    engine.settings.theme.wall = 'light';
+    await open(t);
+    FmColors colors() => FmTheme.of(t.element(find.byType(FilesView).first));
+    expect(colors().light, isTrue);
+    expect(colors().acc, const Color(0xFF007AFF));
+    await t.pumpWidget(const SizedBox());
+    engine.settings.theme.wall = 'black';
+    await open(t);
+    expect(colors().light, isFalse);
+    expect(colors().rowSel, const Color(0xFF0A64D8));
+    expect(colors().rowSelInactive, const Color(0xFF3A3A3C));
     await finish(t);
   });
 }
