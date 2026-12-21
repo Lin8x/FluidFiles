@@ -14,12 +14,13 @@
 </head>
 <body>
 <header class="bar">
-  <div class="brand"><span id="brandLogo"></span><div><h1>FluidTransfer</h1><p>Clickable mockup · draft 4</p></div></div>
+  <div class="brand"><span id="brandLogo"></span><div><h1>FluidTransfer</h1><p>Clickable mockup · draft 5 (adaptive layout)</p></div></div>
   <div class="tools">
     <div class="seg" role="group" aria-label="Show">
       <button data-g="view" data-v="phone">Phone</button>
       <button data-g="view" data-v="desk">Computer</button>
       <button data-g="view" data-v="both">Both</button>
+      <button data-g="view" data-v="shape">Window shapes</button>
     </div>
     <label class="sim"><span>Try</span>
       <select id="sim">
@@ -46,8 +47,20 @@
     <figcaption>Android phone</figcaption>
   </figure>
   <figure class="dev" id="deskWrap">
-    <div class="win" id="desk"></div>
-    <figcaption>Windows, macOS and Linux computer</figcaption>
+    <div class="shapebar" id="shapeBar" hidden>
+      <div class="seg" role="group" aria-label="Window size">
+        <button data-shape="narrowTall" title="390 × 844">Narrow tall</button>
+        <button data-shape="medium" title="720 × 900">Medium</button>
+        <button data-shape="wide" title="1280 × 800">Wide</button>
+        <button data-shape="veryWide" title="2560 × 1080">Very wide</button>
+        <button data-shape="shortWide" title="844 × 390">Short wide</button>
+        <button data-shape="veryShort" title="1280 × 340">Very short</button>
+        <button data-shape="free" title="The window follows your browser window; drag its corner to resize it">Free resize</button>
+      </div>
+      <output id="shapeOut" aria-live="polite"></output>
+    </div>
+    <div class="fit" id="deskFit"><div class="win" id="desk"></div></div>
+    <figcaption id="deskCap">Windows, macOS and Linux computer</figcaption>
   </figure>
 </main>
 

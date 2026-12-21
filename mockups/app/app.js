@@ -126,7 +126,7 @@ const cur = c => c.stack[c.stack.length - 1];
 const go = (c, v) => c.stack.push(v);
 const home = c => { c.stack = ['home']; };
 const otherC = c => c.id === 'phone' ? S.C.pc : S.C.phone;
-const visible = id => id === 'phone' ? S.view !== 'desk' : S.view !== 'phone';
+const visible = id => id === 'phone' ? S.view !== 'desk' && S.view !== 'shape' : S.view !== 'phone';
 const devName = id => DEV[id].name;
 const word = c => c.kind === 'phone' ? 'phone' : 'computer';
 const linkedFor = c => [...(S.paired ? [otherC(c).id] : []), ...(S.extra ? ['s25', 'mac', 'nas'] : [])].map(id => DEV[id]);
@@ -460,12 +460,52 @@ function sysOverlay(c) {
   return `<div class="sysd"><div class="sysc mac">${logo(56)}<b>${title}</b>${sub ? `<p>${sub}</p>` : ''}<div class="sb2">${bs}</div></div></div>`;
 }
 
+/* ---------- window shapes: the same names and sizes as lib/ui/layout.dart ---------- */
+const BP = {medium: 600, wide: 840, veryWide: 1600, short: 480, veryShort: 360, tallAspect: 9 / 16};
+const SHAPES = {narrowTall: [390, 844], medium: [720, 900], wide: [1280, 800], veryWide: [2560, 1080], shortWide: [844, 390], veryShort: [1280, 340]};
+const SHAPE_NAME = {narrowTall: 'Narrow tall', medium: 'Medium', wide: 'Wide', veryWide: 'Very wide', shortWide: 'Short wide', veryShort: 'Very short'};
+const shapeOf = (w, h) => h < BP.veryShort ? 'veryShort' : w < BP.medium ? 'narrowTall' : h < BP.short ? 'shortWide'
+  : w < BP.wide && w / h <= BP.tallAspect ? 'narrowTall' : w < BP.wide ? 'medium' : w < BP.veryWide ? 'wide' : 'veryWide';
+let FRAME = 'free';
+const TABS = [['home', 'swap_horiz', 'Home'], ['backup', 'cloud_done', 'Backup'], ['settings', 'settings', 'Settings']];
+const tabOf = c => c.stack.some(v => ['settings', 'look', 'notif', 'devices', 'history', 'about'].includes(v)) ? 'settings' : c.stack.some(v => ['backup', 'restore'].includes(v)) ? 'backup' : 'home';
+// The app's navigation: a bottom bar, a rail or a sidebar, picked by CSS container queries on the window.
+const shell = (c, body) => {
+  const bare = c.stack[0] === 'welcome';
+  const t = tabOf(c);
+  const nav = TABS.map(([v, i, l]) => `<button data-a="tab" data-v="${v}" ${t === v ? 'aria-current="page"' : ''}><span class="pill">${ic(i, t === v ? 'f' : '')}</span><span class="lbl">${l}</span></button>`).join('');
+  return `<div class="shell${bare ? ' bare' : ''}"><div class="main">${body}</div><nav class="anav" aria-label="FluidTransfer">${nav}</nav></div>`;
+};
+function frameDesk() {
+  const shaped = S.view === 'shape', wrap = $('#deskWrap'), fit = $('#deskFit'), win = $('#desk');
+  wrap.classList.toggle('shaped', shaped);
+  $('#shapeBar').hidden = !shaped;
+  $('#deskCap').textContent = shaped ? 'One app, one set of screens: only the arrangement follows the window' : 'Windows, macOS and Linux computer';
+  document.querySelectorAll('[data-shape]').forEach(b => b.setAttribute('aria-pressed', b.dataset.shape === FRAME));
+  win.classList.toggle('free', shaped && FRAME === 'free');
+  // Only these properties: the theme's colours live in the same inline style.
+  const set = (el, props) => { for (const [k, v] of Object.entries(props)) v === '' ? el.style.removeProperty(k) : el.style.setProperty(k, v); };
+  const sized = shaped && FRAME !== 'free';
+  const [w, h] = SHAPES[FRAME] || [0, 0], H = h + 40; // + the window's title bar
+  const s = sized ? Math.min(1, (wrap.clientWidth || innerWidth - 32) / w, Math.max(240, innerHeight - 200) / H) : 1;
+  set(win, sized ? {width: w + 'px', height: H + 'px', 'min-height': '0', 'max-height': 'none', transform: `scale(${s})`, 'transform-origin': '0 0'}
+    : {width: '', height: '', 'min-height': '', 'max-height': '', transform: '', 'transform-origin': ''});
+  set(fit, sized ? {width: Math.round(w * s) + 'px', height: Math.round(H * s) + 'px'} : {width: '', height: ''});
+}
+new ResizeObserver(() => {
+  const a = $('#desk .app'); if (!a) return;
+  const w = Math.round(a.clientWidth), h = Math.round(a.clientHeight), sh = shapeOf(w, h);
+  $('#shapeOut').textContent = `${SHAPE_NAME[sh]} · ${w} × ${h}`;
+}).observe($('#desk'));
+addEventListener('resize', () => { if (S.view === 'shape') frameDesk(); });
+document.addEventListener('click', e => { const b = e.target.closest('[data-shape]'); if (b) { FRAME = b.dataset.shape; render(); } });
+
 /* ---------- render ---------- */
 function renderC(c) {
   if (!visible(c.id)) return;
   const el = c.id === 'phone' ? $('#phone') : $('#desk'), v = cur(c);
   applyTheme(el, themeOf(c));
-  const body = (P[v] || P.home)(c) + sheet(c) + (c.snack && !c.sheet ? `<div class="snack" role="status">${ic(c.snack.icon)}<span>${esc(c.snack.msg)}</span></div>` : '');
+  const body = shell(c, (P[v] || P.home)(c) + sheet(c)) + (c.snack && !c.sheet ? `<div class="snack" role="status">${ic(c.snack.icon)}<span>${esc(c.snack.msg)}</span></div>` : '');
   const keep = el.dataset.v === v ? $('.body', el)?.scrollTop : 0;
   if (c.id === 'phone') {
     const t = S.tx, live = t && (t.from === 'phone' || t.to === 'phone');
@@ -486,6 +526,7 @@ function renderC(c) {
   if (keep) { const b = $('.body', el); if (b) b.scrollTop = keep; }
 }
 function render() {
+  frameDesk();
   $('#phoneWrap').hidden = !visible('phone');
   $('#deskWrap').hidden = !visible('pc');
   document.querySelectorAll('[data-g=view]').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === S.view));
@@ -544,6 +585,7 @@ function scan(ms = 1800) { S.searching = true; clearTimeout(scanT); scanT = setT
 const A = {
   back: c => { if (c.shade) { c.shade = false; return; } if (c.sheet) { if (c.sheet === 'approve') return A.decline(c); c.sheet = null; return; } if (c.stack.length > 1) { if (cur(c) === 'match') { S.pairing = null; otherC(c).sheet = null; } c.stack.pop(); } },
   home: c => home(c),
+  tab: (c, v) => { c.sheet = null; c.stack = v === 'home' ? ['home'] : ['home', v]; },
   go: (c, v) => { if (v === 'other') c.otherTab = c.kind === 'phone' ? 'qr' : 'qr'; go(c, v); },
   sheet: (c, v) => { c.sheet = v; },
   closeSheet: c => { if (c.sheet === 'dup' && S.tx) S.tx.paused = false; c.sheet = null; },
@@ -671,6 +713,9 @@ function renderBrand() {
   $('#icons').innerHTML = Object.entries(GLYPH).map(([k, [name]]) => `<button class="logopick" aria-pressed="${LOGO === k}" data-logo="${k}"><span class="tilebg" style="background:#000">${logo(84, false, k)}</span><span class="row2"><span class="tilebg sm" style="background:#f3f4f8">${logo(40, false, k)}</span><span class="tilebg sm" style="background:#1d1f26;color:#fff">${logo(30, true, k)}</span></span><b>${name}</b><small>${LOGO === k ? 'In use' : 'Tap to try it'}</small></button>`).join('');
 }
 document.addEventListener('click', e => { const b = e.target.closest('[data-logo]'); if (b) { LOGO = b.dataset.logo; renderBrand(); render(); } });
+// #shape=wide (or narrowTall, medium, veryWide, shortWide, veryShort, free) opens the window-shapes view.
+const hashShape = (location.hash.match(/shape=(\w+)/) || [])[1];
+if (hashShape && (hashShape in SHAPES || hashShape === 'free')) { S.view = 'shape'; FRAME = hashShape; }
 renderBrand();
 render();
 }

@@ -2,7 +2,7 @@
   "name": "app",
   "title": "FluidTransfer app (phone + desktop)",
   "artifact": "https://claude.ai/artifact/ViAV1X6QpbqpFTtRmD7ayY",
-  "status": "approved",
+  "status": "draft",
   "approved_on": "2026-12-12",
   "approved_version": "0.1.0",
   "approved_commit": "69cf7bf",
@@ -14,11 +14,14 @@
     "lib/ui/backup.dart",
     "lib/ui/settings.dart",
     "lib/ui/widgets.dart",
-    "lib/ui/theme.dart"
+    "lib/ui/theme.dart",
+    "lib/ui/layout.dart",
+    "lib/ui/shell.dart"
   ],
   "screens": [
     "Shared screens on Android and desktop: connect (auto-find, QR, code, address), match code, home, send to (any linked phone or computer), what to send (categories + hand-picked folders), folder picker, transfer options, sending, receiving, done report, new-phone checklist, backup, backup places, restore (date, items, other device), settings (grouped), how to connect, look and feel, notifications, linked devices, history, about and updates",
-    "Android notification shade, heads-up and status-bar progress chip; desktop progress toast; share menu; incoming transfer request"
+    "Android notification shade, heads-up and status-bar progress chip; desktop progress toast; share menu; incoming transfer request",
+    "Window shapes (draft 5): one window frame at narrow tall 390x844, medium 720x900, wide 1280x800, very wide 2560x1080, short wide 844x390, very short 1280x340, or free resize; navigation is a bottom bar, rail or sidebar by CSS container queries using the breakpoints in lib/ui/layout.dart. Open with #shape=<name>."
   ],
   "notes": [
     "Draft 1 (2026-12-10) rejected: not simple enough, UI/UX not good enough.",
@@ -28,7 +31,8 @@
     "Draft 4 (2026-12-12): Apple-style icon (water drop with two-way arrows on a blue gradient); default colour Fluid (#0a84ff / #64d2ff); Wi-Fi / USB cable / USB tethering chosen while connecting and asked on each send by default; duplicate files asked each time by default; calmer USB feedback in the connection bar; 'Where received files are saved' with sort-or-one-folder; onboarding with Android, macOS, Windows and Linux permission prompts.",
     "Draft 4.1–4.2: logo options without liquid (Swap, Devices, Bridge, F monogram); no link-first step: Send finds nearby devices, a new device checks a 6-digit code once, then it's one tap; connecting by address is only a small link for other networks.",
     "Approved by Dan on 2026-12-12 (draft 4.2). Logo: Swap option in use by default; Dan has not picked between the four options yet.",
-    "Built as the native Flutter screens in 0.1.0 (sources above)."
+    "Built as the native Flutter screens in 0.1.0 (sources above).",
+    "Draft 5 (2026-12-21), adaptive layout, not approved yet: the layout follows the window, not the device. Six window shapes with the Material 3 window size classes (width 600 / 840 / 1600, height 480 / 360, 9:16 stays narrow); a Window shapes view with the six sizes and a free-resize frame; Home, Backup and Settings in a bottom bar (narrow tall), rail (medium, short wide, compact on very short) or sidebar (wide, very wide). Built in 0.2.0 before approval at Dan's request; the real app also shows settings list and page side by side, backup in two columns and recent transfers beside Home on very wide windows, which the mockup doesn't draw yet. Status is draft until Dan approves it; draft 4.2 stays the last approved version."
   ],
   "approved_artifact_version": "1797107649-8650",
   "approved": "2026-12-12",
