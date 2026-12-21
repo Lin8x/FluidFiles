@@ -9,9 +9,9 @@ Assistant, but it works between any phone and any computer, in any direction: An
 Windows, Mac to Android, Linux to Linux. No account, no cloud. Your files go straight from one
 device to the other, encrypted.
 
-**Status:** version 0.1.0, the first release, for Linux, Windows, macOS and Android. See
-[CHANGELOG.md](CHANGELOG.md). The approved design is the clickable mockup in
-[`mockups/app/`](mockups/app/).
+**Status:** version 0.2.0, for Linux, Windows, macOS and Android. See
+[CHANGELOG.md](CHANGELOG.md). The design is the clickable mockup in [`mockups/app/`](mockups/app/)
+(draft 4.2 approved; draft 5, the adaptive layout, awaiting approval).
 
 ## What it does
 
@@ -31,6 +31,10 @@ device to the other, encrypted.
 - **Received files are sorted** into Pictures, Videos, Music and Documents, or kept in one folder.
 - **Looks the same everywhere**: the phone and computer apps share every screen. Black by
   default, with seven themes, your own colours, light and dark wallpapers.
+- **Fits any window**: the layout follows the size of the window, not the kind of device. A
+  narrow window gets a bottom bar, a medium one a side rail, a wide one a sidebar with lists and
+  pages side by side; short and very short windows keep the content and drop the decoration.
+  Resizing keeps the open screen, the selection, the scroll position and what you typed.
 
 ## Install
 
@@ -66,7 +70,7 @@ sha256sum --check --ignore-missing SHA256SUMS
 
 The key's fingerprint is also in [`docs/release-signing-key.asc`](docs/release-signing-key.asc).
 
-## Not in 0.1.0 yet
+## Not in 0.2.0 yet
 
 - Contacts, messages, call logs and apps aren't moved: only files.
 - Wi-Fi Direct and hotspot connections come in a later version.

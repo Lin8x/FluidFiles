@@ -15,8 +15,42 @@ system calls differ (`lib/core/platform.dart`, and `MainActivity.kt` on Android)
 | `lib/core/usb.dart` | USB cable transfers through adb port forwarding. |
 | `lib/core/store.dart` | This device's identity, linked devices, settings and history. |
 | `lib/core/categories.dart` | What "Photos", "Documents" and the rest mean on each system. |
-| `lib/ui/` | The screens, built from the approved mockup in `mockups/app/`. |
+| `lib/ui/` | The screens, built from the mockup in `mockups/app/`. |
+| `lib/ui/layout.dart` | Window shapes and every breakpoint the layout switches at. |
+| `lib/ui/shell.dart` | The app frame: bottom bar, rail or sidebar around one navigator per place. |
 | `test/engine_test.dart` | Two engines talking over real HTTPS on this machine. |
+| `test/layout_test.dart`, `test/layout_golden_test.dart` | Navigation per shape, state kept across resizes, no overflow; screenshots of the main screens at every shape (`test/goldens/`). |
+
+## Layout
+
+The layout follows the window, never the kind of device. `AdaptiveLayout` (in `MaterialApp.builder`)
+works out a `WindowShape` from the window's width and height, minus the on-screen keyboard, and
+every screen reads it as `context.shape`:
+
+| Shape | When | Arrangement |
+| --- | --- | --- |
+| `narrowTall` | width < 600, or 9:16 and taller up to 840 | one pane, bottom navigation bar, bottom sheets |
+| `medium` | 600 to 839 | navigation rail, list and page side by side where they fit |
+| `wide` | 840 to 1599 | sidebar, two panes, more columns |
+| `veryWide` | 1600 and up | as wide, a third pane, content kept to a readable width |
+| `shortWide` | height < 480, width 600 and up | rail, compact headers, footer buttons scroll with the page |
+| `veryShort` | height < 360 | compact rail, pictures and side panels hide first |
+
+All the numbers are in `Breakpoints`, so every screen switches at the same sizes; the mockup
+uses the same names and values in CSS container queries. Only the arrangement changes: every
+shape has the same screens and actions.
+
+State that must survive a resize lives above the shape-specific chrome in `AppShell`: the
+selected place, one `Navigator` per place (under a `GlobalKey`, so open screens, controllers,
+scroll positions and typed text are moved rather than rebuilt), and the open settings page,
+whose widgets are kept alive by `GlobalKey`s as they move between one and two panes. Scroll
+views also carry `PageStorageKey`s. Changes settle with a 200 ms fade (`ShapeFade`), instant
+when the system asks for less motion. Every `Screen` scrolls, so nothing is pushed off a short
+window.
+
+Golden images are rendered with the app's own font (`flutter_test_config.dart` loads Roboto Flex
+and the Material icons) and compared with a 0.5 % tolerance. After a deliberate change:
+`flutter test --update-goldens --tags golden`.
 
 ## Finding devices
 

@@ -5,6 +5,27 @@ downloads are on each [release page](https://github.com/Lin8x/FluidTransfer/rele
 
 ## Unreleased
 
+## 0.2.0 (2026-12-21)
+
+The layout follows the window, not the device.
+
+- Six window shapes, picked from the window's width and height (Material 3 window size
+  classes) and updated live as the window is resized: narrow tall, medium, wide, very wide,
+  short wide and very short. Phones in landscape, small desktop windows, split screens and big
+  monitors each get the arrangement that fits.
+- Home, Backup and Settings are always one tap away: a bottom bar on narrow windows, a side
+  rail on medium and short ones, a full sidebar on wide ones.
+- Settings shows the list and the page side by side when there's room; Backup uses two
+  columns; Home puts the picture beside the actions, plus recent transfers on very wide
+  windows; device lists use more columns. Content stops at a readable width.
+- Short windows get compact headers and buttons that scroll with the page; very short windows
+  hide the pictures first. Every screen scrolls and keeps clear of the keyboard.
+- Sheets slide up on narrow windows and show as centred cards on wider ones.
+- Resizing keeps the open screen, the selection, scroll positions and typed text, with a gentle
+  200 ms settle (instant when the system asks for less motion).
+- Screenshot tests of the main screens at every window shape, and tests for navigation,
+  resizing and overflow.
+
 ## 0.1.0 (2026-12-13)
 
 The first release, for Linux, Windows, macOS and Android.
