@@ -1,0 +1,4 @@
+tags:
+  # Screenshot (golden) tests: test/layout_golden_test.dart. Regenerate with
+  # flutter test --update-goldens --tags golden
+  golden:
