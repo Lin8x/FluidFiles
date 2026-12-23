@@ -1,0 +1,37 @@
+{
+  "name": "files",
+  "title": "FluidTransfer file manager",
+  "status": "approved",
+  "version": "0.2.0",
+  "artifact": "https://claude.ai/artifact/Li2TzZp3vLoCrQdCR8vxNe",
+  "draft": 14,
+  "approved": "2026-12-23",
+  "commit": "ad68a61",
+  "sources": [
+    "lib/ui/files",
+    "lib/ui/shell.dart",
+    "lib/ui/layout.dart",
+    "lib/ui/theme.dart",
+    "lib/ui/settings.dart",
+    "lib/files"
+  ],
+  "screens": [
+    "one window at every shape: phone, phone sideways, foldable, laptop, ultrawide, short"
+  ],
+  "notes": [
+    "Draft 8: full rebuild of the Files hub after feedback on draft 7.",
+    "Neutral grey dark theme plus a light theme; blue only for accent and selection.",
+    "Explorer/Dolphin features: tabs, split view (F3), info panel (F11), terminal (F4), path bar editing, filter bar, hidden files, details/icons/list views, icon zoom, type-ahead, undo.",
+    "Drag and drop: onto folders, sidebar places, breadcrumbs, tabs (hover to switch), the other pane, Trash, people and devices. Ctrl copies. Rubber-band box select.",
+    "Compact context menu (200-230px) with a quick-action strip, submenus, and Show more options for the system menu.",
+    "Nearby works like AirDrop: people appear as avatars, drop files on one or use Share; they must accept; a progress ring shows the transfer. Wi-Fi or Bluetooth badge per person. Discoverable setting: everyone for 10 minutes, my devices, no one.",
+    "Phone: checkboxes appear only after a long-press, share sheet with people first.",
+    "Draft 9: everything from the old app is inside the file manager. Sidebar group FluidTransfer: Nearby, Activity, Backup, Your devices, Automations; Settings at the bottom. Nearby has a send list (add several files, then click a person; Ctrl+click several people). Activity: incoming request card and notification, in-progress transfers with pause/cancel, history, reports. Backup: plans, back up now, versions timeline, restore chosen files to any device, new backup (what/where/when/keep/encrypt), move to a new phone. Devices: linked device cards, link with auto-find plus 6-digit code, QR or address, who can send to you. Settings: features, receiving, connection, privacy, look (theme, accent, density), system integration, notifications, about; setup wizard again. New tools: storage map, duplicates, batch rename, bulk metadata removal by date range, Quick Look (Space), command palette (Ctrl+K), keyboard shortcuts. Phone: Files, Nearby (send list), Activity, Backup tabs and a Settings sheet.",
+    "Draft 10: backup status (backed up, backing up, old, not backed up) and encryption (locked/unlocked) shown as badges on icons and in a new Status column, the info panel and the status bar. One-step encryption for files and folders (Windows Hello/Touch ID/fingerprint, password, linked devices; relock rules; recovery key); locked folders show an Unlock screen, and once unlocked they open like normal folders; Lock all. Features from Explorer, Finder, Dolphin and the most-voted Explorer requests: folder sizes in the Size column, Columns and Gallery views, Group by, item checkboxes, search filters with scope (this folder, everywhere, all devices) and saved smart folders, Folders tree panel, spring-loaded folders, name-conflict dialog with compare, pausable/cancellable copy queue, Compress dialog (ZIP/7z/TAR, password), extract options, compare two files, create link, folder colours, Refresh, open as administrator, open in new window, tab menu (duplicate, pin, move to new window, close others, reopen closed), comments on files.",
+    "Draft 10.1: labelled Explorer-style command bar (New, Cut, Copy, Paste, Rename, Delete, Share, Convert, Encrypt, Sort, View, Split, Details pane); words in the Status column; fixed menu rows that showed a 'blank' glyph. Draft 11: window fills the screen at any width and height, with labels folding away, the Details pane hiding below 980px, the sidebar becoming an icon rail below 820px and hiding below 480px, and fewer columns on narrow windows; taller title, tab and command bars; Details pane redone like Finder's preview pane (big preview, name, kind and size, Information rows, Status rows, round quick actions, Add a comment); animations: received files fly from the notification into Received and fill in with progress bars and pies, files fly to Trash, folders and people when moved or sent, menus/dialogs/Quick Look/notifications/toasts animate in, new files flash, folders slide in when opened, phone sheets slide up; reduced motion respected.",
+    "Draft 12: new palette. Neutral greys like Finder, one system blue accent, solid blue row selection (grey in the inactive pane), Finder-style icon selection, Apple system colours for file kinds, softer photo-like thumbnails, quiet status icons (grey cloud, amber only for an old backup), no badge overlays in Details rows.",
+    "Draft 13: one app instead of five. Sidebar is just Favourites, Devices (with Nearby) and Drives. Activity became a transfers button in the toolbar with a popover. Backup is a switch on each folder in the Details pane; backup plans, your devices and automations moved into Settings. Command bar is New, Share, Sort, View, Details pane and More. Status column is off by default and file badges only show for problems (locked, old backup, backing up).",
+    "Draft 14: one app whose layout follows the window, never the device. Breakpoints in one place (BP in fm.js): compact <600 wide = phone layout (bottom bar Files/Recent/Nearby/Settings, Places drawer, one pane, menus/dialogs/Details as bottom sheets, 44px targets); medium <840 = side rail, Details as an overlay; expanded = full sidebar; large >=1600 = wider panes plus Status column; short <480 high = smaller bars; tiny <360 high = status bar and labels hide first. Window size switch (Phone, Phone sideways, Foldable, Laptop, Ultrawide, Short) and drag-to-resize; separate phone frame removed. Properties: tabs General (rename, opens with, created/modified/opened, read-only, hidden, locked, encrypted, backed up, colour tag, comments), Permissions (owner, read/change/run table, mode), Details (edit or remove metadata), Checksums (MD5/SHA-1/SHA-256, compare), Versions; button opens the system's own Properties (Windows Properties, Get Info, Dolphin, Files). Right-click: Settings > System integration picks the system (Windows 11/10, macOS, KDE, GNOME, Android), whether right-click opens the app menu or the system menu, and Windows 11 new vs classic menu. 'Show more options' stays the last item and opens the system menu at the right-click spot, replacing the app menu. Archives: 40+ formats (zip, 7z, rar, tar.*, gz, bz2, xz, zst, iso, dmg, cab, deb, rpm...) open like folders with Extract all. Open with: system default first; remember per file, per extension or per kind; Settings > File types. Organize: sort a folder into subfolders by type, extension, month, year, size, first letter, tag or source, with preview, Undo and an auto option.",
+    "Draft 14 approved by Dan (2026-12-23). Being built for 0.3.0."
+  ]
+}
