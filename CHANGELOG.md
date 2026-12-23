@@ -5,6 +5,12 @@ downloads are on each [release page](https://github.com/Lin8x/FluidFiles/release
 
 ## Unreleased
 
+- **Every drive shows**: built-in partitions that aren't mounted yet are listed like in Dolphin,
+  Explorer and Finder, dimmed until you click them. Encrypted ones ask for their password, and
+  mapped network drives stay in the list when their server is away.
+- **Add drive** mounts a partition where you choose, at startup too if you like (Linux), or keeps any
+  folder in the list with its own name and icon.
+
 ## 0.3.0 (2026-12-23)
 
 FluidTransfer is now **FluidFiles**: a full file manager for Linux, Windows, macOS and Android

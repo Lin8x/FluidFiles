@@ -20,6 +20,7 @@ import '../../files/archives.dart';
 import '../../files/drives.dart';
 import '../../files/icon_theme.dart';
 import '../../files/item.dart';
+import '../../files/mounting.dart' show inFstab;
 import '../../files/kinds.dart';
 import '../../files/netplaces.dart';
 import '../../files/network.dart';
@@ -43,6 +44,7 @@ import 'fm_bars.dart';
 import 'fm_details.dart';
 import 'fm_cloud.dart';
 import 'fm_dialogs.dart';
+import 'fm_drives.dart';
 import 'fm_icons.dart';
 import 'fm_keys.dart';
 import 'fm_places.dart';
@@ -168,6 +170,7 @@ class FileManagerState extends State<FileManager> implements FmHost, SidebarHost
     drives
       ..onNew = _newDrive
       ..addListener(_onDrives);
+    drives.pins.addAll([for (final j in engine.settings.drives) ?DrivePin.fromJson(j)]);
     unawaited(drives.start(auto: engine.settings.driveAuto).catchError((_) {}));
     finder.watchNetwork(engine.settings.netAuto);
     places.addAll([for (final j in engine.settings.places) ?NetPlace.fromJson(j)]);
@@ -432,11 +435,62 @@ class FileManagerState extends State<FileManager> implements FmHost, SidebarHost
 
   @override
   Future<void> openDrive(Drive d) async {
+    String? password, problem;
+    while (true) {
+      if (d.locked && !Platform.isWindows) {
+        if (!mounted) return;
+        password = await askDrivePassword(context, d.name, problem);
+        if (password == null || !mounted) return;
+      }
+      try {
+        ctl.go(Loc.dir(await drives.mount(d, password: password)));
+        return;
+      } on DriveError catch (e) {
+        if (!mounted) return;
+        // A wrong password can be typed again.
+        if (password != null && e.message.contains('password isn’t right')) {
+          problem = '${e.message} Try again.';
+          continue;
+        }
+        return ctl.say(e.message, error: true);
+      }
+    }
+  }
+
+  @override
+  Future<void> unmountDrive(Drive d) async {
+    _leave(d.path);
     try {
-      ctl.go(Loc.dir(await drives.mount(d)));
+      await drives.unmount(d);
+      ctl.say('Unmounted “${d.name}”');
     } on DriveError catch (e) {
       ctl.say(e.message, error: true);
     }
+  }
+
+  @override
+  void addDrive() => showAddDrive(context, drives, save: _saveDrives, onOpen: (x) => ctl.go(Loc.dir(x)), say: ctl.say);
+
+  void _saveDrives() {
+    engine.settings.drives = [for (final x in drives.pins) x.toJson()];
+    unawaited(engine.save());
+  }
+
+  @override
+  Future<void> driveMenuAt(Drive d, Offset at) async {
+    final startup = Platform.isLinux && await inFstab(d.uuid), it = d.mounted ? await FsItem.stat(d.path) : null;
+    if (!mounted) return;
+    final own = driveMenu(context, d, drives, onOpen: () => openDrive(d), onEject: () => ejectDrive(d), onUnmount: () => unmountDrive(d), save: _saveDrives, say: ctl.say, startup: startup);
+    return showFmMenu(context, at, [
+      ...own,
+      if (it != null) ...[
+        const MenuSpec.divider(),
+        MenuSpec('Open in new tab', icon: Icons.tab_rounded, onTap: () => ctl.newTab(Loc.dir(d.path))),
+        MenuSpec('See what takes space', icon: Icons.donut_large_rounded, onTap: () => openSpace(d.path)),
+        if (!Platform.isAndroid) MenuSpec('Open terminal here', icon: Icons.terminal_rounded, onTap: () => terminal(d.path)),
+        ..._tail(at, items: [it]),
+      ],
+    ]);
   }
 
   @override

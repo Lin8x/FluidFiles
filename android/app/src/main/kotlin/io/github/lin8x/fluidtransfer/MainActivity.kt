@@ -38,6 +38,13 @@ class MainActivity : FlutterActivity() {
     private var multicast: WifiManager.MulticastLock? = null
     private var shell: MethodChannel? = null
 
+    /** The same, from newer Androids, which also tell when a USB drive is ready. */
+    private val volumeWatch: Any? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) object : StorageManager.StorageVolumeCallback() {
+        override fun onStateChanged(volume: android.os.storage.StorageVolume) {
+            shell?.invokeMethod("devicesChanged", null)
+        }
+    } else null
+
     /** An SD card or USB stick came or went. */
     private val media = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -58,6 +65,9 @@ class MainActivity : FlutterActivity() {
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) registerReceiver(media, filter, Context.RECEIVER_EXPORTED)
         else registerReceiver(media, filter)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            (getSystemService(Context.STORAGE_SERVICE) as StorageManager).registerStorageVolumeCallback(mainExecutor, volumeWatch as StorageManager.StorageVolumeCallback)
+        }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "fluidtransfer/system").setMethodCallHandler { call, result ->
             try {
                 when (call.method) {
@@ -233,6 +243,9 @@ class MainActivity : FlutterActivity() {
         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
 
     override fun onDestroy() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            (getSystemService(Context.STORAGE_SERVICE) as StorageManager).unregisterStorageVolumeCallback(volumeWatch as StorageManager.StorageVolumeCallback)
+        }
         try { unregisterReceiver(media) } catch (e: IllegalArgumentException) { }
         shell = null
         multicast?.release()

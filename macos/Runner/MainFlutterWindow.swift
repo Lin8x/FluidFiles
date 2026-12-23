@@ -1,4 +1,5 @@
 import Cocoa
+import DiskArbitration
 import FlutterMacOS
 import NetFS
 import Security
@@ -24,13 +25,17 @@ class MainFlutterWindow: NSWindow {
 /// "fluidtransfer/shell" channel.
 class ShellIntegration: NSObject {
   private let view: NSView
+  private var channel: FlutterMethodChannel?
   private var picked: String?
+  private var disks: DASession?
 
   init(controller: FlutterViewController) {
     view = controller.view
     super.init()
     let channel = FlutterMethodChannel(
       name: "fluidtransfer/shell", binaryMessenger: controller.engine.binaryMessenger)
+    self.channel = channel
+    watchDisks(channel)
     channel.setMethodCallHandler { [weak self] call, result in
       guard let self = self else { return }
       let args = call.arguments as? [String: Any] ?? [:]
@@ -58,6 +63,28 @@ class ShellIntegration: NSObject {
         result(FlutterMethodNotImplemented)
       }
     }
+  }
+
+  /// Tells the app when a volume appears, goes, or is mounted, also ones Finder doesn't mount.
+  private func watchDisks(_ channel: FlutterMethodChannel) {
+    guard let session = DASessionCreate(kCFAllocatorDefault) else { return }
+    disks = session
+    let context = Unmanaged.passUnretained(channel).toOpaque()
+    let changed: DADiskAppearedCallback = { _, context in
+      guard let context = context else { return }
+      Unmanaged<FlutterMethodChannel>.fromOpaque(context).takeUnretainedValue()
+        .invokeMethod("devicesChanged", arguments: nil)
+    }
+    let described: DADiskDescriptionChangedCallback = { _, _, context in
+      guard let context = context else { return }
+      Unmanaged<FlutterMethodChannel>.fromOpaque(context).takeUnretainedValue()
+        .invokeMethod("devicesChanged", arguments: nil)
+    }
+    DARegisterDiskAppearedCallback(session, nil, changed, context)
+    DARegisterDiskDisappearedCallback(session, nil, changed, context)
+    DARegisterDiskDescriptionChangedCallback(
+      session, nil, kDADiskDescriptionWatchVolumePath.takeUnretainedValue(), described, context)
+    DASessionSetDispatchQueue(session, DispatchQueue.main)
   }
 
   private func point(_ args: [String: Any]) -> NSPoint {
