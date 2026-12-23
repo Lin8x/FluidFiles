@@ -1969,6 +1969,175 @@ x = (x7 => function (action, arg, el, e) {
 })(x);
 setTimeout(() => scanAll(false), 15000);  // a drive "plugged in" a little after start
 
+/* ---- customize everything: theme presets, every colour, file-type icons, toolbar and sidebar ---- */
+S.custom = {}; S.preset = 'ff-dark'; S.extIcon = {}; S.uiScale = 100; S.font = 'Inter'; S.iconFill = true;
+S.tbShow = {newmenu: true, share: true, xfpop: true, sortmenu: true, viewmenu: true, info: true, more: true};
+S.sideHide = {};
+const CVARS = [['--bg', 'Background'], ['--side', 'Sidebar'], ['--bar', 'Bars and menus'], ['--s1', 'Surface'], ['--s2', 'Raised surface'], ['--line', 'Lines'], ['--hover', 'Hover'], ['--ink', 'Text'], ['--mut', 'Secondary text'], ['--faint', 'Faint text'], ['--acc', 'Accent'], ['--rowsel', 'Selected row'], ['--rowsel2', 'Selected row, other pane'], ['--fold', 'Folders'], ['--ok', 'Success'], ['--warn', 'Warning'], ['--err', 'Error']];
+const PRESETS = {
+  'ff-dark': ['FluidFiles Dark', 'dark', {}],
+  'ff-light': ['FluidFiles Light', 'light', {}],
+  finder: ['Finder', 'dark', {'--bg': '#1e1e1e', '--side': '#2b2b2d', '--bar': '#2c2c2e', '--acc': '#0a84ff', '--rowsel': '#0058d0', '--fold': '#4fa4f7'}],
+  win11: ['Windows 11', 'dark', {'--bg': '#202020', '--side': '#1c1c1c', '--bar': '#2b2b2b', '--s1': '#2d2d2d', '--s2': '#383838', '--acc': '#4cc2ff', '--rowsel': '#2d4b62', '--fold': '#f8d775'}],
+  breeze: ['Breeze (KDE)', 'dark', {'--bg': '#232629', '--side': '#2a2e32', '--bar': '#31363b', '--s1': '#2f3439', '--s2': '#3b4045', '--acc': '#3daee9', '--rowsel': '#2a6f96', '--fold': '#3daee9'}],
+  nord: ['Nord', 'dark', {'--bg': '#2e3440', '--side': '#3b4252', '--bar': '#353c4a', '--s1': '#3b4252', '--s2': '#434c5e', '--ink': '#eceff4', '--mut': '#a3abba', '--faint': '#7b8394', '--acc': '#88c0d0', '--rowsel': '#5e81ac', '--fold': '#81a1c1'}],
+  dracula: ['Dracula', 'dark', {'--bg': '#282a36', '--side': '#21222c', '--bar': '#2c2e3b', '--s1': '#343746', '--s2': '#44475a', '--ink': '#f8f8f2', '--mut': '#b6b9cc', '--faint': '#7f83a0', '--acc': '#bd93f9', '--rowsel': '#6272a4', '--fold': '#8be9fd'}],
+  solar: ['Solarized Light', 'light', {'--bg': '#fdf6e3', '--side': '#eee8d5', '--bar': '#f5efdc', '--s1': '#eee8d5', '--s2': '#e4ddc8', '--ink': '#073642', '--mut': '#586e75', '--faint': '#93a1a1', '--acc': '#268bd2', '--rowsel': '#268bd2', '--rowsel2': '#e4ddc8', '--fold': '#b58900'}],
+  oled: ['OLED black', 'dark', {'--bg': '#000000', '--side': '#000000', '--bar': '#0a0a0a', '--s1': '#111111', '--s2': '#1c1c1c', '--rowsel2': '#1c1c1c'}],
+  hc: ['High contrast', 'dark', {'--bg': '#000000', '--side': '#000000', '--bar': '#000000', '--s1': '#000000', '--s2': '#1a1a1a', '--line': '#ffffff', '--ink': '#ffffff', '--mut': '#ffffff', '--faint': '#d0d0d0', '--acc': '#ffff00', '--rowsel': '#1a1aff', '--fold': '#ffff00'}],
+};
+const GLYPHS = ['description', 'article', 'picture_as_pdf', 'table_chart', 'slideshow', 'image', 'movie', 'music_note', 'folder_zip', 'code', 'data_object', 'menu_book', 'deployed_code', 'terminal', 'draft', 'star', 'favorite', 'bolt', 'lock', 'receipt_long'];
+function toHex(c) { const cv = toHex.cv || (toHex.cv = document.createElement('canvas').getContext('2d')); cv.fillStyle = '#000'; cv.fillStyle = c.trim(); const f = cv.fillStyle; if (f.startsWith('#')) return f; const m = f.match(/[\d.]+/g); return m ? '#' + m.slice(0, 3).map(v => (+v).toString(16).padStart(2, '0')).join('') : '#000000'; }
+function applyLook() {
+  const cs = getComputedStyle(desk);
+  CVARS.forEach(([v]) => desk.style.removeProperty(v));
+  Object.entries(S.custom).forEach(([v, c]) => desk.style.setProperty(v, c));
+  desk.style.zoom = S.uiScale !== 100 ? S.uiScale / 100 : '';
+  desk.style.fontFamily = {Inter: '', System: 'system-ui,sans-serif', Rounded: '"SF Pro Rounded",ui-rounded,system-ui', Mono: 'ui-monospace,monospace'}[S.font] || '';
+  desk.classList.toggle('outline-icons', !S.iconFill);
+}
+const icon14 = icon;
+icon = function (n, size = 'sm') {
+  const h = icon14(n, size); if (n.dir) return h;
+  const c = S.extIcon[extOf(n.name)]; if (!c) return h;
+  const cls = size === 'sm' ? 'ico' : 'big', b = (h.match(/<span class="bdgs">[^]*<\/span>(?=<\/span>$)/) || [''])[0];
+  return `<span class="${cls}" style="--c:${c[1]}">${ic(c[0], 'f')}${b}</span>`;
+};
+const render14e = render;
+render = function () {
+  if (S.preset && PRESETS[S.preset]) S.theme = PRESETS[S.preset][1];
+  render14e(); applyLook();
+  const cb = desk.querySelector('.cmdbar'); if (cb) {
+    cb.querySelectorAll('[data-act]').forEach(b => { const a = b.dataset.act; if (a in S.tbShow && !S.tbShow[a]) b.remove(); });
+    const extra = [['cut', 'content_cut', 'Cut'], ['copy', 'content_copy', 'Copy'], ['paste', 'content_paste', 'Paste'], ['rename', 'edit', 'Rename'], ['delete', 'delete', 'Delete'], ['organize', 'auto_awesome_mosaic', 'Organize'], ['split', 'vertical_split', 'Split'], ['encrypt', 'lock', 'Encrypt'], ['convert', 'autorenew', 'Convert']].filter(([a]) => S.tbShow[a]);
+    const sel = P().sel.size;
+    if (extra.length) cb.querySelector('.grow')?.insertAdjacentHTML('beforebegin', extra.map(([a, i, l]) => `<button class="tb" data-act="${a}" title="${l}" ${['cut', 'copy', 'rename', 'delete', 'encrypt', 'convert'].includes(a) && !sel ? 'disabled' : ''}>${ic(i)}<span>${l}</span></button>`).join(''));
+  }
+};
+const sidebar14b = sidebar;
+sidebar = function () { let h = sidebar14b(); for (const [s, off] of Object.entries(S.sideHide)) if (off) h = h.replace(new RegExp(`<div class="sh[^"]*">${s}[^]*?(?=<div class="sh|<\\/nav>)`), ''); return h; };
+// Settings: Appearance, File icons, Toolbar and sidebar
+const settingsHtml14e = settingsHtml;
+settingsHtml = function () {
+  const sec = S.setSec || 'features';
+  let h = settingsHtml14e();
+  h = h.replace('Look and feel</button>', 'Appearance</button>');
+  h = h.replace(/(<button aria-current="[^"]*" data-x="setsec" data-arg="look">[^]*?<\/button>)/, `$1<button aria-current="${sec === 'icons'}" data-x="setsec" data-arg="icons">${ic('interests')}File icons</button><button aria-current="${sec === 'layout'}" data-x="setsec" data-arg="layout">${ic('dashboard_customize')}Toolbar and sidebar</button>`);
+  let title, body;
+  if (sec === 'look') {
+    const cs = getComputedStyle(desk);
+    title = 'Appearance';
+    body = `<h5>Presets</h5><div class="presets">${Object.entries(PRESETS).map(([k, [l, base, v]]) => { const g = n => v[n] || (base === 'light' ? {'--bg': '#ffffff', '--side': '#f3f3f5', '--acc': '#007aff', '--fold': '#3d8ef0', '--ink': '#1d1d1f', '--rowsel': '#0a6cff'} : {'--bg': '#1e1e1e', '--side': '#252526', '--acc': '#0a84ff', '--fold': '#5aa9ff', '--ink': '#ececee', '--rowsel': '#0a64d8'})[n]; return `<button class="pcard" data-x="preset" data-arg="${k}" aria-pressed="${S.preset === k}"><span class="pv" style="background:${g('--bg')}"><i style="background:${g('--side')}"></i><b style="background:${g('--rowsel')}"></b><em style="color:${g('--fold')}">${ic('folder', 'f')}</em><u style="background:${g('--ink')}"></u></span><span>${l}</span></button>`; }).join('')}<button class="pcard" data-x="toastx" data-arg="Pick a theme file to import" aria-pressed="false"><span class="pv dash">${ic('upload')}</span><span>Import…</span></button></div>
+      <h5>Colours ${S.preset === 'custom' ? '<span class="mut">· custom</span>' : ''}</h5><div class="card set cgrid">${CVARS.map(([v, l]) => { const val = toHex(S.custom[v] || cs.getPropertyValue(v) || '#000'); return `<label class="crow"><input type="color" data-cvar="${v}" value="${val}"><span>${l}</span><code>${val}</code></label>`; }).join('')}</div>
+      <div class="row2" style="justify-content:flex-start"><button class="btn" data-x="lookreset">${ic('restart_alt')} Reset to preset</button><button class="btn" data-x="toastx" data-arg="Saved FluidFiles theme.json">${ic('download')} Export theme</button><button class="btn" data-x="toastx" data-arg="Theme link copied">${ic('share')} Share theme</button></div>
+      <h5>Text and shapes</h5><div class="card set">${setRow('Light or dark', 'Presets set this too', `<div class="seg2">${['dark', 'light'].map(t => `<button aria-pressed="${S.theme === t}" data-x="lookbase" data-arg="${t}">${t[0].toUpperCase() + t.slice(1)}</button>`).join('')}<button data-x="toastx" data-arg="Follows your system">System</button></div>`)}${setRow('Font', '', `<select class="dd" data-x="lookfont">${['Inter', 'System', 'Rounded', 'Mono'].map(f => `<option ${S.font === f ? 'selected' : ''}>${f}</option>`).join('')}</select>`)}${setRow('Interface size', S.uiScale + '%', `<input type="range" min="80" max="140" step="5" value="${S.uiScale}" data-x="lookscale">`)}${setRow('Density', 'Compact fits more rows', `<div class="seg2">${['compact', 'comfy'].map(t => `<button aria-pressed="${S.density === t}" data-x="density" data-arg="${t}">${t === 'compact' ? 'Compact' : 'Comfortable'}</button>`).join('')}</div>`)}${setRow('Icon style', '', `<div class="seg2"><button aria-pressed="${S.iconFill}" data-x="iconfill" data-arg="1">Filled</button><button aria-pressed="${!S.iconFill}" data-x="iconfill" data-arg="0">Outlined</button></div>`)}${setRow('Show file extensions', '', sw('set.ext', S.set.ext ?? true))}${setRow('Thumbnails', 'For photos, videos, PDFs and documents', sw('set.thumbs', S.set.thumbs ?? true))}</div>`;
+  } else if (sec === 'icons') {
+    title = 'File icons';
+    const exts = ['pdf', 'docx', 'xlsx', 'pptx', 'txt', 'md', 'zip', '7z', 'rar', 'mp3', 'flac', 'mp4', 'json', 'html', 'js', 'exe', 'apk', 'epub'];
+    body = `<div class="card set">${setRow('Icon set', 'System uses the icons from ' + esc(OSN[S.set.os]), selSet('iconset', [['system', 'System icons'], ['ff', 'FluidFiles colours'], ['mono', 'Monochrome'], ['pack', 'Icon pack from a folder…']]))}${setRow('Folder colour', 'Each folder can also have its own, from right-click', `<input type="color" data-cvar="--fold" value="${toHex(S.custom['--fold'] || getComputedStyle(desk).getPropertyValue('--fold'))}">`)}</div>
+      <h5>By file type</h5><p class="mut">Pick any icon and colour for an extension. Thumbnails still show for photos and videos unless you set one here.</p><div class="card">${exts.map(e => { const n = {name: 'x.' + e}, c = S.extIcon[e], k = kindOf(n.name), d = KIND[k] || ['draft', '#98989d']; return `<div class="xrow eirow"><span class="ico" style="--c:${c ? c[1] : d[1]}">${ic(c ? c[0] : d[0], 'f')}</span><span class="t"><b>.${e}</b><small>${esc(KNAME[k] || 'File')}${c ? ' · custom' : ''}</small></span><select class="dd" data-x="eiglyph" data-arg="${e}">${GLYPHS.map(g => `<option value="${g}" ${(c ? c[0] : d[0]) === g ? 'selected' : ''}>${g.replace(/_/g, ' ')}</option>`).join('')}</select><input type="color" data-x="eicol" data-arg="${e}" value="${toHex(c ? c[1] : d[1])}">${c ? `<button class="tb sm" data-x="eireset" data-arg="${e}" title="Reset">${ic('restart_alt')}</button>` : '<span class="tb sm"></span>'}</div>`; }).join('')}<button class="xrow" data-x="toastx" data-arg="Type an extension to customise"><span class="xav">${ic('add')}</span><span class="t"><b>Add a file type…</b></span></button></div>`;
+  } else if (sec === 'layout') {
+    title = 'Toolbar and sidebar';
+    const tbi = [['newmenu', 'New'], ['share', 'Share'], ['xfpop', 'Transfers'], ['sortmenu', 'Sort'], ['viewmenu', 'View'], ['info', 'Details pane'], ['more', 'More'], ['cut', 'Cut'], ['copy', 'Copy'], ['paste', 'Paste'], ['rename', 'Rename'], ['delete', 'Delete'], ['organize', 'Organize'], ['split', 'Split view'], ['encrypt', 'Encrypt'], ['convert', 'Convert']];
+    body = `<h5>Toolbar buttons</h5><div class="card set tbgrid">${tbi.map(([a, l]) => `<label class="pchk"><input type="checkbox" data-x="tbtog" data-arg="${a}" ${S.tbShow[a] ? 'checked' : ''} ${a === 'more' ? 'disabled' : ''}> ${l}</label>`).join('')}</div>
+      <h5>Sidebar sections</h5><div class="card set">${['Favourites', 'Devices', 'Drives', 'Network', 'Tags'].map(s => setRow(s, '', `<button class="sw" role="switch" aria-checked="${!S.sideHide[s]}" data-x="sidetog" data-arg="${s}"><i></i></button>`)).join('')}${setRow('Reorder and rename', 'Drag places in the sidebar; right-click to rename or remove', '')}</div>
+      <h5>Everything else</h5><div class="card set">${setRow('Keyboard shortcuts', 'Change any shortcut', `<button class="btn" data-x="toastx" data-arg="Shortcut editor">Edit…</button>`)}${setRow('Right-click menu items', 'Show, hide and reorder', `<button class="btn" data-x="toastx" data-arg="Menu editor">Edit…</button>`)}${setRow('Details columns', 'Pick and order columns per folder or everywhere', `<button class="btn" data-x="toastx" data-arg="Column editor">Edit…</button>`)}${setRow('Start in', '', selSet('startIn', [['home', 'Home'], ['last', 'Where I left off'], ['recent', 'Recent']]))}</div>`;
+  } else return h;
+  return h.replace(/<div class="apw"><div class="aph"><h2>[^]*$/, `<div class="apw"><div class="aph"><h2>${title}</h2></div>${body}</div></div>`);
+};
+x = (x8 => function (action, arg, el, e) {
+  switch (action) {
+    case 'preset': S.preset = arg; S.custom = {...PRESETS[arg][2]}; S.theme = PRESETS[arg][1]; toast(PRESETS[arg][0]); return;
+    case 'lookreset': S.custom = S.preset && PRESETS[S.preset] ? {...PRESETS[S.preset][2]} : {}; if (S.preset === 'custom') S.preset = S.theme === 'light' ? 'ff-light' : 'ff-dark'; toast('Colours reset'); return;
+    case 'lookbase': S.theme = arg; if (PRESETS[S.preset]?.[1] !== arg) S.preset = 'custom'; return;
+    case 'iconfill': S.iconFill = arg === '1'; return;
+    case 'eireset': delete S.extIcon[arg]; return;
+    case 'tbtog': S.tbShow[arg] = !S.tbShow[arg]; return;
+    case 'sidetog': S.sideHide[arg] = !S.sideHide[arg]; return;
+  }
+  return x8(action, arg, el, e);
+})(x);
+desk.addEventListener('input', e => {
+  const t = e.target;
+  if (t.dataset?.cvar) { S.custom[t.dataset.cvar] = t.value; S.preset = 'custom'; applyLook(); const c = t.parentElement.querySelector('code'); if (c) c.textContent = t.value; }
+  if (t.dataset?.x === 'lookscale') { S.uiScale = +t.value; applyLook(); }
+  if (t.dataset?.x === 'eicol') { const e2 = t.dataset.arg, d = KIND[kindOf('x.' + e2)] || ['draft']; S.extIcon[e2] = [(S.extIcon[e2] || d)[0], t.value]; }
+});
+desk.addEventListener('change', e => {
+  const t = e.target;
+  if (t.dataset?.cvar || t.dataset?.x === 'lookscale' || t.dataset?.x === 'eicol') render();
+  if (t.dataset?.x === 'lookfont') { S.font = t.value; render(); }
+  if (t.dataset?.x === 'eiglyph') { const e2 = t.dataset.arg, d = KIND[kindOf('x.' + e2)] || ['draft', '#98989d']; S.extIcon[e2] = [t.value, (S.extIcon[e2] || d)[1]]; render(); }
+});
+
+/* ---- This computer (drives) and Space (see what takes space, like WizTree) ---- */
+APPS.pc = ['This computer', 'computer']; APPS.space = ['Space', 'donut_large'];
+S.spRoot = null; S.spExp = new Set(); S.spTab = 'files';
+const driveList = () => [{id: home.id, name: 'Windows (C:)', icon: 'hard_drive', used: 412, cap: 1000, sys: true}, {id: usb.id, name: usb.name, icon: 'usb', used: 52, cap: 64}, ...S.extraDrives.map(d => ({id: d.id, name: d.name, icon: 'sd_card', used: 6, cap: 64}))];
+function pcHtml() {
+  const dv = d => `<div class="card drv ${node(d.id)?.born && Date.now() - node(d.id).born < 3000 ? 'born' : ''}"><div class="bkh"><span class="xav lg">${ic(d.icon)}</span><div class="t"><b>${esc(d.name)}</b><small>${d.cap - d.used} GB free of ${d.cap >= 1000 ? d.cap / 1000 + ' TB' : d.cap + ' GB'}</small></div></div><div class="meter big ${d.used / d.cap > .9 ? 'warn' : ''}"><i style="width:${d.used / d.cap * 100}%"></i></div><div class="opts"><button class="btn" data-go='${JSON.stringify({dir: d.id})}'>${ic('folder_open')} Open</button><button class="btn" data-x="space" data-arg="${d.id}">${ic('donut_large')} See what takes space</button>${d.sys ? '' : `<button class="btn" data-x="eject" data-arg="${esc(d.name)}">${ic('eject')} Eject</button>`}</div></div>`;
+  return `<div class="apw"><div class="aph"><h2>This computer</h2><span class="grow"></span><button class="btn" data-x="drvscan" ${S.netScan ? 'disabled' : ''}>${S.netScan ? '<span class="spin"></span> Looking…' : ic('refresh') + ' Refresh'}</button></div>
+    <p class="mut">Drives show up here on their own when you plug them in: USB drives, SD cards, phones and disk images.</p>
+    <h5>Drives</h5><div class="devs">${driveList().map(dv).join('')}</div>
+    <h5>Connected devices</h5><div class="card">${[pixel, s25, nas].map(d => `<button class="xrow" data-go='${JSON.stringify({dir: d.id})}'><span class="xav">${ic(d.device === 'nas' ? 'dns' : 'smartphone')}</span><span class="t"><b>${esc(d.name)}</b><small>${d.device === 'nas' ? 'Over Wi-Fi' : 'Phone · over Wi-Fi or USB'}</small></span>${ic('chevron_right', 'faint')}</button>`).join('')}</div>
+    <div class="card set">${setRow('Show new drives in the sidebar', 'Checks when you plug something in', sw('set.drvAuto', S.set.drvAuto ?? true))}${setRow('Open new drives automatically', '', sw('set.drvOpen', S.set.drvOpen ?? false))}</div></div>`;
+}
+function tmLayout(items, x, y, w, h, vert, depth, out) {
+  const tot = items.reduce((a, i) => a + i.mb, 0) || 1; let off = 0;
+  items.forEach(it => {
+    const f = it.mb / tot, r = vert ? {x, y: y + off * h, w, h: f * h} : {x: x + off * w, y, w: f * w, h}; off += f;
+    out.push({...r, n: it.n, depth});
+    if (it.n.dir && depth < 2 && r.w > 6 && r.h > 6) { const ks = it.n.kids.map(k => ({n: k, mb: dirSize(k)})).filter(k => k.mb > 0).sort((a, b) => b.mb - a.mb); if (ks.length) tmLayout(ks, r.x + .4, r.y + (depth === 0 ? 3.2 : .6), r.w - .8, r.h - (depth === 0 ? 3.6 : 1.2), !vert, depth + 1, out); }
+  });
+  return out;
+}
+function spaceHtml() {
+  const root = node(S.spRoot) || home, tot = dirSize(root) || 1, drives = driveList();
+  const items = root.kids.map(k => ({n: k, mb: dirSize(k)})).filter(k => k.mb > 0).sort((a, b) => b.mb - a.mb);
+  const boxes = tmLayout(items, 0, 0, 100, 100, false, 0, []);
+  const colOf = n => n.dir ? 'transparent' : (KIND[kindOf(n.name)]?.[1] || '#8e8e93');
+  const tm = boxes.map(b => `<button class="sq ${b.n.dir ? 'd' : 'f'} l${b.depth}" style="left:${b.x}%;top:${b.y}%;width:${b.w}%;height:${b.h}%;--c:${colOf(b.n)}" ${b.n.dir ? `data-x="spgo" data-arg="${b.n.id}"` : `data-x="reveal" data-arg="${b.n.id}"`} title="${esc(b.n.name)} · ${sizeTxt(dirSize(b.n))}">${b.depth === 0 && b.w > 9 && b.h > 7 ? `<span>${esc(b.n.name)} <small>${sizeTxt(dirSize(b.n))}</small></span>` : ''}</button>`).join('');
+  const row = (n, lvl) => { const mb = dirSize(n), open = S.spExp.has(n.id), cnt = n.dir ? fileList(n.id).length : 0; return `<div class="trw" style="--l:${lvl}"><span class="nm">${n.dir ? `<button class="tcar" data-x="spexp" data-arg="${n.id}">${ic(open ? 'expand_more' : 'chevron_right')}</button>` : '<span class="tcar"></span>'}${icon(n)}<span class="t">${esc(n.name)}</span></span><span class="pc"><i style="width:${mb / tot * 100}%"></i><em>${(mb / tot * 100).toFixed(1)}%</em></span><span class="sz">${sizeTxt(mb)}</span><span class="ct">${n.dir ? cnt : ''}</span></div>${open && n.dir ? n.kids.map(k => ({k, mb: dirSize(k)})).sort((a, b) => b.mb - a.mb).map(o => row(o.k, lvl + 1)).join('') : ''}`; };
+  const files = fileList(root.id).sort((a, b) => b.mb - a.mb).slice(0, 12);
+  const byExt = {}; fileList(root.id).forEach(f => { const e = extOf(f.name) || '(none)'; (byExt[e] = byExt[e] || {n: 0, mb: 0}); byExt[e].n++; byExt[e].mb += f.mb; });
+  const exts = Object.entries(byExt).sort((a, b) => b[1].mb - a[1].mb).slice(0, 12);
+  const crumbs = pathTo(root.id).map(id => `<button class="crumb" data-x="spgo" data-arg="${id}">${esc(id === home.id ? 'Windows (C:)' : node(id).name)}</button>`).join(`<span class="csep">${ic('chevron_right')}</span>`);
+  return `<div class="apw wide"><div class="aph"><h2>Space</h2><select class="dd" data-x="spdrive">${drives.map(d => `<option value="${d.id}" ${pathTo(root.id)[0] === d.id ? 'selected' : ''}>${esc(d.name)}</option>`).join('')}<option value="${nas.id}" ${pathTo(root.id)[0] === nas.id ? 'selected' : ''}>${esc(nas.name)}</option><option value="${pixel.id}" ${pathTo(root.id)[0] === pixel.id ? 'selected' : ''}>${esc(pixel.name)}</option></select><span class="grow"></span><button class="btn" data-x="toastx" data-arg="Scanned 412 GB in 1.8 s">${ic('refresh')} Rescan</button><button class="btn" data-x="dups">${ic('content_copy')} Duplicates</button><button class="btn" data-x="toastx" data-arg="Cleaned 2.4 GB of temporary files">${ic('cleaning_services')} Clean up</button></div>
+    <div class="spcr">${crumbs}<span class="grow"></span><small class="mut">${sizeTxt(tot)} · ${fileList(root.id).length} files</small></div>
+    <div class="spgrid"><div class="card trtbl"><div class="trw head"><span>Name</span><span>% of ${esc(root === home ? 'drive' : root.name)}</span><span class="sz">Size</span><span class="ct">Files</span></div>${items.map(o => row(o.n, 0)).join('')}</div>
+    <div class="tmwrap"><div class="tm2">${tm}</div><div class="tmleg">${['image', 'video', 'audio', 'doc', 'archive', 'app'].map(k => `<span><i style="background:${KIND[k][1]}"></i>${KNAME[k]}</span>`).join('')}</div></div></div>
+    <div class="ptabs" style="width:max-content"><button aria-pressed="${S.spTab === 'files'}" data-x="sptab" data-arg="files">Largest files</button><button aria-pressed="${S.spTab === 'ext'}" data-x="sptab" data-arg="ext">By file type</button></div>
+    <div class="card">${S.spTab === 'files' ? files.map(n => `<div class="xrow">${icon(n)}<span class="t"><b>${esc(n.name)}</b><small>${esc(pathTo(n.id).slice(1, -1).map(id => node(id).name).join(' › ') || 'Top level')}</small></span><small class="mut">${sizeTxt(n.mb)}</small><button class="tb" data-x="reveal" data-arg="${n.id}" title="Show in folder">${ic('folder_open')}</button><button class="tb" data-x="sptrash" data-arg="${n.id}" title="Move to Trash">${ic('delete')}</button></div>`).join('') : exts.map(([e, v]) => `<div class="xrow"><span class="ico" style="--c:${KIND[kindOf('x.' + e)]?.[1] || '#8e8e93'}">${ic(KIND[kindOf('x.' + e)]?.[0] || 'draft', 'f')}</span><span class="t"><b>.${esc(e)}</b><span class="meter"><i style="width:${v.mb / exts[0][1].mb * 100}%"></i></span></span><small class="mut">${v.n} file${v.n === 1 ? '' : 's'} · ${sizeTxt(v.mb)}</small></div>`).join('')}</div></div>`;
+}
+const appHtml14b = appHtml;
+appHtml = function (pi) { const a = P(pi).loc.app; if (a === 'pc') return `<div class="apg" data-pane="${pi}">${pcHtml()}</div>`; if (a === 'space' || a === 'storage') return `<div class="apg" data-pane="${pi}">${spaceHtml()}</div>`; return appHtml14b(pi); };
+// Network page is just the network now
+const networkHtml14 = networkHtml;
+networkHtml = function () { return networkHtml14().replace(/<h5>Drives on this computer<\/h5><div class="card">[^]*?<\/div><div class="card set">/, '<div class="card set">').replace(/\$\{setRow\('Show new drives/, ''); };
+const sidebar14c = sidebar;
+sidebar = function () {
+  let h = sidebar14c();
+  h = h.replace(/(<div class="sh shx">Drives<button[^]*?<\/button><\/div>)/, `$1${sideItem({app: 'pc'}, 'This computer', ic('computer'))}`);
+  h = h.replace(/(data-go='\{"app":"storage"\}')/, `data-go='{"dir":${home.id}}'`);
+  return h;
+};
+x = (x9 => function (action, arg, el, e) {
+  switch (action) {
+    case 'drvscan': scanAll(true); return;
+    case 'space': S.spRoot = +arg || home.id; S.spExp = new Set(); go({app: 'space'}); return;
+    case 'spgo': S.spRoot = +arg; return;
+    case 'spexp': S.spExp.has(+arg) ? S.spExp.delete(+arg) : S.spExp.add(+arg); return;
+    case 'sptab': S.spTab = arg; return;
+    case 'sptrash': { const n = node(+arg); moveItems([n.id], trash.id, false, 'Trash'); toast(`Moved ${n.name} to Trash · ${sizeTxt(n.mb)} freed`); return; }
+  }
+  return x9(action, arg, el, e);
+})(x);
+desk.addEventListener('change', e => { if (e.target.dataset?.x === 'spdrive') { S.spRoot = +e.target.value; S.spExp = new Set(); render(); } });
+const act14e = act;
+act = function (a, e) { if (a === 'spacehere') { S.menu = null; const one = [...P().sel].map(node).find(n => n?.dir); S.spRoot = one ? one.id : (P().loc.dir || home.id); S.spExp = new Set(); go({app: 'space'}); return; } return act14e(a, e); };
+const menuHtml14e = menuHtml;
+menuHtml = function () { let h = menuHtml14e(); const m = S.menu; if (!h) return h; if (m.kind === 'more' || m.kind === 'empty' || (m.kind === 'item' && [...P().sel].map(node).some(n => n?.dir))) h = h.replace(/(<button class="mi [^"]*" data-act="organize"[^>]*>[^]*?<\/button>)|(<button class="mi [^"]*" data-act="props")/, (m0, a, b) => a ? a + mi('spacehere', 'donut_large', 'See what takes space') : mi('spacehere', 'donut_large', 'See what takes space') + b); return h; };
+
 render();
 window.ftDebug = {S, render};
 }
