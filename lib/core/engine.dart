@@ -91,6 +91,15 @@ class PeerRoute {
   PeerRoute(this.host, this.port, this.link);
 }
 
+/// One earlier version of a file, kept in a backup.
+class FileVersion {
+  final DateTime when;
+  final String place;
+  final String object; // where the backup keeps its content
+  final int size;
+  const FileVersion(this.when, this.place, this.object, this.size);
+}
+
 /// FluidFiles itself: finds devices, links them, and moves files between them.
 class Engine extends ChangeNotifier {
   final store = Store();
@@ -149,10 +158,11 @@ class Engine extends ChangeNotifier {
 
   Map<String, dynamic> _hello() => {'ft': 1, 't': 'hello', 'id': me.id, 'name': settings.deviceName, 'kind': kind, 'os': osName, 'port': port, 'fp': me.fingerprint};
 
+  /// Shows changed settings at once, then writes them down.
   Future<void> save() async {
-    await store.saveSettings();
     discovery.visible = settings.discoverable;
     notifyListeners();
+    await store.saveSettings();
   }
 
   // ---------------------------------------------------------------- devices
@@ -682,6 +692,7 @@ class Engine extends ChangeNotifier {
       }
     }
     await Sys.mediaScan(inc.written);
+    if (inc.t.kind == 'send') onReceived?.call(inc.written, inc.t.peerName);
     await _finish(t, status == 'done' ? TxStatus.done : status == 'canceled' ? TxStatus.canceled : TxStatus.failed, status == 'failed' ? '${peer.name} stopped sending.' : null);
     return _ok({'ok': true});
   }
@@ -919,7 +930,60 @@ class Engine extends ChangeNotifier {
         out.add(SendFile(f.path, '${c.name}/${f.rel}', f.size, f.mtime, orig: f.path));
       }
     }
+    final have = {for (final f in out) f.source};
+    for (final f in await listFiles(settings.backupFolders)) {
+      if (have.add(f.path)) out.add(SendFile(f.path, 'Folders/${f.rel}', f.size, f.mtime, orig: f.path));
+    }
     return out;
+  }
+
+  /// Told about files that arrived, and which device sent them.
+  void Function(List<String> paths, String from)? onReceived;
+
+  /// Every folder backups cover.
+  List<String> get backupRoots => [
+        for (final c in categoriesForThisDevice())
+          if (backupCatIds.contains(c.id)) ...c.roots,
+        ...settings.backupFolders,
+      ];
+
+  /// The backed-up folder [dir] is (or is in), or null.
+  String? backupRootOf(String dir) => backupRoots.where((r) => p.equals(r, dir) || p.isWithin(r, dir)).firstOrNull;
+
+  /// "Back up this folder". A folder inside a backed-up one can't be left out on its own.
+  Future<void> setFolderBackup(String dir, bool on) async {
+    final s = settings;
+    if (on) {
+      final cat = categoriesForThisDevice().where((c) => c.only == null && c.roots.length == 1 && p.equals(c.roots.first, dir)).firstOrNull;
+      s.backupFolders.removeWhere((f) => p.equals(f, dir) || p.isWithin(dir, f));
+      if (cat != null) {
+        s.backupCats = {...backupCatIds, cat.id}.toList();
+      } else {
+        s.backupFolders.add(dir);
+      }
+    } else {
+      s.backupFolders.removeWhere((f) => p.equals(f, dir));
+      final off = {for (final c in categoriesForThisDevice()) if (c.roots.any((r) => p.equals(r, dir))) c.id};
+      if (off.isNotEmpty) s.backupCats = backupCatIds.where((c) => !off.contains(c)).toList();
+    }
+    await save();
+  }
+
+  /// Earlier versions of one file, from backups kept in folders and drives: newest first,
+  /// one per change. Backups on other devices are restored from Settings › Backup.
+  Future<List<FileVersion>> versionsOf(String path) async {
+    final out = <FileVersion>[];
+    final seen = <String>{};
+    for (final pl in settings.backupPlaces.where((b) => b.type == 'folder')) {
+      final repo = BackupRepo(pl.id, me.id);
+      for (final snap in (await repo.snapshots()).reversed) {
+        for (final i in await repo.items(snap.name)) {
+          final o = repo.object(i.sha);
+          if (p.equals(i.orig, path) && seen.add(i.sha) && await o.exists()) out.add(FileVersion(snap.when, pl.name, o.path, i.size));
+        }
+      }
+    }
+    return out..sort((a, b) => b.when.compareTo(a.when));
   }
 
   /// Backs up to the first place that works: a linked device or a folder.

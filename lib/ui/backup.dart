@@ -52,7 +52,7 @@ class _BackupScreenState extends State<BackupScreen> {
               const SizedBox(width: 18),
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(s.lastBackup == null ? 'Not backed up yet' : 'Backed up ${agoText(s.lastBackup!)}', style: TextStyle(fontSize: 22, height: 1.2, fontWeight: FontWeight.w600, color: pal.ink)),
+                  Text(s.lastBackup == null ? 'Not backed up yet' : 'Backed up ${agoText(s.lastBackup!)}', style: TextStyle(fontSize: 18, height: 1.2, fontWeight: FontWeight.w600, color: pal.ink)),
                   const SizedBox(height: 4),
                   Text(left.isEmpty ? 'Everything is included.' : 'All but ${left.map((c) => c.name).join(', ')}.', style: TextStyle(fontSize: 14, color: pal.mut)),
                   if (left.isNotEmpty)
@@ -79,17 +79,20 @@ class _BackupScreenState extends State<BackupScreen> {
             })),
             Row1(icon: Icons.save_rounded, title: placeName == null ? 'Choose where backups go' : 'Saved to $placeName', sub: 'Keeps 7 daily, 4 weekly, 6 monthly · only changes are copied', chevron: true, onTap: () => showPlaces(context)),
             Row1(icon: Icons.checklist_rounded, title: 'What’s included', sub: cats.where((c) => inc.contains(c.id)).map((c) => c.name).join(', '), chevron: true, onTap: () => _included(context)),
+            if (s.backupFolders.isNotEmpty)
+              Row1(icon: Icons.folder_copy_rounded, title: 'Folders you added', sub: s.backupFolders.map(p.basename).join(', '), chevron: true, onTap: () => _folders(context)),
             Row1(icon: Icons.history_rounded, title: 'Restore', sub: 'Everything or some of it, from any date', chevron: true, onTap: () => Navigator.of(context).push(fade(const RestoreScreen()))),
           ]),
           Sub('Backups from your other devices are kept in ${engine.backupHomeLabel}.'),
       ];
       // Two columns when the window has room: what's backed up beside how.
-      final columns = context.shape.twoPane && MediaQuery.sizeOf(context).width >= Breakpoints.wide;
+      return LayoutBuilder(builder: (context, box) {
+      final columns = box.maxWidth >= Breakpoints.wide;
       return Screen(
         id: 'backup',
         wide: columns,
         fill: false,
-        top: TopBar(title: 'Back up this ${engine.kind}'),
+        top: const TopBar(title: 'Backup'),
         body: columns
             ? [
                 Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -100,8 +103,22 @@ class _BackupScreenState extends State<BackupScreen> {
               ]
             : [...summary, const SizedBox(height: 16), ...options],
       );
+      });
     });
   }
+
+  Future<void> _folders(BuildContext context) => showSheet(context, (c) => StatefulBuilder(builder: (c, set) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        const SheetTitle('Folders you added'),
+        const Sub('Turn on “Back up this folder” in a folder’s details to add one.'),
+        Group(color: c.pal.bg, children: [
+          for (final f in engine.settings.backupFolders)
+            Row1(icon: Icons.folder_rounded, title: p.basename(f), sub: f, trail: IconBtn(icon: Icons.close_rounded, label: 'Stop backing up', onTap: () async {
+              await engine.setFolderBackup(f, false);
+              set(() {});
+            })),
+        ]),
+        Btn('Done', big: true, onTap: () => Navigator.of(c).pop()),
+      ])));
 
   Future<void> _included(BuildContext context) => showSheet(context, (c) => StatefulBuilder(builder: (c, set) {
         final cats = categoriesForThisDevice();

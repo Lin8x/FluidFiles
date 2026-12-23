@@ -3,11 +3,55 @@ import 'dart:io';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../app.dart';
+import '../../core/look.dart';
 import '../../files/icon_theme.dart';
 import '../../files/item.dart';
 import '../../files/kinds.dart';
 import '../../files/thumbs.dart';
 import 'fm_theme.dart';
+
+/// Icons to pick from for a file type: filled and outlined.
+const fileGlyphs = <String, (IconData, IconData)>{
+  'document': (Icons.description_rounded, Icons.description_outlined),
+  'article': (Icons.article_rounded, Icons.article_outlined),
+  'pdf': (Icons.picture_as_pdf_rounded, Icons.picture_as_pdf_outlined),
+  'table': (Icons.table_chart_rounded, Icons.table_chart_outlined),
+  'slides': (Icons.slideshow_rounded, Icons.slideshow_outlined),
+  'image': (Icons.image_rounded, Icons.image_outlined),
+  'movie': (Icons.movie_rounded, Icons.movie_outlined),
+  'music': (Icons.music_note_rounded, Icons.music_note_outlined),
+  'archive': (Icons.folder_zip_rounded, Icons.folder_zip_outlined),
+  'code': (Icons.code_rounded, Icons.code_outlined),
+  'data': (Icons.data_object_rounded, Icons.data_object_outlined),
+  'book': (Icons.menu_book_rounded, Icons.menu_book_outlined),
+  'app': (Icons.apps_rounded, Icons.apps_outlined),
+  'terminal': (Icons.terminal_rounded, Icons.terminal_outlined),
+  'file': (Icons.insert_drive_file_rounded, Icons.insert_drive_file_outlined),
+  'star': (Icons.star_rounded, Icons.star_outline_rounded),
+  'heart': (Icons.favorite_rounded, Icons.favorite_outline_rounded),
+  'bolt': (Icons.bolt_rounded, Icons.bolt_outlined),
+  'lock': (Icons.lock_rounded, Icons.lock_outline_rounded),
+  'receipt': (Icons.receipt_long_rounded, Icons.receipt_long_outlined),
+};
+
+/// The glyph a kind of file has unless another was picked.
+String glyphOf(Kind k) => switch (k) {
+  Kind.image => 'image',
+  Kind.video => 'movie',
+  Kind.audio => 'music',
+  Kind.pdf => 'pdf',
+  Kind.doc => 'document',
+  Kind.sheet => 'table',
+  Kind.slides => 'slides',
+  Kind.data => 'data',
+  Kind.ebook => 'book',
+  Kind.archive => 'archive',
+  Kind.app => 'app',
+  Kind.code => 'code',
+  Kind.text => 'article',
+  _ => 'file',
+};
 
 /// Whether to use the system's icons and real thumbnails (off in screen tests, so they look
 /// the same on every machine).
@@ -25,10 +69,12 @@ class FileIcon extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final fallback = _AppIcon(item: item, size: size, onSelection: onSelection);
-    if (!FmLook.system) return fallback;
-    final sys = _SystemIcon(item: item, size: size, fallback: fallback);
-    if (item.isDir) return sys;
+    final look = engine.settings.theme;
+    final fallback = _AppIcon(item: item, size: size, onSelection: onSelection, look: look);
+    // An icon picked for this file type wins over everything, thumbnails too.
+    if (!FmLook.system || !item.isDir && look.ext.containsKey(item.ext)) return fallback;
+    final Widget sys = look.icons != 'auto' ? fallback : _SystemIcon(item: item, size: size, fallback: fallback);
+    if (item.isDir || item.archive != null || !look.thumbs) return sys;
     final k = item.kind;
     if (k == Kind.image && drawable.contains(item.ext) && item.size > 0 && item.size < maxThumbSource) {
       return _fileImage(item.path, size, sys, video: false);
@@ -164,15 +210,23 @@ class _AppIcon extends StatelessWidget {
   final FsItem item;
   final double size;
   final bool onSelection;
-  const _AppIcon({required this.item, required this.size, required this.onSelection});
+  final ThemeSettings look;
+  const _AppIcon({required this.item, required this.size, required this.onSelection, required this.look});
 
   @override
   Widget build(BuildContext context) {
     final c = context.fm;
-    final k = item.kind;
-    if (k == Kind.folder) return Icon(Icons.folder_rounded, size: size, color: onSelection ? Colors.white : c.folder);
-    if (k.visual) return _Tile(name: item.name, size: size, video: k == Kind.video);
-    return Icon(k.icon, size: size, color: onSelection ? Colors.white : k.color);
+    final k = item.kind, mine = item.isDir ? null : look.ext[item.ext];
+    if (mine == null && k.visual && look.icons != 'mono' && look.thumbs) return _Tile(name: item.name, size: size, video: k == Kind.video);
+    final glyph = k == Kind.folder ? (Icons.folder_rounded, Icons.folder_outlined) : fileGlyphs[mine?.glyph] ?? fileGlyphs[glyphOf(k)]!;
+    final color = onSelection
+        ? c.selInk(true)
+        : mine != null
+        ? Color(mine.color)
+        : look.icons == 'mono' && k != Kind.folder
+        ? c.mut
+        : c.kind(k);
+    return Icon(look.filled ? glyph.$1 : glyph.$2, size: size, color: color);
   }
 }
 

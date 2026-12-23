@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
@@ -6,8 +7,14 @@ import 'package:path/path.dart' as p;
 
 import '../../files/item.dart';
 import '../../files/kinds.dart';
+import '../../files/notes.dart';
+import '../layout.dart';
 import 'fm_theme.dart';
 import 'fm_views.dart';
+import 'fm_widgets.dart';
+
+/// The big preview, smaller in short windows so the rows below it show.
+double _previewH(BuildContext context) => context.fit.short ? 90 : 160;
 
 /// A round quick action under the preview.
 class QuickAction {
@@ -23,7 +30,14 @@ class DetailsPane extends StatefulWidget {
   final FmHost host;
   final List<QuickAction> Function(List<FsItem> sel) actions;
   final List<(String, Widget)> Function(BuildContext context, FsItem it) statusRows;
-  const DetailsPane({super.key, required this.host, required this.actions, required this.statusRows});
+  final FileNotes notes;
+
+  /// "Back up this folder" for a folder, or null when it doesn't apply.
+  final Widget? Function(FsItem dir) backupRow;
+
+  /// Opened over the files: a panel at the side, or a sheet in the phone layout.
+  final bool over;
+  const DetailsPane({super.key, required this.host, required this.actions, required this.statusRows, required this.notes, required this.backupRow, this.over = false});
   @override
   State<DetailsPane> createState() => _DetailsPaneState();
 }
@@ -45,6 +59,8 @@ class _DetailsPaneState extends State<DetailsPane> {
         _Preview(item: it),
         Text(
           rec?.name ?? it.name,
+          maxLines: 4,
+          overflow: TextOverflow.ellipsis,
           textAlign: TextAlign.center,
           style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: c.ink, height: 1.3),
         ),
@@ -65,10 +81,12 @@ class _DetailsPaneState extends State<DetailsPane> {
           ),
         ),
         if (rec != null) ...[_Row('Deleted', fileDate(rec.deletedAt)), _Row('From', p.dirname(rec.originalPath))],
-        _Row('Modified', fileDate(it.modified)),
-        if (it.kind == Kind.image) _Dimensions(it.path),
-        if (more) ...[_Accessed(it.path), _Row('Where', it.parent), if (it.isLink) _Link(it.path)],
+        if (it.modified.year > 1970) _Row('Modified', fileDate(it.modified)),
+        if (it.kind == Kind.image && it.archive == null) _Dimensions(it.path),
+        if (it.archive != null) _Row('Inside', p.basename(it.archive!)),
+        if (more && it.archive == null) ...[_Accessed(it.path), _Row('Where', it.parent), if (it.isLink) _Link(it.path)],
       ]);
+      final backup = it.isDir && it.archive == null && rec == null ? widget.backupRow(it) : null;
       final st = widget.statusRows(context, it);
       if (st.isNotEmpty) {
         kids.add(const _H5('Status'));
@@ -76,15 +94,17 @@ class _DetailsPaneState extends State<DetailsPane> {
           kids.add(_Row(l, null, value: v));
         }
       }
+      if (backup != null) kids.add(backup);
+      if (it.archive == null && rec == null) kids.add(_Comment(key: ValueKey(it.path), path: it.path, notes: widget.notes));
     } else if (sel.length > 1) {
       final bytes = sel.fold<int>(0, (a, i) => a + i.size);
       final dirs = sel.where((i) => i.isDir).length;
       kids.addAll([
         SizedBox(
-          height: 160,
+          height: _previewH(context),
           child: Stack(
             alignment: Alignment.center,
-            children: [for (final (i, it) in sel.take(3).indexed) Transform.rotate(angle: (i - 1) * .12, child: BigIcon(it, size: 92))],
+            children: [for (final (i, it) in sel.take(3).indexed) Transform.rotate(angle: (i - 1) * .12, child: BigIcon(it, size: math.min(92, _previewH(context) * .6)))],
           ),
         ),
         Text(
@@ -102,7 +122,7 @@ class _DetailsPaneState extends State<DetailsPane> {
       final l = pn.loc;
       kids.addAll([
         SizedBox(
-          height: 160,
+          height: _previewH(context),
           child: Center(
             child: Icon(
               l.kind == 'trash'
@@ -110,13 +130,15 @@ class _DetailsPaneState extends State<DetailsPane> {
                   : l.kind == 'recent'
                   ? Icons.schedule_rounded
                   : Icons.folder_rounded,
-              size: 104,
+              size: math.min(104, _previewH(context) * .65),
               color: c.folder,
             ),
           ),
         ),
         Text(
           ctl.locName(l),
+          maxLines: 4,
+          overflow: TextOverflow.ellipsis,
           textAlign: TextAlign.center,
           style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: c.ink),
         ),
@@ -133,19 +155,91 @@ class _DetailsPaneState extends State<DetailsPane> {
       kids.add(
         Padding(
           padding: const EdgeInsets.only(top: 14),
-          child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [for (final a in acts.take(4)) _Qa(a)]),
+          child: Wrap(alignment: WrapAlignment.center, spacing: 2, runSpacing: 6, children: [for (final a in acts.take(4)) _Qa(a)]),
         ),
       );
     }
+    final fit = context.fit;
+    final list = ListView(key: const PageStorageKey('fm-details'), shrinkWrap: widget.over && fit.compact, padding: EdgeInsets.fromLTRB(14, fit.short ? 8 : 16, 14, 18), children: kids);
+    final body = widget.over
+        ? Stack(
+            children: [
+              list,
+              Positioned(
+                right: 6,
+                top: 4,
+                child: TbButton(icon: Icons.close_rounded, tooltip: 'Close details', onTap: () => ctl.toggleOver(false)),
+              ),
+            ],
+          )
+        : list;
+    if (widget.over && fit.compact) return body;
     return Container(
-      width: 264,
+      width: widget.over ? math.min(context.tall(300), fit.w * .92) : (fit.large ? Breakpoints.detailsWide : Breakpoints.detailsWidth),
       decoration: BoxDecoration(
         color: c.side,
         border: Border(left: BorderSide(color: c.line)),
+        boxShadow: widget.over ? c.shadow : null,
       ),
-      child: ListView(padding: const EdgeInsets.fromLTRB(14, 16, 14, 18), children: kids),
+      child: Material(type: MaterialType.transparency, child: body),
     );
   }
+}
+
+/// A note on the file, saved as soon as you leave the field.
+class _Comment extends StatefulWidget {
+  final String path;
+  final FileNotes notes;
+  const _Comment({super.key, required this.path, required this.notes});
+  @override
+  State<_Comment> createState() => _CommentState();
+}
+
+class _CommentState extends State<_Comment> {
+  late String _was = widget.notes.of(widget.path).comment ?? '';
+  late final _t = TextEditingController(text: _was);
+  final _focus = FocusNode();
+  late bool open = _was.isNotEmpty;
+
+  @override
+  void initState() {
+    super.initState();
+    _focus.addListener(() {
+      if (!_focus.hasFocus) _save();
+    });
+  }
+
+  void _save() {
+    if (_t.text == _was) return;
+    _was = _t.text;
+    widget.notes.setComment(widget.path, _was);
+  }
+
+  @override
+  void dispose() {
+    _save();
+    _t.dispose();
+    _focus.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(top: 12),
+    child: open
+        ? Focus(
+            focusNode: _focus,
+            child: FmField(_t, hint: 'Add a comment', label: 'Comment', maxLines: 5, autofocus: _was.isEmpty),
+          )
+        : Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              onPressed: () => setState(() => open = true),
+              icon: Icon(Icons.add_comment_outlined, size: 15, color: context.fm.acc),
+              label: Text('Add a comment', style: TextStyle(fontSize: 12, color: context.fm.acc)),
+            ),
+          ),
+  );
 }
 
 class _H5 extends StatelessWidget {
@@ -160,6 +254,8 @@ class _H5 extends StatelessWidget {
         Expanded(
           child: Text(
             text,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
             style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: context.fm.ink),
           ),
         ),
@@ -212,7 +308,7 @@ class _Qa extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.fm;
     return SizedBox(
-      width: 58,
+      width: context.tall(58),
       child: InkWell(
         onTap: a.onTap,
         borderRadius: BorderRadius.circular(8),
@@ -246,8 +342,8 @@ class _Preview extends StatelessWidget {
   const _Preview({required this.item});
   @override
   Widget build(BuildContext context) => SizedBox(
-    height: 168,
-    child: Center(child: BigIcon(item, size: item.kind.visual ? 200 : 120)),
+    height: _previewH(context),
+    child: Center(child: BigIcon(item, size: item.kind.visual ? math.min(200, _previewH(context) * 1.18) : math.min(120, _previewH(context) * .75))),
   );
 }
 

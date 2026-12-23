@@ -6,54 +6,80 @@ import 'package:path/path.dart' as p;
 import '../../app.dart';
 import '../../core/names.dart';
 import '../../core/store.dart';
+import '../../files/drives.dart';
+import '../../files/netplaces.dart';
+import '../layout.dart';
 import '../widgets.dart' show deviceIcon;
 import 'controller.dart';
 import 'fm_theme.dart';
 import 'fm_widgets.dart';
 
-/// What the sidebar asks the window to do with things dropped on it.
+/// What the sidebar asks the window to do.
 abstract class SidebarHost {
   FmController get ctl;
   Future<void> dropPaths(List<String> paths, String dir);
   Future<void> dropOnTrash(List<String> paths);
   Future<void> dropOnDevice(List<String> paths, Peer peer);
   void dropOnNearby(List<String> paths);
-  int get activityCount;
-  bool get backupWarning;
+
+  /// The menu of a place that is a folder (or the Trash).
+  void placeMenu(Loc l, Offset at);
+  DriveWatcher get drives;
+  List<NetPlace> get places;
+  Future<void> openDrive(Drive d);
+  Future<void> ejectDrive(Drive d);
+  Future<void> openPlace(NetPlace pl);
+  void networkMenu(NetPlace pl, Offset at);
 }
 
-/// The places on the left: FluidFiles, Favourites, Devices, Drives, then Trash and Settings.
-/// As an icon rail ([rail]) only the icons show, with names in tooltips.
+IconData driveIcon(DriveKind k) => switch (k) {
+  DriveKind.system || DriveKind.disk => Icons.storage_rounded,
+  DriveKind.usb => Icons.usb_rounded,
+  DriveKind.card => Icons.sd_card_rounded,
+  DriveKind.phone => Icons.smartphone_rounded,
+  DriveKind.image || DriveKind.disc => Icons.album_rounded,
+};
+
+/// The places on the left: Favourites, Devices, Drives and Network, then Trash and Settings.
+/// As an icon rail ([rail]) only the icons show, with names in tooltips; in the phone layout
+/// ([drawer]) it slides in with taller rows.
 class FmSidebar extends StatelessWidget {
   final SidebarHost host;
-  final bool rail;
-  const FmSidebar({super.key, required this.host, this.rail = false});
+  final bool rail, drawer;
+  const FmSidebar({super.key, required this.host, this.rail = false, this.drawer = false});
 
   @override
   Widget build(BuildContext context) {
     final c = context.fm;
     final ctl = host.ctl;
-    final s = engine.settings;
+    final fit = context.fit;
     final cur = ctl.pane.loc;
     final d = ctl.dirs;
-    Widget head(String t) => rail ? const SizedBox(height: 10) : _Head(t);
-    Widget place(Loc l, String label, IconData icon, {Widget? trail, bool dim = false, String? tip, VoidCallback? onTap}) => _Item(
+    Widget head(String t, {Widget? trail}) => rail ? Divider(height: 11, indent: 8, endIndent: 8, color: c.line) : _Head(t, trail: trail);
+    _Item place(Loc l, String label, IconData icon) => _Item(
       label: label,
       icon: icon,
       rail: rail,
-      current: cur == l,
-      trail: trail,
-      dim: dim,
-      tooltip: tip,
-      onTap: onTap ?? () => ctl.go(l),
+      big: drawer,
+      current: cur == l || cur.isArc && l.isDir && p.equals(p.dirname(cur.path!), l.path!),
+      onTap: () => ctl.go(l),
+      onMenu: l.isDir || l.kind == 'trash' ? (at) => host.placeMenu(l, at) : null,
       onDrop: l.isDir ? (paths) => host.dropPaths(paths, l.path!) : null,
       dropKey: l.isDir ? l.path : null,
     );
     final received = _receivedFolder(d);
-    final count = host.activityCount;
     final peers = engine.linked;
+    final drives = host.drives;
+    final send = engine.settings.feature('send');
+    final hide = engine.settings.theme.hidden;
     return Container(
-      width: rail ? 58 : 212,
+      width: drawer
+          ? null
+          : rail
+          ? Breakpoints.railWidth
+          : fit.large
+          ? Breakpoints.sidebarWide
+          : Breakpoints.sidebarWidth,
       decoration: BoxDecoration(
         color: c.side,
         border: Border(right: BorderSide(color: c.line)),
@@ -64,27 +90,16 @@ class FmSidebar extends StatelessWidget {
           Expanded(
             child: ListView(
               key: const PageStorageKey('fm-sidebar'),
-              padding: const EdgeInsets.fromLTRB(6, 6, 6, 12),
+              padding: EdgeInsets.fromLTRB(6, fit.short ? 2 : 6, 6, 12),
               children: [
-                head('FluidFiles'),
-                if (s.feature('send'))
-                  _Item(
-                    label: 'Nearby',
-                    icon: Icons.cell_tower_rounded,
-                    rail: rail,
-                    current: cur == const Loc.app('nearby'),
-                    onTap: () => ctl.go(const Loc.app('nearby')),
-                    onDrop: (paths) async => host.dropOnNearby(paths),
-                  ),
-                place(const Loc.app('activity'), 'Activity', Icons.swap_vert_rounded, trail: count > 0 ? _Badge('$count') : null),
-                if (s.feature('backup')) place(const Loc.app('backup'), 'Backup', Icons.backup_rounded, trail: host.backupWarning ? _Dot(c.warn) : null),
-                place(const Loc.app('devices'), 'Your devices', Icons.devices_rounded),
-                if (s.feature('auto')) place(const Loc.app('auto'), 'Automations', Icons.bolt_rounded),
-                head('Favourites'),
-                if (Platform.isLinux) place(const Loc.recent(), 'Recent', Icons.schedule_rounded),
-                place(Loc.dir(ctl.home), 'Home', Icons.home_rounded),
+                if (rail) const SizedBox(height: 4),
+                if (!hide.contains('fav')) ...[
+                if (!rail) head('Favourites'),
+                place(const Loc.recent(), 'Recent', Icons.schedule_rounded),
+                place(Loc.dir(ctl.home), ctl.locName(Loc.dir(ctl.home)), Platform.isAndroid ? Icons.smartphone_rounded : Icons.home_rounded),
                 for (final (k, label, icon) in const [
                   ('desktop', 'Desktop', Icons.desktop_windows_rounded),
+                  ('camera', 'Camera', Icons.photo_camera_rounded),
                   ('documents', 'Documents', Icons.description_rounded),
                   ('downloads', 'Downloads', Icons.download_rounded),
                   ('pictures', 'Pictures', Icons.image_rounded),
@@ -93,38 +108,81 @@ class FmSidebar extends StatelessWidget {
                 ])
                   if (d[k] != null && Directory(d[k]!).existsSync()) place(Loc.dir(d[k]!), label, icon),
                 if (received != null) place(Loc.dir(received), 'Received', Icons.download_done_rounded),
-                if (peers.isNotEmpty) head('Devices'),
+                ],
+                if (!hide.contains('devices')) ...[
+                if (send || peers.isNotEmpty) head('Devices'),
+                if (send)
+                  _Item(
+                    label: 'Nearby',
+                    icon: Icons.cell_tower_rounded,
+                    rail: rail,
+                    big: drawer,
+                    current: cur == const Loc.app('nearby'),
+                    onTap: () => ctl.go(const Loc.app('nearby')),
+                    onDrop: (paths) async => host.dropOnNearby(paths),
+                  ),
                 for (final peer in peers)
                   _Item(
                     label: peer.name,
                     icon: deviceIcon(peer.kind, peer.os),
                     rail: rail,
+                    big: drawer,
                     current: cur == Loc.app('device:${peer.id}'),
                     dim: !engine.isOnline(peer.id),
                     tooltip: engine.isOnline(peer.id) ? '${peer.name} · online. Drop files here to send them.' : '${peer.name} · offline',
                     trail: engine.isOnline(peer.id) ? _Dot(c.ok) : null,
                     onTap: () => ctl.go(Loc.app('device:${peer.id}')),
-                    onDrop: (paths) => host.dropOnDevice(paths, peer),
+                    onDrop: send ? (paths) => host.dropOnDevice(paths, peer) : null,
                   ),
-                if (ctl.drives.isNotEmpty) head('Drives'),
-                for (final dr in ctl.drives)
+                ],
+                if (!hide.contains('drives')) ...[
+                head('Drives', trail: _Refresh(busy: drives.scanning, onTap: () => drives.refresh())),
+                place(const Loc.app('pc'), 'This ${engine.kind}', Platform.isAndroid ? Icons.phone_android_rounded : Icons.computer_rounded),
+                for (final dr in drives.drives)
                   _Item(
                     label: dr.name,
-                    icon: dr.removable ? Icons.usb_rounded : Icons.storage_rounded,
+                    icon: driveIcon(dr.kind),
                     rail: rail,
-                    current: cur == Loc.dir(dr.path),
-                    tooltip: dr.total > 0 ? '${dr.name}: ${_gb(dr.free)} free of ${_gb(dr.total)}' : dr.name,
-                    below: dr.total > 0 && !rail ? _Capacity(dr.usedFraction) : null,
-                    onTap: () => ctl.go(Loc.dir(dr.path)),
-                    onDrop: (paths) => host.dropPaths(paths, dr.path),
-                    dropKey: dr.path,
+                    big: drawer,
+                    dim: !dr.mounted,
+                    current: dr.mounted && cur == Loc.dir(dr.path),
+                    tooltip: !dr.mounted
+                        ? '${dr.name}: click to open'
+                        : dr.total > 0 && dr.free >= 0
+                        ? '${dr.name}: ${_gb(dr.free)} free of ${_gb(dr.total)}'
+                        : dr.name,
+                    below: dr.mounted && dr.total > 0 && dr.free >= 0 && !rail && !fit.short ? _Capacity(dr.usedFraction) : null,
+                    trail: dr.removable && dr.mounted && !Platform.isAndroid ? _Small(Icons.eject_rounded, 'Eject ${dr.name}', () => host.ejectDrive(dr)) : null,
+                    onTap: () => host.openDrive(dr),
+                    onMenu: dr.mounted ? (at) => host.placeMenu(Loc.dir(dr.path), at) : null,
+                    onDrop: dr.mounted ? (paths) => host.dropPaths(paths, dr.path) : null,
+                    dropKey: dr.mounted ? dr.path : null,
                   ),
+                ],
+                if (!hide.contains('network')) ...[
+                head('Network'),
+                place(const Loc.app('network'), 'Network', Icons.lan_rounded),
+                for (final pl in host.places)
+                  _Item(
+                    label: pl.name,
+                    icon: Icons.folder_shared_rounded,
+                    rail: rail,
+                    big: drawer,
+                    dim: pl.path == null,
+                    current: pl.path != null && cur == Loc.dir(pl.path!),
+                    tooltip: pl.path == null ? '${pl.name}: click to connect' : pl.url,
+                    onTap: () => host.openPlace(pl),
+                    onMenu: (at) => host.networkMenu(pl, at),
+                    onDrop: pl.path == null ? null : (paths) => host.dropPaths(paths, pl.path!),
+                    dropKey: pl.path,
+                  ),
+                ],
               ],
             ),
           ),
           Divider(height: 1, color: c.line),
           Padding(
-            padding: const EdgeInsets.fromLTRB(6, 6, 6, 8),
+            padding: EdgeInsets.fromLTRB(6, fit.short ? 2 : 6, 6, fit.short ? 2 : 8),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -133,12 +191,14 @@ class FmSidebar extends StatelessWidget {
                   label: 'Trash',
                   icon: ctl.trashCount > 0 ? Icons.delete_rounded : Icons.delete_outline_rounded,
                   rail: rail,
+                  big: drawer,
                   current: cur == const Loc.trash(),
                   onTap: () => ctl.go(const Loc.trash()),
+                  onMenu: (at) => host.placeMenu(const Loc.trash(), at),
                   onDrop: host.dropOnTrash,
                   dropKey: 'trash',
                 ),
-                place(const Loc.app('settings'), 'Settings', Icons.settings_rounded),
+                if (!drawer) place(const Loc.app('settings'), 'Settings', Icons.settings_rounded),
               ],
             ),
           ),
@@ -162,25 +222,74 @@ class FmSidebar extends StatelessWidget {
 
 class _Head extends StatelessWidget {
   final String text;
-  const _Head(this.text);
+  final Widget? trail;
+  const _Head(this.text, {this.trail});
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(8, 12, 8, 4),
-    child: Text(
-      text,
-      style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: context.fm.faint, letterSpacing: .1),
+    padding: EdgeInsets.fromLTRB(8, context.fit.short ? 4 : 10, 4, 2),
+    child: Row(
+      children: [
+        Expanded(
+          child: Text(
+            text,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: context.fm.faint, letterSpacing: .1),
+          ),
+        ),
+        ?trail,
+      ],
     ),
   );
+}
+
+/// A small button at the end of a sidebar row.
+class _Small extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+  const _Small(this.icon, this.label, this.onTap);
+  @override
+  Widget build(BuildContext context) {
+    final big = context.fit.compact;
+    return Tooltip(
+      message: label,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(5),
+        child: SizedBox(
+          width: big ? 40 : 22,
+          height: big ? 40 : 22,
+          child: Icon(icon, size: big ? 19 : 16, color: context.fm.mut, semanticLabel: label),
+        ),
+      ),
+    );
+  }
+}
+
+/// Looks for drives and network places again; turns while it looks.
+class _Refresh extends StatelessWidget {
+  final bool busy;
+  final VoidCallback onTap;
+  const _Refresh({required this.busy, required this.onTap});
+  @override
+  Widget build(BuildContext context) => busy
+      ? Padding(
+          padding: const EdgeInsets.all(5),
+          child: SizedBox(width: 12, height: 12, child: CircularProgressIndicator(strokeWidth: 1.6, color: context.fm.mut)),
+        )
+      : _Small(Icons.refresh_rounded, 'Look for drives again', onTap);
 }
 
 class _Item extends StatelessWidget {
   final String label;
   final IconData icon;
-  final bool rail, current, dim;
+  final bool rail, current, dim, big;
   final Widget? trail, below;
   final String? tooltip;
   final VoidCallback onTap;
   final Future<void> Function(List<String> paths)? onDrop;
+  final void Function(Offset at)? onMenu;
   final String? dropKey;
   const _Item({
     required this.label,
@@ -189,6 +298,8 @@ class _Item extends StatelessWidget {
     required this.current,
     required this.onTap,
     this.dim = false,
+    this.big = false,
+    this.onMenu,
     this.trail,
     this.below,
     this.tooltip,
@@ -209,18 +320,25 @@ class _Item extends StatelessWidget {
         ),
         child: InkWell(
           onTap: onTap,
+          onSecondaryTapUp: onMenu == null ? null : (d) => onMenu!(d.globalPosition),
+          onLongPress: onMenu == null
+              ? null
+              : () {
+                  final box = context.findRenderObject() as RenderBox?;
+                  onMenu!(box?.localToGlobal(box.size.center(Offset.zero)) ?? Offset.zero);
+                },
           borderRadius: BorderRadius.circular(6),
           hoverColor: c.hover,
           splashFactory: NoSplash.splashFactory,
           child: Container(
-            height: below == null ? 28 : 34,
+            height: context.tall(big ? Breakpoints.finger : context.fit.short ? 26 : below == null ? 28 : 34),
             padding: EdgeInsets.symmetric(horizontal: rail ? 0 : 8),
             child: rail
                 ? Center(child: Icon(icon, size: 18, color: current ? c.acc : c.mut))
                 : Row(
                     children: [
-                      Icon(icon, size: 17, color: current ? c.acc : c.mut),
-                      const SizedBox(width: 9),
+                      Icon(icon, size: big ? 20 : 17, color: current ? c.acc : c.mut),
+                      SizedBox(width: big ? 13 : 9),
                       Expanded(
                         child: Column(
                           mainAxisAlignment: MainAxisAlignment.center,
@@ -230,7 +348,7 @@ class _Item extends StatelessWidget {
                               label,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: TextStyle(fontSize: 13, color: c.ink),
+                              style: TextStyle(fontSize: big ? 14 : 13, color: c.ink),
                             ),
                             if (below != null) Padding(padding: const EdgeInsets.only(top: 3), child: below!),
                           ],
@@ -256,23 +374,6 @@ class _Item extends StatelessWidget {
       child: rail || tooltip != null ? Tooltip(message: tooltip ?? label, waitDuration: const Duration(milliseconds: 400), child: w) : w,
     );
   }
-}
-
-class _Badge extends StatelessWidget {
-  final String text;
-  const _Badge(this.text);
-  @override
-  Widget build(BuildContext context) => Container(
-    constraints: const BoxConstraints(minWidth: 18),
-    height: 16,
-    padding: const EdgeInsets.symmetric(horizontal: 5),
-    alignment: Alignment.center,
-    decoration: BoxDecoration(color: context.fm.acc, borderRadius: BorderRadius.circular(8)),
-    child: Text(
-      text,
-      style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w600, color: Colors.white),
-    ),
-  );
 }
 
 class _Dot extends StatelessWidget {

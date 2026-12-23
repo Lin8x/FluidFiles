@@ -6,7 +6,10 @@ import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
+import 'look.dart';
 import 'util.dart';
+
+export 'look.dart' show ThemeSettings;
 
 /// This device: a random id and a self-signed TLS certificate. Other devices pin the
 /// certificate's SHA-256 once the 6-digit code has been checked.
@@ -83,23 +86,6 @@ class HistoryEntry {
       );
 }
 
-class ThemeSettings {
-  String wall; // black | dark | light | system
-  String preset; // fluid | aurora | ... | custom
-  int primary;
-  int second;
-  int corners; // 0 square, 1 soft, 2 round
-  int textScale; // percent
-  bool calm;
-
-  ThemeSettings({this.wall = 'black', this.preset = 'fluid', this.primary = 0xFF0A84FF, this.second = 0xFF64D2FF, this.corners = 2, this.textScale = 100, this.calm = false});
-
-  Map<String, dynamic> toJson() => {'wall': wall, 'preset': preset, 'p': primary, 'aq': second, 'corners': corners, 'text': textScale, 'calm': calm};
-  static ThemeSettings fromJson(Map j) => ThemeSettings(
-      wall: j['wall'] ?? 'black', preset: j['preset'] ?? 'fluid', primary: j['p'] ?? 0xFF0A84FF, second: j['aq'] ?? 0xFF64D2FF,
-      corners: j['corners'] ?? 2, textScale: j['text'] ?? 100, calm: j['calm'] ?? false);
-}
-
 /// Where backups go: a linked device, or a folder (a USB drive, an SD card, a network share).
 class BackupPlace {
   final String type; // device | folder
@@ -134,10 +120,31 @@ class Settings {
   DateTime? lastUpdateCheck;
   Set<String> checklist = {};
 
-  /// Computers open in the file manager (the approved mockup in `mockups/files/`).
-  bool fileManager = true;
+  /// Folders backed up besides the categories: "Back up this folder" in the Details pane.
+  List<String> backupFolders = [];
 
-  /// Features turned off in Settings › Features: send, convert, backup, encrypt, auto.
+  /// What a right-click opens: the app's menu, or the system's.
+  String rightClick = 'app'; // app | system
+  String winMenu = 'auto'; // auto | new | classic, on Windows 11
+  String propsOpens = 'app'; // app | system
+
+  /// Archives open like folders; and what happens after Extract all.
+  bool arcFolders = true;
+  String arcAfter = 'open'; // open | stay | trash
+
+  /// Drives and network places: look by themselves, show new drives, connect again at start.
+  bool driveAuto = true, driveOpen = false, netAuto = true, netReconnect = true;
+
+  /// Network places kept in the sidebar (see `NetPlace`); passwords are in the keychain.
+  List<Map<String, dynamic>> places = [];
+
+  /// Remembered "Open with" choices, by file, extension and kind (see `OpenChoices`).
+  Map<String, dynamic> openWith = {};
+
+  /// Folders that keep themselves organized (see `OrganizeRule`).
+  List<Map<String, dynamic>> organize = [];
+
+  /// Features turned off in Settings › Features: send, backup, auto, osmenu.
   Set<String> featuresOff = {};
 
   /// The file manager's view choices: view, sort, hidden files, details pane, icon size.
@@ -152,7 +159,9 @@ class Settings {
         'lastBackup': lastBackup?.toIso8601String(), 'lastBackupError': lastBackupError, 'theme': theme.toJson(),
         'notifyProgress': notifyProgress, 'notifyDone': notifyDone, 'checkUpdates': checkUpdates,
         'lastUpdateCheck': lastUpdateCheck?.toIso8601String(), 'checklist': checklist.toList(),
-        'fileManager': fileManager, 'featuresOff': featuresOff.toList(), 'fm': fm,
+        'featuresOff': featuresOff.toList(), 'fm': fm, 'backupFolders': backupFolders, 'rightClick': rightClick, 'winMenu': winMenu,
+        'propsOpens': propsOpens, 'arcFolders': arcFolders, 'arcAfter': arcAfter, 'openWith': openWith, 'organize': organize,
+        'driveAuto': driveAuto, 'driveOpen': driveOpen, 'netAuto': netAuto, 'netReconnect': netReconnect, 'places': places,
       };
 
   static Settings fromJson(Map j) {
@@ -179,9 +188,21 @@ class Settings {
     s.checkUpdates = j['checkUpdates'] ?? true;
     s.lastUpdateCheck = j['lastUpdateCheck'] == null ? null : DateTime.tryParse(j['lastUpdateCheck']);
     s.checklist = Set<String>.from(j['checklist'] ?? const ['connect']);
-    s.fileManager = j['fileManager'] ?? true;
     s.featuresOff = Set<String>.from(j['featuresOff'] ?? const []);
     s.fm = Map<String, dynamic>.from(j['fm'] ?? const {});
+    s.backupFolders = List<String>.from(j['backupFolders'] ?? const []);
+    s.rightClick = j['rightClick'] ?? 'app';
+    s.winMenu = j['winMenu'] ?? 'auto';
+    s.propsOpens = j['propsOpens'] ?? 'app';
+    s.arcFolders = j['arcFolders'] ?? true;
+    s.arcAfter = j['arcAfter'] ?? 'open';
+    s.openWith = Map<String, dynamic>.from(j['openWith'] ?? const {});
+    s.driveAuto = j['driveAuto'] ?? true;
+    s.driveOpen = j['driveOpen'] ?? false;
+    s.netAuto = j['netAuto'] ?? true;
+    s.netReconnect = j['netReconnect'] ?? true;
+    s.places = [for (final r in j['places'] as List? ?? const []) Map<String, dynamic>.from(r as Map)];
+    s.organize = [for (final r in j['organize'] as List? ?? const []) Map<String, dynamic>.from(r as Map)];
     return s;
   }
 }
@@ -225,7 +246,31 @@ class Store {
     }
   }
 
-  Future<void> _writePrivate(File f, String text) async {
+  /// Per file: what's waiting to be written, and the write that will do it. Two saves of one
+  /// file never overlap, and many quick saves (a slider) become one.
+  final _waiting = <String, String>{};
+  final _writing = <String, Future<void>>{};
+  final _next = <String, Future<void>>{};
+
+  Future<void> _writePrivate(File f, String text) {
+    final path = f.path, queued = _waiting.containsKey(path);
+    _waiting[path] = text;
+    if (queued) return _next[path]!;
+    Future<void> run(Future<void>? before) async {
+      if (before != null) await before.catchError((_) {});
+      final now = _write(f, _waiting.remove(path)!);
+      _writing[path] = now;
+      try {
+        await now;
+      } finally {
+        if (_writing[path] == now) _writing.remove(path);
+      }
+    }
+
+    return _next[path] = run(_writing[path]);
+  }
+
+  Future<void> _write(File f, String text) async {
     final tmp = File('${f.path}.tmp');
     await tmp.writeAsString(text, flush: true);
     if (!Platform.isWindows) {

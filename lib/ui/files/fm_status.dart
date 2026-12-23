@@ -134,8 +134,8 @@ class StatusBadges extends StatelessWidget {
     );
     final kids = [
       if (l != null) badge(lockLook(l).$1, l == Lock.locked ? c.ink : c.faint, lockLook(l).$2),
-      // A missing backup stays quiet: only backed up, backing up and old show.
-      if (b != null && b != BackupState.none) badge(backupLook(b, c).$1, backupLook(b, c).$2, b.label, spin: b == BackupState.sync),
+      // Only what needs attention: an old backup, or one running now.
+      if (b == BackupState.old || b == BackupState.sync) badge(backupLook(b!, c).$1, backupLook(b, c).$2, b.label, spin: b == BackupState.sync),
     ];
     if (kids.isEmpty) return const SizedBox.shrink();
     return Row(mainAxisSize: MainAxisSize.min, children: kids);

@@ -3,17 +3,25 @@ import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:path/path.dart' as p;
 import 'package:url_launcher/url_launcher.dart';
 
 import '../app.dart';
 import '../core/engine.dart';
+import '../core/names.dart';
 import '../core/store.dart';
 import '../core/util.dart';
+import '../files/apps.dart';
+import '../files/archives.dart';
+import '../files/kinds.dart';
+import '../files/organize.dart';
+import '../files/places.dart';
+import '../files/system.dart';
 import 'backup.dart';
-import 'onboarding.dart';
 import 'layout.dart';
+import 'look.dart';
+import 'onboarding.dart';
 import 'send.dart';
-import 'shell.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
@@ -25,180 +33,440 @@ const _methods = [
   ('tether', 'USB tethering', 'A network over the cable. Turn on in Settings › Hotspot and tethering', Icons.settings_ethernet_rounded),
 ];
 
-/// The settings pages that open from the list.
-Widget settingsPage(String id) => switch (id) {
-      'devices' => const DevicesScreen(),
-      'history' => const HistoryScreen(),
-      'look' => const LookScreen(),
-      'notif' => const NotifScreen(),
-      'perms' => const PermsScreen(fromSettings: true),
-      'features' => const FeaturesScreen(),
-      _ => const AboutScreen(),
-    };
+/// One section of Settings: its id, name, icon, and the feature it belongs to.
+class SettingsSection {
+  final String id, name;
+  final IconData icon;
+  final String? feature;
+  final Widget Function() page;
+  const SettingsSection(this.id, this.name, this.icon, this.page, {this.feature});
+}
 
-/// Settings: the list, and the page picked from it. Side by side when the window has room,
-/// one over the other when it doesn't. Which page is open is kept by the app shell, so it
-/// stays open when the window changes shape.
+final settingsSections = <SettingsSection>[
+  SettingsSection('features', 'Features', Icons.toggle_on_outlined, () => const FeaturesScreen()),
+  SettingsSection('backup', 'Backup', Icons.backup_outlined, () => const BackupScreen(), feature: 'backup'),
+  SettingsSection('devices', 'Your devices', Icons.devices_rounded, () => const DevicesScreen()),
+  SettingsSection('auto', 'Automations', Icons.bolt_rounded, () => const AutomationsScreen(), feature: 'auto'),
+  SettingsSection('receive', 'Receiving', Icons.download_rounded, () => const ReceivingScreen()),
+  SettingsSection('conn', 'Connection', Icons.wifi_rounded, () => const ConnectionScreen()),
+  SettingsSection('privacy', 'Privacy', Icons.shield_outlined, () => const PrivacyScreen()),
+  SettingsSection('look', 'Appearance', Icons.palette_outlined, () => const LookScreen()),
+  SettingsSection('icons', 'File icons', Icons.interests_outlined, () => const FileIconsScreen()),
+  SettingsSection('bars', 'Toolbar and sidebar', Icons.dashboard_customize_outlined, () => const BarsScreen()),
+  SettingsSection('integr', 'System integration', Icons.ads_click_rounded, () => const IntegrationScreen()),
+  SettingsSection('types', 'File types', Icons.extension_outlined, () => const FileTypesScreen()),
+  SettingsSection('notif', 'Notifications', Icons.notifications_outlined, () => const NotifScreen()),
+  SettingsSection('about', 'About and updates', Icons.info_outline_rounded, () => const AboutScreen()),
+];
+
+/// Settings. With room, the sections are listed beside the open one. On narrow windows it
+/// works like a phone: the list of sections, then one section with a way back. The open
+/// section is kept by the window, so it stays open when the window changes shape.
 class SettingsScreen extends StatefulWidget {
-  const SettingsScreen({super.key});
+  final ValueNotifier<String?> section;
+  const SettingsScreen({super.key, required this.section});
   @override
   State<SettingsScreen> createState() => _SettingsScreenState();
 }
 
 class _SettingsScreenState extends State<SettingsScreen> {
-  ValueNotifier<String?>? _own;
-  ValueNotifier<String?> get _detail => AppShell.maybeOf(context)?.settingsDetail ?? (_own ??= ValueNotifier(null));
   final _listKey = GlobalKey(debugLabel: 'settings-list');
   final _pageKeys = <String, GlobalKey>{};
 
   @override
-  void dispose() {
-    _own?.dispose();
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
-    final shell = AppShell.maybeOf(context);
-    final detail = _detail;
-    return ValueListenableBuilder<String?>(
-      valueListenable: detail,
-      builder: (context, id, _) => LayoutBuilder(builder: (context, box) {
-        final two = context.shape.twoPane && box.maxWidth >= Breakpoints.listPane * 2;
-        void close() => detail.value = null;
-        final list = KeyedSubtree(
-          key: shell?.settingsListKey ?? _listKey,
-          child: _SettingsList(selected: two ? id : null, open: (v) => detail.value = v),
-        );
-        final page = id == null
-            ? null
-            : KeyedSubtree(
-                key: shell?.detailKey(id) ?? _pageKeys.putIfAbsent(id, GlobalKey.new),
-                child: PaneScope(onBack: two ? null : close, onClose: close, child: settingsPage(id)),
-              );
-        if (two) {
+    final sec = widget.section;
+    return ListenableBuilder(
+      listenable: Listenable.merge([sec, engine]),
+      builder: (context, _) => LayoutBuilder(
+        builder: (context, box) {
           final pal = context.pal;
+          final two = box.maxWidth >= Breakpoints.pagePanes;
+          final shown = [for (final s in settingsSections) if (s.feature == null || engine.settings.feature(s.feature!)) s];
+          final open = shown.where((s) => s.id == sec.value).firstOrNull ?? (two ? shown.first : null);
+          void close() => sec.value = null;
+          final list = KeyedSubtree(
+            key: _listKey,
+            child: _SectionList(sections: shown, selected: two ? open?.id : null, big: !two, open: (v) => sec.value = v),
+          );
+          final page = open == null
+              ? null
+              : KeyedSubtree(
+                  key: _pageKeys.putIfAbsent(open.id, GlobalKey.new),
+                  child: PaneScope(onBack: two ? null : close, onClose: close, child: open.page()),
+                );
           return ColoredBox(
             color: pal.bg,
-            child: Row(children: [
-              SizedBox(width: box.maxWidth >= 1100 ? Breakpoints.listPane + 60 : Breakpoints.listPane, child: list),
-              VerticalDivider(width: 1, thickness: 1, color: pal.line),
-              Expanded(
-                child: page ??
-                    Screen(body: [
-                      const Spacer(),
-                      Icon(Icons.settings_rounded, size: 48, color: pal.mut),
-                      const Sub('Pick a setting to see it here.', center: true),
-                      const Spacer(),
-                    ]),
-              ),
-            ]),
+            child: two
+                ? Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      SizedBox(width: box.maxWidth >= 1100 ? 230 : 196, child: list),
+                      VerticalDivider(width: 1, thickness: 1, color: pal.line),
+                      Expanded(child: page!),
+                    ],
+                  )
+                : Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      Offstage(offstage: page != null, child: TickerMode(enabled: page == null, child: list)),
+                      ?page,
+                    ],
+                  ),
           );
-        }
-        return Stack(fit: StackFit.expand, children: [
-          Offstage(offstage: page != null, child: TickerMode(enabled: page == null, child: list)),
-          ?page,
-        ]);
-      }),
+        },
+      ),
     );
   }
 }
 
-class _SettingsList extends StatelessWidget {
+class _SectionList extends StatelessWidget {
+  final List<SettingsSection> sections;
   final String? selected;
+
+  /// The phone layout: taller rows with an arrow.
+  final bool big;
   final void Function(String) open;
-  const _SettingsList({required this.selected, required this.open});
+  const _SectionList({required this.sections, required this.selected, required this.big, required this.open});
+
   @override
   Widget build(BuildContext context) {
-    return Watch(builder: (context) {
-      final s = engine.settings;
-      final t = s.theme;
-      final sel = selected;
-      return Screen(
-        id: 'settings-list',
-        top: const TopBar(title: 'Settings'),
-        body: [
-          const H3('This device'),
-          Group(children: [
-            Row1(lead: const Bub(Icons.badge_rounded), title: 'Name', sub: s.deviceName, chevron: true, onTap: () => _rename(context)),
-          ]),
-          const H3('Features'),
-          Group(children: [
-            Row1(
-              lead: const Bub(Icons.toggle_on_rounded, second: true),
-              title: 'Features',
-              sub: '${isDesktop ? (s.fileManager ? 'File manager · ' : 'Simple app · ') : ''}${5 - s.featuresOff.length} of 5 on',
-              chevron: true,
-              selected: sel == 'features',
-              onTap: () => open('features'),
+    final pal = context.pal;
+    return ListView(
+      key: const PageStorageKey<String>('scroll:settings-list'),
+      padding: EdgeInsets.symmetric(horizontal: big ? 12 : 8, vertical: 10),
+      children: [
+        for (final s in sections) ...[
+          if (s.id == 'receive') Divider(height: 13, thickness: 1, indent: 8, endIndent: 8, color: pal.line),
+          Semantics(
+            selected: selected == s.id,
+            child: Material(
+              color: selected == s.id ? pal.s2 : Colors.transparent,
+              borderRadius: BorderRadius.circular(pal.r2),
+              child: InkWell(
+                onTap: () => open(s.id),
+                borderRadius: BorderRadius.circular(pal.r2),
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(minHeight: big ? 48 : 32),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                    child: Row(
+                      children: [
+                        Icon(s.icon, size: big ? 20 : 17, color: selected == s.id ? pal.p : pal.mut),
+                        SizedBox(width: big ? 14 : 10),
+                        Expanded(
+                          child: Text(s.name, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: big ? 14.5 : 13, color: pal.ink)),
+                        ),
+                        if (big) Icon(Icons.chevron_right_rounded, size: 19, color: pal.mut),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
             ),
-          ]),
-          const H3('Connection'),
-          Group(children: [
-            Row1(lead: const Bub(Icons.cable_rounded), title: 'Connection type', sub: _methods.firstWhere((m) => m.$1 == s.method, orElse: () => _methods.first).$2, chevron: true, onTap: () => showSheet(context, (c) => const _MethodSheet())),
-            Row1(lead: const Bub(Icons.devices_rounded), title: 'Your devices', sub: engine.linked.isEmpty ? 'None yet' : '${engine.linked.length} connected before', chevron: true, selected: sel == 'devices', onTap: () => open('devices')),
-            Row1(lead: const Bub(Icons.radar_rounded), title: 'Visible to devices nearby', sub: 'On the networks you’re on', trail: Toggle(s.discoverable, (v) {
-              s.discoverable = v;
-              engine.save();
-            })),
-          ]),
-          const H3('Transfers'),
-          Group(children: [
-            Row1(lead: const Bub(Icons.tune_rounded, second: true), title: 'Transfer options', sub: '${const {'ask': 'Ask about duplicates', 'skip': 'Skip duplicates', 'both': 'Keep both copies', 'replace': 'Replace older'}[s.dup]}${s.verify ? ' · verify files' : ''}', chevron: true, onTap: () => showTransferOptions(context)),
-            Row1(lead: const Bub(Icons.download_done_rounded, second: true), title: 'Accept from my devices automatically', sub: 'New devices always check a code first', trail: Toggle(s.autoAccept, (v) {
-              s.autoAccept = v;
-              engine.save();
-            })),
-            Row1(lead: const Bub(Icons.folder_rounded, second: true), title: 'Where received files are saved', sub: s.save == 'sort' ? (isPhone ? 'Sorted: photos to Pictures, music to Music…' : 'Sorted: photos to Pictures, music to Music…') : 'All in one folder', chevron: true, onTap: () => showSheet(context, (c) => const _SaveSheet())),
-            Row1(lead: const Bub(Icons.swap_vert_rounded, second: true), title: 'History', sub: 'What you’ve sent and received', chevron: true, selected: sel == 'history', onTap: () => open('history')),
-          ]),
-          const H3('Backup'),
-          Group(children: [
-            Row1(lead: const Bub(Icons.cloud_done_rounded), title: 'Backup', sub: s.autoBackup ? 'Automatic' : 'Manual', chevron: true, onTap: () {
-              final shell = AppShell.maybeOf(context);
-              shell == null ? Navigator.of(context).push(fade(const BackupScreen())) : shell.select(1);
-            }),
-          ]),
-          const H3('Look and feel'),
-          Group(children: [
-            Row1(lead: const Bub(Icons.palette_rounded, second: true), title: 'Theme and colours', sub: presets[t.preset]?.$1 ?? 'Custom', chevron: true, selected: sel == 'look', onTap: () => open('look')),
-            Row1(lead: const Bub(Icons.wallpaper_rounded, second: true), title: 'Wallpaper', sub: const {'black': 'Black', 'dark': 'Dark', 'light': 'Light', 'system': 'Match system'}[t.wall], chevron: true, onTap: () => open('look')),
-          ]),
-          const H3('Notifications and permissions'),
-          Group(children: [
-            Row1(lead: const Bub(Icons.notifications_rounded), title: 'Notifications', sub: 'Progress while sending, and when done', chevron: true, selected: sel == 'notif', onTap: () => open('notif')),
-            Row1(lead: const Bub(Icons.verified_user_rounded), title: 'Permissions', sub: 'What FluidFiles is allowed to do', chevron: true, selected: sel == 'perms', onTap: () => open('perms')),
-          ]),
-          const H3('Privacy and security'),
-          Group(children: [
-            Row1(lead: const Bub(Icons.enhanced_encryption_rounded, second: true), title: 'Encryption', sub: 'Always on between your devices (TLS, checked with a 6-digit code)'),
-          ]),
-          const H3('About'),
-          Group(children: [
-            Row1(lead: const Bub(Icons.info_rounded), title: 'About and updates', sub: 'Version $kVersion', chevron: true, selected: sel == 'about', onTap: () => open('about')),
-            Row1(lead: const Bub(Icons.help_rounded), title: 'Help and feedback', chevron: true, onTap: () => launchUrl(Uri.parse('https://github.com/Lin8x/FluidFiles#readme'))),
-          ]),
+          ),
         ],
-      );
+      ],
+    );
+  }
+}
+
+/// A settings page: a title, then groups of rows. Rebuilds when a setting changes.
+class SetPage extends StatelessWidget {
+  final String title;
+  final List<Widget> Function(BuildContext context, Settings s) rows;
+  const SetPage(this.title, this.rows, {super.key});
+  @override
+  Widget build(BuildContext context) => Watch(
+    builder: (context) => Screen(id: 'set-$title', fill: false, top: TopBar(title: title), body: rows(context, engine.settings)),
+  );
+}
+
+void _set(VoidCallback f) {
+  f();
+  engine.save();
+}
+
+Future<void> _rename(BuildContext context) async {
+  final ctl = TextEditingController(text: engine.settings.deviceName);
+  final v = await showSheet<String>(
+    context,
+    (c) => Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SheetTitle('Name this device'),
+        const Sub('Other devices see this name.'),
+        const SizedBox(height: 8),
+        TextField(
+          controller: ctl,
+          autofocus: true,
+          onSubmitted: (v) => Navigator.of(c).pop(v),
+          style: TextStyle(color: c.pal.ink, fontSize: 15),
+        ),
+        const SizedBox(height: 16),
+        Btn('Save', big: true, onTap: () => Navigator.of(c).pop(ctl.text)),
+      ],
+    ),
+  );
+  if (v != null && v.trim().isNotEmpty) {
+    engine.settings.deviceName = v.trim();
+    await engine.save();
+    engine.discovery.announce();
+  }
+}
+
+class ReceivingScreen extends StatelessWidget {
+  const ReceivingScreen({super.key});
+  @override
+  Widget build(BuildContext context) => SetPage('Receiving', (context, s) => [
+    Group(children: [
+      Row1(icon: Icons.folder_rounded, title: 'Where received files are saved', sub: s.save == 'sort' ? 'Sorted: photos to Pictures, music to Music…' : s.saveFolder ?? 'All in one folder', chevron: true, onTap: () => showSheet(context, (c) => const _SaveSheet())),
+      SettingRow(
+        title: 'If a file is already there',
+        sub: 'Also used when you send',
+        control: SelectBtn(value: s.dup, options: const [('ask', 'Ask me each time'), ('skip', 'Skip it'), ('both', 'Keep both'), ('replace', 'Replace if newer')], onChanged: (v) => _set(() => s.dup = v)),
+      ),
+      SettingRow.toggle(title: 'Accept from my devices without asking', sub: 'New devices always check a code first', value: s.autoAccept, onChanged: (v) => _set(() => s.autoAccept = v)),
+      SettingRow.toggle(title: 'Check every file after it arrives', sub: 'Makes sure nothing got corrupted', value: s.verify, onChanged: (v) => _set(() => s.verify = v)),
+      SettingRow.toggle(title: 'Keep folders and dates', value: s.keepDates, onChanged: (v) => _set(() => s.keepDates = v)),
+    ]),
+    Group(children: [
+      Row1(icon: Icons.swap_vert_rounded, title: 'History', sub: 'What you’ve sent and received', chevron: true, onTap: () => Navigator.of(context).push(fade(const HistoryScreen()))),
+    ]),
+  ]);
+}
+
+class ConnectionScreen extends StatelessWidget {
+  const ConnectionScreen({super.key});
+  @override
+  Widget build(BuildContext context) => SetPage('Connection', (context, s) => [
+    Group(children: [
+      Row1(icon: Icons.cable_rounded, title: 'How to connect', sub: _methods.firstWhere((m) => m.$1 == s.method, orElse: () => _methods.first).$2, chevron: true, onTap: () => showSheet(context, (c) => const _MethodSheet())),
+      Row1(icon: Icons.lan_rounded, title: 'Connect by address', sub: 'For devices on another network, like a VPN', chevron: true, onTap: () => Navigator.of(context).push(fade(const ConnectAddressScreen()))),
+    ]),
+    const Sub('FluidFiles never changes your Wi-Fi. Every way is encrypted.'),
+  ]);
+}
+
+class PrivacyScreen extends StatelessWidget {
+  const PrivacyScreen({super.key});
+  @override
+  Widget build(BuildContext context) => SetPage('Privacy', (context, s) => [
+    Group(children: [
+      Row1(icon: Icons.badge_rounded, title: 'This device’s name', sub: s.deviceName, chevron: true, onTap: () => _rename(context)),
+      SettingRow.toggle(icon: Icons.radar_rounded, title: 'Visible to devices nearby', sub: 'On the networks you’re on', value: s.discoverable, onChanged: (v) => _set(() => s.discoverable = v)),
+      const Row1(icon: Icons.lock_rounded, title: 'Encrypted between your devices', sub: 'Always on. Devices check each other’s keys with a 6-digit code.'),
+    ]),
+    Group(children: [
+      Row1(icon: Icons.verified_user_rounded, title: 'Permissions', sub: 'What FluidFiles is allowed to do', chevron: true, onTap: () => Navigator.of(context).push(fade(const PermsScreen(fromSettings: true)))),
+      Row1(
+        icon: Icons.delete_sweep_rounded,
+        title: 'Clear history',
+        sub: '${engine.store.history.length} transfer${engine.store.history.length == 1 ? '' : 's'}',
+        onTap: engine.store.history.isEmpty
+            ? null
+            : () async {
+                final yes = await showSheet<bool>(context, (c) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  const SheetTitle('Clear the history?'),
+                  const Sub('The list of what you’ve sent and received is removed. The files stay.'),
+                  const SizedBox(height: 14),
+                  Btn('Clear', big: true, onTap: () => Navigator.of(c).pop(true)),
+                  const SizedBox(height: 8),
+                  Btn('Cancel', kind: BtnKind.text, onTap: () => Navigator.of(c).pop(false)),
+                ]));
+                if (yes != true) return;
+                engine.store.history.clear();
+                await engine.store.saveHistory();
+                await engine.save();
+              },
+      ),
+    ]),
+  ]);
+}
+
+/// Which menus and windows open: the app's, or the system's own.
+class IntegrationScreen extends StatelessWidget {
+  const IntegrationScreen({super.key});
+  @override
+  Widget build(BuildContext context) => SetPage('System integration', (context, s) {
+    final d = Desk.here, phone = d == Desk.android;
+    return [
+      Group(children: [
+        Row1(title: 'This ${engine.kind}', sub: 'Found automatically. Decides which system menus and windows open.', trail: Text(d.label, style: TextStyle(fontSize: 13, color: context.pal.mut))),
+        SettingRow(
+          title: phone ? 'Touch and hold opens' : 'Right-click opens',
+          sub: phone ? 'The other one is always at the bottom of the menu' : 'The other one is always at the bottom of the menu, or Shift+right-click',
+          control: SelectBtn(value: s.rightClick, options: [('app', 'FluidFiles menu'), ('system', '${d.label} menu')], onChanged: (v) => _set(() => s.rightClick = v)),
+        ),
+        if (d == Desk.win11)
+          SettingRow(
+            title: 'Windows menu style',
+            sub: 'Match Windows, or always show the full classic menu',
+            control: SelectBtn(value: s.winMenu, options: const [('auto', 'Match Windows'), ('new', 'New Windows 11 menu'), ('classic', 'Classic menu with everything')], onChanged: (v) => _set(() => s.winMenu = v)),
+          ),
+        if (d.properties.isNotEmpty)
+          SettingRow(
+            title: 'Properties opens',
+            control: SelectBtn(value: s.propsOpens, options: [('app', 'FluidFiles Properties'), ('system', d.properties)], onChanged: (v) => _set(() => s.propsOpens = v)),
+          ),
+        SettingRow.toggle(title: 'Offer the system menu', sub: '“Show more options” at the bottom of the FluidFiles menu', value: s.feature('osmenu'), onChanged: (v) => _set(() => v ? s.featuresOff.remove('osmenu') : s.featuresOff.add('osmenu'))),
+      ]),
+    ];
+  });
+}
+
+/// What opens what, and every archive format.
+class FileTypesScreen extends StatefulWidget {
+  const FileTypesScreen({super.key});
+  @override
+  State<FileTypesScreen> createState() => _FileTypesScreenState();
+}
+
+class _FileTypesScreenState extends State<FileTypesScreen> {
+  static const _common = ['jpg', 'png', 'heic', 'mp4', 'mkv', 'mp3', 'flac', 'pdf', 'docx', 'xlsx', 'pptx', 'txt', 'html', 'json', 'epub', 'zip'];
+  final _apps = <String, List<AppRef>>{};
+  ArcTools? _tools;
+  final _more = <String>[];
+
+  @override
+  void initState() {
+    super.initState();
+    ArcTools.find().then((t) {
+      if (mounted) setState(() => _tools = t);
     });
+    _load([..._common, ..._chosen]);
   }
 
-  Future<void> _rename(BuildContext context) async {
-    final ctl = TextEditingController(text: engine.settings.deviceName);
-    final v = await showSheet<String>(context, (c) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          const SheetTitle('Name this device'),
-          const Sub('Other devices see this name.'),
-          const SizedBox(height: 8),
-          TextField(controller: ctl, autofocus: true, onSubmitted: (v) => Navigator.of(c).pop(v), style: TextStyle(color: c.pal.ink, fontSize: 17)),
-          const SizedBox(height: 16),
-          Btn('Save', big: true, onTap: () => Navigator.of(c).pop(ctl.text)),
-        ]));
-    if (v != null && v.trim().isNotEmpty) {
-      engine.settings.deviceName = v.trim();
-      await engine.save();
-      engine.discovery.announce();
+  Iterable<String> get _chosen => ((engine.settings.openWith['ext'] as Map?) ?? const {}).keys.cast<String>();
+
+  Future<void> _load(Iterable<String> exts) async {
+    for (final e in exts) {
+      if (_apps.containsKey(e)) continue;
+      final l = await SystemApps.instance.appsFor(p.join(homePath, 'file.$e'));
+      if (!mounted) return;
+      setState(() => _apps[e] = l);
     }
   }
+
+  Future<void> _add() async {
+    final ctl = TextEditingController();
+    final v = await showSheet<String>(context, (c) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      const SheetTitle('Another file type'),
+      const Sub('Type the ending, like “psd”.'),
+      const SizedBox(height: 8),
+      TextField(controller: ctl, autofocus: true, onSubmitted: (v) => Navigator.of(c).pop(v), style: TextStyle(color: c.pal.ink, fontSize: 15)),
+      const SizedBox(height: 16),
+      Btn('Add', big: true, onTap: () => Navigator.of(c).pop(ctl.text)),
+    ]));
+    final e = (v ?? '').trim().toLowerCase().replaceFirst(RegExp(r'^\.+'), '');
+    if (!RegExp(r'^[a-z0-9_+-]{1,16}$').hasMatch(e)) return;
+    setState(() => _more.add(e));
+    await _load([e]);
+  }
+
+  @override
+  Widget build(BuildContext context) => SetPage('File types', (context, s) {
+    final pal = context.pal;
+    final choices = OpenChoices(s.openWith, engine.save);
+    final exts = {..._common, ..._chosen, ..._more};
+    return [
+      Sub('Everything opens with what ${Desk.here.label} picks, unless you change it here or in “Open with”.'),
+      Group(children: [
+        for (final e in exts)
+          SettingRow(
+            title: '.$e',
+            sub: kindText('file.$e'),
+            control: Builder(builder: (context) {
+              final apps = _apps[e] ?? const <AppRef>[], mine = choices.forExt(e);
+              final arc = isArchiveName('file.$e');
+              final sys = arc && s.arcFolders ? 'FluidFiles (opens like a folder)' : 'System default${apps.isEmpty ? '' : ' (${apps.first.name})'}';
+              final all = {...apps, ?mine};
+              return SelectBtn<AppRef?>(label: 'Opens .$e files', value: mine, options: [(null, sys), for (final a in all) (a, a.name)], onChanged: (a) => choices.setExt(e, a));
+            }),
+          ),
+        Row1(icon: Icons.add_rounded, title: 'Another file type…', onTap: _add),
+      ]),
+      const H3('Archives'),
+      Group(children: [
+        SettingRow.toggle(title: 'Open archives like folders', sub: 'Off: they open in your archive app', value: s.arcFolders, onChanged: (v) => _set(() => s.arcFolders = v)),
+        SettingRow(
+          title: 'After extracting',
+          control: SelectBtn(value: s.arcAfter, options: const [('open', 'Open the new folder'), ('stay', 'Stay here'), ('trash', 'Move the archive to the Trash')], onChanged: (v) => _set(() => s.arcAfter = v)),
+        ),
+      ]),
+      Group(children: [
+        for (final f in arcFormats)
+          if (_tools case final t?)
+            Row1(
+              title: f.label,
+              sub: t.canOpen(f) || f.create ? 'Open, extract${f.create || (f.exts.contains('7z') && t.sevenZip != null) ? ', create' : ''}' : Platform.isAndroid ? 'Not on Android. FluidFiles on a computer can open them.' : 'Install 7-Zip to open these',
+              trail: Icon(t.canOpen(f) ? Icons.check_circle_rounded : Icons.remove_circle_outline_rounded, size: 18, color: t.canOpen(f) ? pal.p : pal.mut, semanticLabel: t.canOpen(f) ? 'Works here' : 'Doesn’t work here'),
+            ),
+      ]),
+    ];
+  });
+}
+
+/// Rules that run by themselves: folders that keep themselves organized.
+class AutomationsScreen extends StatelessWidget {
+  const AutomationsScreen({super.key});
+
+  Future<void> _add() async {
+    // ignore: deprecated_member_use
+    final dir = await FilePicker.getDirectoryPath(dialogTitle: 'Pick a folder to keep organized');
+    if (dir == null || engine.settings.organize.any((r) => p.equals('${r['dir']}', dir))) return;
+    _set(() => engine.settings.organize = [...engine.settings.organize, OrganizeRule(dir, OrganizeBy.kind).toJson()]);
+  }
+
+  @override
+  Widget build(BuildContext context) => SetPage('Automations', (context, s) {
+    final rules = [for (final r in s.organize) ?OrganizeRule.fromJson(r)];
+    void save() => _set(() => s.organize = [for (final r in rules) r.toJson()]);
+    return [
+      const Sub('New files in these folders are sorted into subfolders while FluidFiles is open. Files that were already there stay put, and you can undo each one.'),
+      Group(children: [
+        for (final r in rules)
+          Padding(
+            padding: const EdgeInsets.only(right: 6),
+            child: Row(children: [
+              Expanded(
+                child: SettingRow(
+                  icon: Icons.auto_awesome_mosaic_rounded,
+                  title: p.basename(r.dir),
+                  sub: r.dir,
+                  control: Row(mainAxisSize: MainAxisSize.min, children: [
+                    Flexible(
+                      child: SelectBtn(
+                        value: r.by,
+                        options: [for (final b in OrganizeBy.values) (b, 'By ${b.label.toLowerCase()}')],
+                        onChanged: (v) {
+                          r.by = v;
+                          save();
+                        },
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Toggle(r.on, (v) {
+                      r.on = v;
+                      save();
+                    }),
+                  ]),
+                ),
+              ),
+              IconBtn(
+                icon: Icons.close_rounded,
+                label: 'Remove this rule',
+                onTap: () {
+                  rules.remove(r);
+                  save();
+                },
+              ),
+            ]),
+          ),
+        Row1(icon: Icons.add_rounded, title: 'Keep a folder organized…', onTap: _add),
+      ]),
+    ];
+  });
 }
 
 class _MethodSheet extends StatefulWidget {
@@ -259,7 +527,7 @@ class _SaveSheetState extends State<_SaveSheet> {
         ),
         Opt(
           title: 'Keep everything in one folder',
-          sub: s.saveFolder ?? 'Downloads${sep}FluidFiles · you can pick another',
+          sub: s.saveFolder ?? 'Downloads$sep$appName · you can pick another',
           selected: s.save == 'one',
           onTap: () {
             setState(() => s.save = 'one');
@@ -282,135 +550,6 @@ class _SaveSheetState extends State<_SaveSheet> {
 }
 
 // ------------------------------------------------------------------ look and feel
-
-class LookScreen extends StatelessWidget {
-  const LookScreen({super.key});
-  @override
-  Widget build(BuildContext context) {
-    return Watch(builder: (context) {
-      final pal = context.pal;
-      final t = engine.settings.theme;
-      void set(VoidCallback f) {
-        f();
-        engine.save();
-      }
-
-      Widget swatchRow(int current, void Function(int) pick) => Wrap(spacing: 10, runSpacing: 10, children: [
-            for (final c in swatches)
-              GestureDetector(
-                onTap: () => set(() => pick(c)),
-                child: Container(
-                  width: 40,
-                  height: 40,
-                  decoration: BoxDecoration(color: Color(c), shape: BoxShape.circle, border: Border.all(color: current == c ? pal.ink : Colors.transparent, width: 3)),
-                ),
-              ),
-          ]);
-
-      return Screen(
-        top: const TopBar(title: 'Look and feel'),
-        body: [
-          Container(
-            padding: const EdgeInsets.all(16),
-            margin: const EdgeInsets.only(bottom: 6),
-            decoration: BoxDecoration(color: pal.s1, borderRadius: BorderRadius.circular(pal.r1)),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Container(
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(color: pal.p, borderRadius: BorderRadius.circular(pal.r1)),
-                child: Row(children: [
-                  Container(width: 52, height: 52, decoration: BoxDecoration(color: pal.onP.withValues(alpha: .13), borderRadius: BorderRadius.circular(18)), child: Icon(Icons.arrow_upward_rounded, color: pal.onP, size: 28)),
-                  const SizedBox(width: 14),
-                  Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text('Send', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600, color: pal.onP)),
-                    Text('Preview', style: TextStyle(fontSize: 14, color: pal.onP.withValues(alpha: .78))),
-                  ]),
-                ]),
-              ),
-              const SizedBox(height: 10),
-              Row(children: [const Pill('Connected'), const SizedBox(width: 8), Pill(presets[t.preset]?.$1 ?? 'Custom')]),
-            ]),
-          ),
-          const H3('Wallpaper'),
-          Row(children: [
-            for (final (v, l, bg, fg) in [
-              ('black', 'Black', const Color(0xFF000000), const Color(0xFFF2F3F8)),
-              ('dark', 'Dark', const Color(0xFF16171C), const Color(0xFFECEEF4)),
-              ('light', 'Light', const Color(0xFFFBFBFE), const Color(0xFF16171C)),
-              ('system', 'System', const Color(0xFF888888), const Color(0xFFFFFFFF)),
-            ])
-              Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 4),
-                  child: GestureDetector(
-                    onTap: () => set(() => t.wall = v),
-                    child: Container(
-                      height: 64,
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        color: v == 'system' ? null : bg,
-                        gradient: v == 'system' ? const LinearGradient(colors: [Color(0xFF000000), Color(0xFF000000), Color(0xFFFBFBFE), Color(0xFFFBFBFE)], stops: [0, .5, .5, 1], begin: Alignment.topLeft, end: Alignment.bottomRight) : null,
-                        borderRadius: BorderRadius.circular(pal.r2),
-                        border: Border.all(color: t.wall == v ? pal.p : pal.line, width: t.wall == v ? 3 : 1),
-                      ),
-                      child: Text(l, style: TextStyle(color: fg, fontWeight: FontWeight.w600, shadows: v == 'system' ? const [Shadow(blurRadius: 4)] : null)),
-                    ),
-                  ),
-                ),
-              ),
-          ]),
-          const H3('Themes'),
-          Wrap(spacing: 10, runSpacing: 10, children: [
-            for (final e in presets.entries)
-              GestureDetector(
-                onTap: () => set(() {
-                  t.preset = e.key;
-                  t.primary = e.value.$2;
-                  t.second = e.value.$3;
-                }),
-                child: Container(
-                  width: 96,
-                  padding: const EdgeInsets.all(8),
-                  decoration: BoxDecoration(color: pal.s1, borderRadius: BorderRadius.circular(pal.r2), border: Border.all(color: t.preset == e.key ? pal.p : Colors.transparent, width: 2)),
-                  child: Column(children: [
-                    Container(
-                      height: 36,
-                      decoration: BoxDecoration(color: const Color(0xFF0D0E12), borderRadius: BorderRadius.circular(10)),
-                      child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                        Container(width: 18, height: 18, decoration: BoxDecoration(color: Color(e.value.$2), shape: BoxShape.circle)),
-                        const SizedBox(width: 6),
-                        Container(width: 18, height: 18, decoration: BoxDecoration(color: Color(e.value.$3), shape: BoxShape.circle)),
-                      ]),
-                    ),
-                    const SizedBox(height: 6),
-                    Text(e.value.$1, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: pal.ink)),
-                  ]),
-                ),
-              ),
-          ]),
-          const H3('Main colour'),
-          swatchRow(t.primary, (c) {
-            t.primary = c;
-            t.preset = 'custom';
-          }),
-          const H3('Second colour'),
-          swatchRow(t.second, (c) {
-            t.second = c;
-            t.preset = 'custom';
-          }),
-          const H3('Corners'),
-          Seg(labels: const ['Square', 'Soft', 'Round'], index: t.corners, onChanged: (i) => set(() => t.corners = i)),
-          H3('Text size · ${t.textScale}%'),
-          Slider(value: t.textScale.toDouble(), min: 85, max: 130, divisions: 9, onChanged: (v) => set(() => t.textScale = v.round())),
-          Group(children: [
-            Row1(title: 'Less motion', sub: 'Turns off waves and animations', trail: Toggle(t.calm, (v) => set(() => t.calm = v))),
-          ]),
-          Btn('Reset to default', kind: BtnKind.text, onTap: () => set(() => engine.settings.theme = ThemeSettings())),
-        ],
-      );
-    });
-  }
-}
 
 class NotifScreen extends StatelessWidget {
   const NotifScreen({super.key});
@@ -444,56 +583,26 @@ class NotifScreen extends StatelessWidget {
 
 // ------------------------------------------------------------------ features
 
-/// Turns parts of the app on and off. Switched-off features leave the file manager's sidebar,
-/// command bar, menus and Status column.
+/// Turns parts of the app on and off. What's off leaves the sidebar, menus and Settings.
 class FeaturesScreen extends StatelessWidget {
   const FeaturesScreen({super.key});
 
   static const features = [
-    ('send', 'Send to nearby devices', 'Nearby, Share and dropping files on a device', Icons.cell_tower_rounded, false),
-    ('backup', 'Backup', 'Backups, and the backup status of files', Icons.backup_rounded, false),
-    ('convert', 'Convert files', 'Turn files into other formats. Not built yet', Icons.autorenew_rounded, true),
-    ('encrypt', 'Encryption', 'Lock files and folders. Not built yet', Icons.lock_rounded, true),
-    ('auto', 'Automations', 'Rules that move and back up files by themselves. Not built yet', Icons.bolt_rounded, true),
+    ('send', 'Send and receive', 'Nearby, Share and dropping files on a device', Icons.cell_tower_rounded),
+    ('backup', 'Backup', 'Back up folders and phones, and see earlier versions', Icons.backup_rounded),
+    ('auto', 'Automations', 'Folders that keep themselves organized', Icons.bolt_rounded),
+    ('osmenu', 'System menus', '“Show more options” opens the system’s own menu', Icons.ads_click_rounded),
   ];
 
   @override
-  Widget build(BuildContext context) {
-    return Watch(builder: (context) {
-      final s = engine.settings;
-      return Screen(
-        top: const TopBar(title: 'Features'),
-        body: [
-          if (isDesktop)
-            Group(children: [
-              Row1(
-                lead: const Bub(Icons.folder_copy_rounded),
-                title: 'Open as a file manager',
-                sub: 'Browse, copy and send files in one window. Off: the simple Send and Backup screens',
-                trail: Toggle(s.fileManager, (v) async {
-                  s.fileManager = v;
-                  await engine.save();
-                  navKey.currentState?.pushAndRemoveUntil(fade(homeScreen()), (_) => false);
-                }),
-              ),
-            ]),
-          Group(children: [
-            for (final (id, title, sub, icon, preview) in features)
-              Row1(
-                lead: Bub(icon, second: preview),
-                title: title,
-                sub: sub,
-                trail: Toggle(s.feature(id), (v) {
-                  v ? s.featuresOff.remove(id) : s.featuresOff.add(id);
-                  engine.save();
-                }),
-              ),
-          ]),
-          const Sub('Turning a feature off hides it. Nothing is deleted.', center: true),
-        ],
-      );
-    });
-  }
+  Widget build(BuildContext context) => SetPage('Features', (context, s) => [
+    const Sub('Turn on only what you want. With everything off it’s still a fast file manager.'),
+    Group(children: [
+      for (final (id, title, sub, icon) in features)
+        SettingRow.toggle(icon: icon, title: title, sub: sub, value: s.feature(id), onChanged: (v) => _set(() => v ? s.featuresOff.remove(id) : s.featuresOff.add(id))),
+    ]),
+    const Sub('Turning something off hides it. Nothing is deleted.'),
+  ]);
 }
 
 // ------------------------------------------------------------------ devices
@@ -593,7 +702,7 @@ class _DeviceSheetState extends State<_DeviceSheet> {
           final ctl = TextEditingController(text: d.name);
           final v = await showSheet<String>(context, (c) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                 const SheetTitle('Rename'),
-                TextField(controller: ctl, autofocus: true, onSubmitted: (v) => Navigator.of(c).pop(v), style: TextStyle(color: c.pal.ink, fontSize: 17)),
+                TextField(controller: ctl, autofocus: true, onSubmitted: (v) => Navigator.of(c).pop(v), style: TextStyle(color: c.pal.ink, fontSize: 15)),
                 const SizedBox(height: 16),
                 Btn('Save', big: true, onTap: () => Navigator.of(c).pop(ctl.text)),
               ]));

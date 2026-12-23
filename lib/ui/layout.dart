@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 
 /// The shape of the window the app is drawn in. Every screen picks its arrangement from this,
@@ -21,12 +23,6 @@ enum WindowShape {
 
   /// Very little height: secondary panels and decorations hide first; everything still scrolls.
   veryShort;
-
-  /// Navigation sits at the bottom.
-  bool get bottomNav => this == narrowTall;
-
-  /// Navigation is a full sidebar with labels beside the icons.
-  bool get sidebar => this == wide || this == veryWide;
 
   /// Height is scarce: compact top bars, footer buttons scroll with the content.
   bool get short => this == shortWide || this == veryShort;
@@ -75,10 +71,27 @@ abstract final class Breakpoints {
   /// Smallest touch target.
   static const double touch = 48;
 
+  /// Below this width the Details pane opens over the files instead of beside them.
+  static const double details = 980;
+
+  /// Below this width the command bar's less important labels fold away.
+  static const double labels = 1150;
+
+  /// Below this width the search box is a button until it's used.
+  static const double search = 760;
+
+  /// Touch target in the phone layout, as in the mockup.
+  static const double finger = 44;
+
   /// Sizes of the navigation chrome.
-  static const double railWidth = 80;
-  static const double compactRailWidth = 64;
-  static const double sidebarWidth = 232;
+  static const double railWidth = 58;
+  static const double sidebarWidth = 212;
+  static const double sidebarWide = 240;
+  static const double detailsWidth = 264;
+  static const double detailsWide = 320;
+
+  /// A page inside the window (Settings, Backup) shows its list and content side by side from here.
+  static const double pagePanes = 620;
 
   /// Width of the list next to a detail pane.
   static const double listPane = 360;
@@ -128,11 +141,62 @@ class ShapeScope extends InheritedWidget {
   bool updateShouldNotify(ShapeScope old) => old.shape != shape || old.size != size;
 }
 
+/// What fits in this window: the one set of rules the file manager's bars and panes follow.
+/// Width picks the navigation, height picks how tall the bars are, never the kind of device.
+@immutable
+class Fit {
+  final double w, h;
+  final WindowShape shape;
+  const Fit(this.w, this.h, this.shape);
+
+  /// The phone layout: bottom bar, one pane, menus and dialogs as bottom sheets, big targets.
+  bool get compact => w < Breakpoints.medium || shape == WindowShape.narrowTall;
+
+  /// An icon rail instead of the full sidebar.
+  bool get rail => !compact && w < Breakpoints.wide;
+  bool get large => w >= Breakpoints.veryWide;
+
+  /// Smaller bars.
+  bool get short => h < Breakpoints.short;
+
+  /// Hardly any height: the status bar and labels go first.
+  bool get tiny => h < Breakpoints.veryShort;
+
+  bool get detailsBeside => w >= Breakpoints.details && !tiny && !compact;
+  bool get statusBar => !compact && !tiny;
+  bool get allLabels => w >= Breakpoints.labels && !tiny;
+  bool get mainLabels => !compact && !tiny;
+  bool get searchFolds => w < Breakpoints.search;
+}
+
 extension ShapeX on BuildContext {
   WindowShape get shape => ShapeScope.of(this);
 
+  Fit get fit {
+    final size = dependOnInheritedWidgetOfExactType<ShapeScope>()?.size ?? MediaQuery.sizeOf(this);
+    return Fit(size.width, size.height, WindowShape.of(size));
+  }
+
+  /// [px] for a row or bar that holds text: taller when the person uses larger text.
+  double tall(double px) => px * math.max(1, MediaQuery.textScalerOf(this).scale(14) / 14);
+
   /// How long layout animations take: none when the system asks for less motion.
   Duration get layoutAnim => MediaQuery.maybeDisableAnimationsOf(this) ?? false ? Duration.zero : const Duration(milliseconds: 200);
+}
+
+/// Tells a page shown inside a pane how to go back (or that it can't, next to its list).
+class PaneScope extends InheritedWidget {
+  /// Goes back to the list; null when the list is beside this page.
+  final VoidCallback? onBack;
+
+  /// Closes the page, whichever pane it's in.
+  final VoidCallback onClose;
+  const PaneScope({super.key, required this.onBack, required this.onClose, required super.child});
+
+  static PaneScope? maybeOf(BuildContext context) => context.dependOnInheritedWidgetOfExactType<PaneScope>();
+
+  @override
+  bool updateShouldNotify(PaneScope old) => (old.onBack == null) != (onBack == null);
 }
 
 /// Settles the content gently when the shape changes: the same widgets (and their state) stay

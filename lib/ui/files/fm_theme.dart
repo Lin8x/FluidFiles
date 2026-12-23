@@ -1,11 +1,15 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/look.dart';
+import '../../files/kinds.dart';
+
 /// The file manager's colours, from the approved mockup (draft 12): neutral greys like Finder,
 /// one system-blue accent, solid blue row selection (grey in the inactive pane).
 class FmColors {
   final bool light;
   final Color bg, side, bar, s1, s2, hover, line, ink, mut, faint, acc, onAcc, sel, selBorder, drop, ok, err, warn, folder, rowSel, rowSelInactive;
   final List<BoxShadow> shadow;
+  final Map<Kind, Color> kinds;
 
   const FmColors._({
     required this.light,
@@ -31,6 +35,7 @@ class FmColors {
     required this.rowSel,
     required this.rowSelInactive,
     required this.shadow,
+    this.kinds = const {},
   });
 
   static const dark = FmColors._(
@@ -85,9 +90,85 @@ class FmColors {
     shadow: [BoxShadow(color: Color(0x29000000), blurRadius: 32, offset: Offset(0, 12))],
   );
 
-  /// Text on a selected row: white on blue, normal on the grey of an inactive pane.
-  Color selInk(bool activePane) => activePane ? Colors.white : ink;
-  Color selMut(bool activePane) => activePane ? const Color(0xD1FFFFFF) : mut;
+  /// The colours for a look: its light or dark base, with the preset's and the person's own on top.
+  static FmColors of(ThemeSettings t, Brightness system) {
+    final sysLight = system == Brightness.light, light = t.isLight(sysLight);
+    final b = light ? lightTheme : dark, m = t.effective(sysLight);
+    if (m.isEmpty) return b;
+    Color g(String k, Color or) => m[k] == null ? or : Color(m[k]!);
+    final acc = g('acc', b.acc);
+    final row = m['rowsel'] != null
+        ? Color(m['rowsel']!)
+        : m['acc'] != null
+        ? _calmer(acc)
+        : b.rowSel;
+    return FmColors._(
+      light: light,
+      bg: g('bg', b.bg),
+      side: g('side', b.side),
+      bar: g('bar', b.bar),
+      s1: g('s1', b.s1),
+      s2: g('s2', b.s2),
+      hover: g('hover', b.hover),
+      line: g('line', b.line),
+      ink: g('ink', b.ink),
+      mut: g('mut', b.mut),
+      faint: g('faint', b.faint),
+      acc: acc,
+      onAcc: on(acc),
+      sel: m['acc'] == null ? b.sel : acc.withValues(alpha: light ? .13 : .22),
+      selBorder: m['acc'] == null ? b.selBorder : acc.withValues(alpha: .6),
+      drop: m['acc'] == null ? b.drop : acc.withValues(alpha: light ? .1 : .16),
+      ok: g('ok', b.ok),
+      err: g('err', b.err),
+      warn: g('warn', b.warn),
+      folder: g('fold', b.folder),
+      rowSel: row,
+      rowSelInactive: g('rowsel2', b.rowSelInactive),
+      shadow: b.shadow,
+      kinds: {for (final k in Kind.values) if (m['kind.${k.name}'] != null) k: Color(m['kind.${k.name}']!)},
+    );
+  }
+
+  /// Darkened until white text is easy to read on it.
+  static Color _calmer(Color c) {
+    var x = c;
+    while (x.computeLuminance() > .22) {
+      x = Color.lerp(x, Colors.black, .12)!;
+    }
+    return x;
+  }
+
+  /// Black or white, whichever reads better on [c].
+  static Color on(Color c) => c.computeLuminance() > .4 ? const Color(0xFF111113) : Colors.white;
+
+  Color kind(Kind k) => k == Kind.folder ? folder : kinds[k] ?? k.color;
+
+  /// The colour behind an id from Settings › Appearance.
+  Color byId(String id) => switch (id) {
+    'bg' => bg,
+    'side' => side,
+    'bar' => bar,
+    's1' => s1,
+    's2' => s2,
+    'line' => line,
+    'hover' => hover,
+    'ink' => ink,
+    'mut' => mut,
+    'faint' => faint,
+    'acc' => acc,
+    'rowsel' => rowSel,
+    'rowsel2' => rowSelInactive,
+    'fold' => folder,
+    'ok' => ok,
+    'warn' => warn,
+    'err' => err,
+    _ => kind(Kind.values.asNameMap()[id.replaceFirst('kind.', '')] ?? Kind.other),
+  };
+
+  /// Text on a selected row.
+  Color selInk(bool activePane) => activePane ? on(rowSel) : ink;
+  Color selMut(bool activePane) => activePane ? on(rowSel).withValues(alpha: .82) : mut;
 
   ThemeData theme(ThemeData base) => base.copyWith(
     colorScheme: base.colorScheme.copyWith(primary: acc, onPrimary: onAcc, surface: bg, onSurface: ink, outline: line, onSurfaceVariant: mut),

@@ -8,7 +8,6 @@ import '../app.dart';
 import '../core/discovery.dart';
 import '../core/platform.dart';
 import 'layout.dart';
-import 'shell.dart';
 import 'widgets.dart';
 
 class WelcomeScreen extends StatelessWidget {

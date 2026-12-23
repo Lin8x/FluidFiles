@@ -5,32 +5,38 @@ import 'dart:isolate';
 import 'package:flutter/widgets.dart';
 import 'package:path/path.dart' as p;
 
+import '../../files/archives.dart';
+import '../../files/drives.dart';
 import '../../files/item.dart';
 import '../../files/ops.dart';
 import '../../files/places.dart';
 import '../../files/trash.dart';
 
-/// Where a pane is: a folder, Recent, the Trash, or one of the FluidFiles places.
+/// Where a pane is: a folder, a folder inside an archive, Recent, the Trash, or one of the
+/// app's own pages.
 @immutable
 class Loc {
-  final String kind; // dir | recent | trash | app
-  final String? path;
-  final String? app; // nearby | activity | backup | devices | auto | settings | device:<id>
-  const Loc.dir(String this.path) : kind = 'dir', app = null;
-  const Loc.recent() : kind = 'recent', path = null, app = null;
-  const Loc.trash() : kind = 'trash', path = null, app = null;
-  const Loc.app(String this.app) : kind = 'app', path = null;
+  final String kind; // dir | arc | recent | trash | app
+  final String? path; // the folder, or the archive
+  final String? app; // nearby | activity | settings | network | pc | space | device:<id>
+  final String inner; // the folder inside the archive, '' for its top
+  const Loc.dir(String this.path) : kind = 'dir', app = null, inner = '';
+  const Loc.archive(String this.path, [this.inner = '']) : kind = 'arc', app = null;
+  const Loc.recent() : kind = 'recent', path = null, app = null, inner = '';
+  const Loc.trash() : kind = 'trash', path = null, app = null, inner = '';
+  const Loc.app(String this.app) : kind = 'app', path = null, inner = '';
 
   bool get isDir => kind == 'dir';
+  bool get isArc => kind == 'arc';
   bool get isApp => kind == 'app';
 
   /// Shows files (and so the command bar, views and the Details pane apply).
   bool get hasFiles => !isApp;
 
   @override
-  bool operator ==(Object other) => other is Loc && other.kind == kind && other.path == path && other.app == app;
+  bool operator ==(Object other) => other is Loc && other.kind == kind && other.path == path && other.app == app && other.inner == inner;
   @override
-  int get hashCode => Object.hash(kind, path, app);
+  int get hashCode => Object.hash(kind, path, app, inner);
   @override
   String toString() => 'Loc($kind ${path ?? app ?? ''})';
 }
@@ -86,7 +92,11 @@ class Toast {
   final String text;
   final bool undo;
   final bool error;
-  Toast(this.text, {this.undo = false, this.error = false});
+
+  /// A button that does something about it ("Show").
+  final String? action;
+  final VoidCallback? onAction;
+  Toast(this.text, {this.undo = false, this.error = false, this.action, this.onAction});
 }
 
 class FmClip {
@@ -114,6 +124,15 @@ class FmController extends ChangeNotifier {
   bool detailsPane;
   double iconSize;
 
+  /// The Status column, off by default (very wide windows always have room for it).
+  bool statusCol;
+
+  /// Details opened over the files, in windows too narrow to keep it beside them.
+  bool detailsOver = false;
+
+  /// Picking with taps after a touch-and-hold: rows show tick boxes.
+  bool picking = false;
+
   FmClip? clip;
   String? renaming;
   bool editingPath = false;
@@ -127,6 +146,18 @@ class FmController extends ChangeNotifier {
   /// Set by the window: asks the person about a name clash.
   ConflictAsker? asker;
 
+  /// Set by the window: asks for an archive's password. Null when the person gives up.
+  Future<String?> Function(String archive, bool wrong)? passwordAsker;
+
+  /// Set by the window: opens a file with the app chosen for it, else the system's.
+  Future<void> Function(String path) opener = openWithSystem;
+
+  /// Whether this file opens like a folder.
+  bool Function(FsItem it) opensAsFolder = (it) => isArchiveName(it.name);
+
+  final Map<String, (DateTime, ArcListing)> _arcs = {};
+  final Map<String, String> _passwords = {};
+
   /// Grid columns in the icons view, so arrow keys move by rows.
   int gridColumns = 1;
 
@@ -139,7 +170,8 @@ class FmController extends ChangeNotifier {
       sortAsc = prefs?['asc'] ?? true,
       showHidden = prefs?['hidden'] ?? false,
       detailsPane = prefs?['details'] ?? true,
-      iconSize = (prefs?['iconSize'] as num?)?.toDouble() ?? 96 {
+      iconSize = (prefs?['iconSize'] as num?)?.toDouble() ?? 96,
+      statusCol = prefs?['statusCol'] ?? false {
     tabs.add(TabState([PaneState(start ?? Loc.dir(this.home))]));
   }
 
@@ -149,10 +181,9 @@ class FmController extends ChangeNotifier {
     unawaited(_countTrash());
   }
 
-  Future<void> refreshDrives() async {
-    drives = await listDrives();
-    notifyListeners();
-  }
+  /// Set by the window: looks for drives again.
+  Future<void> Function()? drivesRefresher;
+  Future<void> refreshDrives() async => drivesRefresher?.call();
 
   Future<void> _countTrash() async {
     try {
@@ -168,7 +199,8 @@ class FmController extends ChangeNotifier {
       ..['asc'] = sortAsc
       ..['hidden'] = showHidden
       ..['details'] = detailsPane
-      ..['iconSize'] = iconSize;
+      ..['iconSize'] = iconSize
+      ..['statusCol'] = statusCol;
     onPrefs?.call();
   }
 
@@ -182,6 +214,9 @@ class FmController extends ChangeNotifier {
   void notifyListeners() {
     if (!_disposed) super.notifyListeners();
   }
+
+  /// Redraws the window.
+  void poke() => notifyListeners();
 
   @override
   void dispose() {
@@ -205,24 +240,34 @@ class FmController extends ChangeNotifier {
       case 'trash':
         return 'Trash';
       case 'app':
-        return const {'nearby': 'Nearby', 'activity': 'Activity', 'backup': 'Backup', 'devices': 'Your devices', 'auto': 'Automations', 'settings': 'Settings'}[l.app] ??
+        return {'nearby': 'Nearby', 'activity': 'Transfers', 'settings': 'Settings', 'network': 'Network', 'pc': 'This ${Platform.isAndroid ? 'phone' : 'computer'}', 'space': 'Space'}[l.app] ??
             (l.app!.startsWith('device:') ? 'Device' : l.app!);
     }
     final path = l.path!;
-    if (p.equals(path, home)) return 'Home';
+    if (l.isArc) return p.basename(l.inner.isEmpty ? path : l.inner);
+    if (p.equals(path, home)) return Platform.isAndroid ? 'Internal storage' : 'Home';
     final d = drives.where((d) => p.equals(d.path, path)).firstOrNull;
     if (d != null) return d.name;
     final b = p.basename(path);
     return b.isEmpty ? path : b;
   }
 
-  /// The folders from the top of the drive (or Home) down to [path], for the path bar.
-  List<(String name, String path)> crumbs(String path) {
-    final out = <(String, String)>[];
-    var cur = p.normalize(path);
+  /// The folders from the top of the drive (or Home) down to [l], for the path bar.
+  List<(String name, Loc loc)> crumbs(Loc l) {
+    if (l.isArc) {
+      final parts = l.inner.isEmpty ? const <String>[] : l.inner.split('/');
+      return [
+        ...crumbs(Loc.dir(p.dirname(l.path!))),
+        (p.basename(l.path!), Loc.archive(l.path!)),
+        for (var i = 0; i < parts.length; i++) (parts[i], Loc.archive(l.path!, parts.sublist(0, i + 1).join('/'))),
+      ];
+    }
+    if (!l.isDir) return [(locName(l), l)];
+    final out = <(String, Loc)>[];
+    var cur = p.normalize(l.path!);
     while (true) {
-      out.insert(0, (locName(Loc.dir(cur)), cur));
-      if (p.equals(cur, home)) break;
+      out.insert(0, (locName(Loc.dir(cur)), Loc.dir(cur)));
+      if (p.equals(cur, home) || drives.any((d) => d.path != '/' && p.equals(d.path, cur))) break;
       final up = p.dirname(cur);
       if (up == cur) break;
       cur = up;
@@ -260,7 +305,10 @@ class FmController extends ChangeNotifier {
         items = [for (final r in recs) ?await FsItem.stat(r.trashedPath)];
         trashCount = recs.length;
       } else if (l.kind == 'recent') {
-        items = [for (final x in await recentFiles()) ?await FsItem.stat(x)];
+        items = [for (final x in await recentFiles(dirs: dirs.values)) ?await FsItem.stat(x)];
+      } else if (l.isArc) {
+        items = await _arcItems(l);
+        _watchDir(pn, p.dirname(l.path!));
       } else {
         items = await listFolder(l.path!);
         _watchDir(pn, l.path!);
@@ -279,11 +327,51 @@ class FmController extends ChangeNotifier {
       pn.visible = const [];
       pn.error = e is FileSystemException && (e.osError?.errorCode == 13 || e.osError?.errorCode == 1)
           ? 'You don’t have permission to open this folder.'
+          : e is ArchiveError
+          ? e.message
           : e is FileSystemException && e.osError?.errorCode == 2
           ? 'This folder isn’t there any more.'
           : 'This folder can’t be opened. ${e is FileSystemException ? e.osError?.message ?? '' : ''}';
     }
     notifyListeners();
+  }
+
+  /// What's in a folder inside an archive. Asks for a password when it needs one.
+  Future<List<FsItem>> _arcItems(Loc l) async {
+    final list = await listing(l.path!);
+    if (!list.hasDir(l.inner)) throw const ArchiveError('This folder isn’t in the archive any more.');
+    return [
+      for (final e in list.children(l.inner))
+        FsItem(path: '${l.path!}/${e.path}', name: e.name, isDir: e.isDir, size: e.size, modified: e.modified ?? DateTime.fromMillisecondsSinceEpoch(0), archive: l.path, inner: e.path),
+    ];
+  }
+
+  Future<ArcListing> listing(String archive) async {
+    final when = (await FileStat.stat(archive)).modified;
+    if (_arcs[archive] case (final t, final l) when t == when) return l;
+    final l = await withPassword(archive, (pw) => listArchive(archive, password: pw));
+    if (l == null) throw const ArchiveError('This archive needs a password.', needsPassword: true);
+    _arcs[archive] = (when, l);
+    return l;
+  }
+
+  /// Runs [f], asking for the archive's password as long as it needs one. The right one is
+  /// remembered until the app closes. Null when the person gives up.
+  Future<T?> withPassword<T>(String archive, Future<T> Function(String? password) f) async {
+    var pw = _passwords[archive];
+    while (true) {
+      try {
+        final r = await f(pw);
+        if (pw != null) _passwords[archive] = pw;
+        return r;
+      } on ArchiveError catch (e) {
+        if (!e.needsPassword) rethrow;
+        _passwords.remove(archive);
+        final next = await passwordAsker?.call(archive, pw != null);
+        if (next == null) return null;
+        pw = next;
+      }
+    }
   }
 
   void _watchDir(PaneState pn, String dir) {
@@ -297,6 +385,10 @@ class FmController extends ChangeNotifier {
 
   void _countFolders(PaneState pn) {
     for (final i in pn.visible.where((i) => i.isDir).take(400)) {
+      if (i.archive != null) {
+        counts[i.path] = _arcs[i.archive]?.$2.children(i.inner!).length;
+        continue;
+      }
       if (counts.containsKey(i.path)) continue;
       counts[i.path] = null;
       countItems(i.path).then((n) {
@@ -316,6 +408,7 @@ class FmController extends ChangeNotifier {
 
   void _recompute(PaneState pn) {
     Iterable<FsItem> it = pn.found ?? pn.all;
+    if (pn.sel.isEmpty) picking = false;
     if (!showHidden && pn.loc.kind != 'trash') it = it.where((i) => !i.hidden);
     final q = pn.query.trim().toLowerCase();
     if (q.isNotEmpty && pn.found == null) it = it.where((i) => i.name.toLowerCase().contains(q));
@@ -334,7 +427,7 @@ class FmController extends ChangeNotifier {
       for (final pn in t.panes) {
         final l = pn.loc;
         if (l.isApp) continue;
-        if (dirs == null || dirs.isEmpty || l.kind != 'dir' || dirs.any((d) => p.equals(d, l.path!))) load(pn, keepSel: true);
+        if (dirs == null || dirs.isEmpty || (l.kind != 'dir' && l.kind != 'arc') || dirs.any((d) => p.equals(d, l.isArc ? p.dirname(l.path!) : l.path!))) load(pn, keepSel: true);
       }
     }
     for (final d in dirs ?? const <String>{}) {
@@ -377,7 +470,15 @@ class FmController extends ChangeNotifier {
     pn.deep = false;
     renaming = null;
     editingPath = false;
+    detailsOver = false;
+    picking = false;
     load(pn).then((_) {
+      // Coming out of an archive's folder selects it too.
+      if (l.path != null && (from.isArc || l.isArc) && from.path != null) {
+        final at = from.isArc && from.inner.isNotEmpty ? '${from.path}/${from.inner}' : from.path!;
+        if (pn.visible.any((i) => i.path == at)) selectPaths([at], on: pn);
+        return;
+      }
       // Going up selects the folder you came from, like every file manager.
       if (from.isDir && l.isDir && p.isWithin(l.path!, from.path!)) {
         final child = pn.visible.where((i) => p.isWithin(i.path, from.path!) || p.equals(i.path, from.path!)).firstOrNull;
@@ -395,7 +496,7 @@ class FmController extends ChangeNotifier {
 
   bool get canBack => pane.back.isNotEmpty;
   bool get canForward => pane.fwd.isNotEmpty;
-  bool get canUp => pane.loc.isDir && p.dirname(pane.loc.path!) != pane.loc.path;
+  bool get canUp => pane.loc.isArc || pane.loc.isDir && p.dirname(pane.loc.path!) != pane.loc.path && !(Platform.isAndroid && p.equals(pane.loc.path!, home));
 
   void back() {
     final pn = pane;
@@ -412,7 +513,14 @@ class FmController extends ChangeNotifier {
   }
 
   void up() {
-    if (canUp) go(Loc.dir(p.dirname(pane.loc.path!)));
+    if (!canUp) return;
+    final l = pane.loc;
+    if (l.isArc && l.inner.isNotEmpty) {
+      final up = p.posix.dirname(l.inner);
+      go(Loc.archive(l.path!, up == '.' ? '' : up));
+    } else {
+      go(Loc.dir(p.dirname(l.path!)));
+    }
   }
 
   /// Opens a typed path. Returns false when there's no such folder.
@@ -436,6 +544,7 @@ class FmController extends ChangeNotifier {
   void refresh() {
     counts.clear();
     _colCache.clear();
+    _arcs.clear();
     load(pane, keepSel: true);
     refreshDrives();
   }
@@ -544,6 +653,18 @@ class FmController extends ChangeNotifier {
     notifyListeners();
   }
 
+  void toggleStatus() {
+    statusCol = !statusCol;
+    _savePrefs();
+    notifyListeners();
+  }
+
+  /// Opens or closes Details over the files.
+  void toggleOver([bool? on]) {
+    detailsOver = on ?? !detailsOver;
+    notifyListeners();
+  }
+
   void setIconSize(double v) {
     iconSize = v.clamp(64, 192);
     _savePrefs();
@@ -638,6 +759,25 @@ class FmController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Touch-and-hold: starts picking with taps.
+  void pick(FsItem it, {PaneState? on}) {
+    final pn = on ?? pane;
+    activate(pn);
+    picking = true;
+    pn.sel.add(it.path);
+    pn.focus = pn.anchor = it.path;
+    notifyListeners();
+  }
+
+  /// A tap while picking.
+  void togglePick(FsItem it, {PaneState? on}) {
+    click(it, ctrl: true, on: on);
+    if ((on ?? pane).sel.isEmpty) {
+      picking = false;
+      notifyListeners();
+    }
+  }
+
   /// A right-click selects the item unless it's already part of the selection.
   void ensureSelected(FsItem it, {PaneState? on}) {
     final pn = on ?? pane;
@@ -650,6 +790,7 @@ class FmController extends ChangeNotifier {
     activate(pn);
     if (pn.sel.isEmpty && renaming == null) return;
     pn.sel.clear();
+    picking = false;
     renaming = null;
     notifyListeners();
   }
@@ -699,10 +840,10 @@ class FmController extends ChangeNotifier {
 
   // ------------------------------------------------------------ toasts
 
-  void say(String text, {bool undo = false, bool error = false}) {
-    toast = Toast(text, undo: undo, error: error);
+  void say(String text, {bool undo = false, bool error = false, String? action, VoidCallback? onAction}) {
+    toast = Toast(text, undo: undo, error: error, action: action, onAction: onAction);
     _toastT?.cancel();
-    _toastT = Timer(Duration(milliseconds: error ? 6000 : 4200), () {
+    _toastT = Timer(Duration(milliseconds: error || action != null ? 6000 : 4200), () {
       toast = null;
       notifyListeners();
     });
@@ -714,10 +855,14 @@ class FmController extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<T?> guard<T>(Future<T> Function() f) => _guard(f);
+
   Future<T?> _guard<T>(Future<T> Function() f) async {
     try {
       return await f();
     } on FileOpError catch (e) {
+      say(e.message, error: true);
+    } on ArchiveError catch (e) {
       say(e.message, error: true);
     } on FileSystemException catch (e) {
       say(_fsMessage(e), error: true);
@@ -739,11 +884,15 @@ class FmController extends ChangeNotifier {
   /// Where new things and pastes go: the open folder.
   String? get here => pane.loc.isDir ? pane.loc.path : null;
 
+  /// Nothing can be changed here: the Trash and archives.
+  bool get fixed => pane.loc.kind == 'trash' || pane.loc.isArc;
+
   List<String> get selection => pane.selected.map((i) => i.path).toList();
 
   void copySel({bool cut = false}) {
     final s = selection;
     if (s.isEmpty || pane.loc.kind == 'trash') return;
+    if (cut && pane.loc.isArc) return say('Files inside an archive can be copied out, not moved.');
     clip = FmClip(s, cut: cut);
     say(s.length == 1 ? '${cut ? 'Cut' : 'Copied'} “${p.basename(s.first)}”' : '${cut ? 'Cut' : 'Copied'} ${s.length} items');
   }
@@ -757,10 +906,47 @@ class FmController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// The archive a path from [_arcItems] is in, and its place inside.
+  (String, String)? inArchive(String path) {
+    for (final a in _arcs.keys) {
+      if (path.length > a.length + 1 && path.startsWith('$a/')) return (a, path.substring(a.length + 1));
+    }
+    return null;
+  }
+
+  /// Copies files out of an archive.
+  Future<OpResult?> _takeOut(String archive, Set<String> inner, String dest) => _guard(() async {
+    final ask = asker ?? (c, _) async => const ConflictAnswer(ConflictChoice.keepBoth);
+    final bytes = _arcs[archive]?.$2.bytesOf(inner) ?? 0;
+    return await withPassword(archive, (pw) => ops.extractSome(archive, inner, dest, password: pw, bytes: bytes, ask: ask)) ?? const OpResult([], canceled: true);
+  });
+
+  /// Extract all, next to the archive or in [into]. [after] says what happens next.
+  Future<String?> extractAll(String archive, {String? into, String after = 'open'}) async {
+    final dir = await _guard(() async {
+      final bytes = (await listing(archive)).bytesOf(null);
+      return withPassword(archive, (pw) => ops.extractAll(archive, password: pw, into: into, bytes: bytes));
+    });
+    if (dir == null) return null;
+    say('Extracted to “${p.basename(dir)}”', undo: true);
+    if (after == 'trash') await _guard(() => ops.moveToTrash([archive]));
+    if (after == 'open') {
+      go(Loc.dir(dir));
+    } else if (here != null && p.equals(here!, p.dirname(dir))) {
+      await load(pane, keepSel: true);
+      selectPaths([dir]);
+    }
+    return dir;
+  }
+
   /// Copies or moves, then selects what arrived. Says what happened, with Undo.
   Future<OpResult?> transfer(List<String> paths, String dest, {required bool move}) async {
     final ask = asker ?? (c, _) async => const ConflictAnswer(ConflictChoice.keepBoth);
-    final r = await _guard(() => ops.transfer(paths, dest, move: move, ask: ask));
+    final from = paths.isEmpty ? null : inArchive(paths.first);
+    if (from != null) move = false;
+    final r = from != null
+        ? await _takeOut(from.$1, {for (final x in paths) ?inArchive(x)?.$2}, dest)
+        : await _guard(() => ops.transfer(paths, dest, move: move, ask: ask));
     if (r == null) return null;
     if (r.canceled) {
       say(r.created.isEmpty ? 'Nothing was ${move ? 'moved' : 'copied'}.' : 'Stopped. ${r.created.length} done.');
@@ -783,7 +969,10 @@ class FmController extends ChangeNotifier {
     final pn = pane;
     final s = selection;
     if (s.isEmpty) return;
-    if (pn.loc.kind == 'trash') return;
+    if (fixed) {
+      if (pn.loc.isArc) say('Files inside an archive can’t be deleted here. Extract it first.');
+      return;
+    }
     final recs = await _guard(() => ops.moveToTrash(s));
     if (recs == null || recs.isEmpty) return;
     pn.sel.clear();
@@ -820,7 +1009,7 @@ class FmController extends ChangeNotifier {
 
   void startRename([String? path]) {
     final target = path ?? pane.focused?.path ?? (selection.isEmpty ? null : selection.first);
-    if (target == null || pane.loc.kind == 'trash') return;
+    if (target == null || fixed) return;
     renaming = target;
     notifyListeners();
   }
@@ -878,27 +1067,40 @@ class FmController extends ChangeNotifier {
     reloadAll();
   }
 
-  /// Opens a folder here, or a file in its app.
+  /// Opens a folder here, an archive like a folder, or a file in its app.
   void open(FsItem it, {PaneState? on}) {
     if (pane.loc.kind == 'trash') {
       say('Put it back to open it.');
       return;
     }
-    if (it.isDir) {
+    if (it.archive != null) {
+      it.isDir ? go(Loc.archive(it.archive!, it.inner!), on: on) : _openInside(it, on);
+    } else if (it.isDir) {
       go(Loc.dir(it.path), on: on);
+    } else if (opensAsFolder(it)) {
+      go(Loc.archive(it.path), on: on);
     } else {
-      openWithSystem(it.path);
+      opener(it.path);
+    }
+  }
+
+  /// A file inside an archive is unpacked to a temporary place first.
+  Future<void> _openInside(FsItem it, PaneState? on) async {
+    final f = await _guard(() => withPassword(it.archive!, (pw) => ops.extractTemp(it.archive!, it.inner!, password: pw, bytes: it.size)));
+    if (f == null) return;
+    if (opensAsFolder(it)) {
+      go(Loc.archive(f), on: on);
+    } else {
+      await opener(f);
     }
   }
 
   void openSelected() {
     final s = pane.selected;
-    if (s.length == 1) {
-      open(s.first);
-    } else {
-      for (final it in s.where((i) => !i.isDir)) {
-        openWithSystem(it.path);
-      }
+    if (s.length == 1) return open(s.first);
+    // A folder or archive among several would leave this place, so only files open.
+    for (final it in s.where((i) => !i.isDir)) {
+      it.archive != null ? _openInside(it, null) : opener(it.path);
     }
   }
 }

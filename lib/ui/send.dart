@@ -86,7 +86,7 @@ class _SendToScreenState extends State<SendToScreen> {
 
       final shape = context.shape;
       // More columns of devices on wider windows; the picture hides on very short ones.
-      final cols = shape.threePane ? 3 : shape.sidebar ? 2 : 1;
+      final cols = shape.threePane ? 3 : shape == WindowShape.wide ? 2 : 1;
       List<Widget> grid(List<Widget> items) => cols == 1
           ? items
           : [
@@ -162,7 +162,7 @@ class _DevCard extends StatelessWidget {
               const SizedBox(width: 14),
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(name, style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600, color: pal.ink)),
+                  Text(name, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: pal.ink)),
                   Text(sub, style: TextStyle(fontSize: 14, color: pal.mut)),
                 ]),
               ),
@@ -219,7 +219,7 @@ class MatchScreen extends StatelessWidget {
               child: Column(children: [
                 attempt.code == null
                     ? const Padding(padding: EdgeInsets.all(18), child: CircularProgressIndicator())
-                    : Text(attempt.code!, style: TextStyle(fontSize: 46, fontWeight: FontWeight.w600, letterSpacing: 2, color: pal.ink, fontFeatures: const [FontFeature.tabularFigures()])),
+                    : Text(attempt.code!, style: TextStyle(fontSize: 38, fontWeight: FontWeight.w600, letterSpacing: 2, color: pal.ink, fontFeatures: const [FontFeature.tabularFigures()])),
                 const SizedBox(height: 8),
                 Pill(attempt.code == null ? 'Connecting…' : 'Waiting for ${attempt.name}', live: true, bg: pal.bg),
               ]),
@@ -343,7 +343,7 @@ class Seg extends StatelessWidget {
     return Container(
       margin: const EdgeInsets.only(bottom: 16),
       padding: const EdgeInsets.all(4),
-      decoration: BoxDecoration(color: pal.s1, borderRadius: BorderRadius.circular(999)),
+      decoration: BoxDecoration(color: pal.s1, borderRadius: BorderRadius.circular(pal.r2)),
       child: Row(children: [
         for (final (i, l) in labels.indexed)
           Expanded(
@@ -351,10 +351,10 @@ class Seg extends StatelessWidget {
               onTap: () => onChanged(i),
               child: AnimatedContainer(
                 duration: const Duration(milliseconds: 160),
-                height: 42,
+                height: context.tall(32),
                 alignment: Alignment.center,
-                decoration: BoxDecoration(color: i == index ? pal.p : Colors.transparent, borderRadius: BorderRadius.circular(999)),
-                child: Text(l, style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14, color: i == index ? pal.onP : pal.mut)),
+                decoration: BoxDecoration(color: i == index ? pal.p : Colors.transparent, borderRadius: BorderRadius.circular(pal.r2)),
+                child: Text(l, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13, color: i == index ? pal.onP : pal.mut)),
               ),
             ),
           ),
@@ -526,7 +526,7 @@ class _Tile extends StatelessWidget {
             Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Icon(icon, size: 26, color: add || on ? pal.p : pal.mut),
               const SizedBox(height: 6),
-              Padding(padding: const EdgeInsets.only(right: 22), child: Text(title, style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w600, height: 1.25, color: pal.ink))),
+              Padding(padding: const EdgeInsets.only(right: 22), child: Text(title, style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, height: 1.25, color: pal.ink))),
               Text(sub, style: TextStyle(fontSize: 13, color: pal.mut)),
             ]),
             if (!add)
@@ -550,29 +550,48 @@ class _Tile extends StatelessWidget {
 // ------------------------------------------------------------------ starting a send
 
 /// Sends dropped or chosen files and folders.
-Future<void> startSendPaths(BuildContext context, Peer peer, List<String> paths) async {
+///
+/// [stay] keeps the open screen: progress shows in the transfers button. Returns the transfer.
+Future<Transfer?> startSendPaths(BuildContext context, Peer peer, List<String> paths, {bool stay = false}) async {
   final files = await listFiles(paths);
-  if (!context.mounted) return;
-  if (files.isEmpty) return snack(context, 'Nothing to send there.', icon: Icons.info_rounded);
+  if (!context.mounted) return null;
+  if (files.isEmpty) {
+    snack(context, 'Nothing to send there.', icon: Icons.info_rounded);
+    return null;
+  }
   final title = paths.length == 1 ? p.basename(paths.first) : '${p.basename(paths.first)} + ${paths.length - 1} more';
-  await startSend(context, peer, [for (final f in files) SendFile(f.path, f.rel, f.size, f.mtime)], title, paths);
+  return startSend(context, peer, [for (final f in files) SendFile(f.path, f.rel, f.size, f.mtime)], title, paths, stay: stay);
 }
 
 /// Asks how it should travel (unless a choice is saved), then starts and shows progress.
-Future<void> startSend(BuildContext context, Peer peer, List<SendFile> files, String title, List<String> paths) async {
+Future<Transfer?> startSend(BuildContext context, Peer peer, List<SendFile> files, String title, List<String> paths, {bool stay = false}) async {
   var link = engine.settings.method;
   if (link == 'ask') {
     final picked = await showSheet<String>(context, (c) => _ViaSheet(peer: peer));
-    if (picked == null) return;
+    if (picked == null) return null;
     link = picked;
   }
   if (engine.current != null && engine.current!.active) {
     if (context.mounted) snack(context, 'Wait for the current transfer to finish first.', icon: Icons.info_rounded);
-    return;
+    return null;
   }
   final t = await engine.send(peer, files, title: title, link: link, paths: paths);
-  if (!context.mounted) return;
-  Navigator.of(context).pushAndRemoveUntil(fade(ProgressScreen(t)), (r) => r.isFirst);
+  if (!context.mounted) return t;
+  if (!stay) {
+    unawaited(Navigator.of(context).pushAndRemoveUntil(fade(ProgressScreen(t)), (r) => r.isFirst));
+    return t;
+  }
+  var asked = false;
+  void watch() {
+    if (t.status == TxStatus.asking && !asked && context.mounted) {
+      asked = true;
+      askDuplicates(context, t);
+    }
+    if (!t.active) t.removeListener(watch);
+  }
+
+  t.addListener(watch);
+  return t;
 }
 
 class _ViaSheet extends StatefulWidget {
@@ -593,7 +612,6 @@ class _ViaSheetState extends State<_ViaSheet> {
       ('wifi', 'Wi-Fi', 'Same network', Icons.wifi_rounded, true),
       ('usb', 'USB cable', cable ? 'Plugged in · usually fastest' : (isPhone ? 'Needs the computer to have adb, and USB debugging on' : 'Needs adb, and USB debugging on the phone'), Icons.usb_rounded, true),
       ('tether', 'USB tethering', 'A network over the cable · turn on in the phone’s settings', Icons.settings_ethernet_rounded, true),
-      ('direct', 'Wi-Fi Direct', 'Coming in a later version', Icons.wifi_tethering_rounded, false),
     ];
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       const SheetTitle('How should it travel?'),
@@ -672,6 +690,37 @@ class _OptionsSheetState extends State<_OptionsSheet> {
 
 // ------------------------------------------------------------------ progress
 
+/// Asks what to do with files that are already there, then lets the transfer carry on.
+Future<void> askDuplicates(BuildContext context, Transfer t) async {
+  var remember = false;
+  final v = await showSheet<String>(context, dismissible: false, (c) {
+    final pal = c.pal;
+    return StatefulBuilder(builder: (c, set) {
+      return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        const SheetTitle('Some files are already there'),
+        Sub('${countText(t.conflicts)} ${t.conflicts == 1 ? 'file is' : 'files are'} already on ${t.peerName}. Nothing is sent until you choose.'),
+        const SizedBox(height: 10),
+        Group(color: pal.bg, children: [
+          for (final (v, l, s, i) in [
+            ('skip', 'Skip them', 'Recommended · nothing is copied twice', Icons.fast_forward_rounded),
+            ('both', 'Keep both', 'New copies get “(1)” added', Icons.content_copy_rounded),
+            ('replace', 'Replace if newer', 'Keeps the most recent version', Icons.published_with_changes_rounded),
+          ])
+            Row1(icon: i, title: l, sub: s, onTap: () => Navigator.of(c).pop(v)),
+        ]),
+        Opt(title: 'Do this every time', selected: remember, check: true, onTap: () => set(() => remember = !remember)),
+        Btn('Cancel the transfer', kind: BtnKind.text, onTap: () => Navigator.of(c).pop('cancel')),
+      ]);
+    });
+  });
+  final choice = v ?? 'cancel';
+  if (remember && choice != 'cancel') {
+    engine.settings.dup = choice;
+    await engine.save();
+  }
+  if (t.dupChoice != null && !t.dupChoice!.isCompleted) t.dupChoice!.complete(choice);
+}
+
 class ProgressScreen extends StatefulWidget {
   final Transfer t;
   const ProgressScreen(this.t, {super.key});
@@ -712,36 +761,7 @@ class _ProgressScreenState extends State<ProgressScreen> {
     }
   }
 
-  Future<void> _askDup() async {
-    final t = widget.t;
-    var remember = false;
-    final v = await showSheet<String>(context, dismissible: false, (c) {
-      final pal = c.pal;
-      return StatefulBuilder(builder: (c, set) {
-        return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          const SheetTitle('Some files are already there'),
-          Sub('${countText(t.conflicts)} ${t.conflicts == 1 ? 'file is' : 'files are'} already on ${t.peerName}. Nothing is sent until you choose.'),
-          const SizedBox(height: 10),
-          Group(color: pal.bg, children: [
-            for (final (v, l, s, i) in [
-              ('skip', 'Skip them', 'Recommended · nothing is copied twice', Icons.fast_forward_rounded),
-              ('both', 'Keep both', 'New copies get “(1)” added', Icons.content_copy_rounded),
-              ('replace', 'Replace if newer', 'Keeps the most recent version', Icons.published_with_changes_rounded),
-            ])
-              Row1(icon: i, title: l, sub: s, onTap: () => Navigator.of(c).pop(v)),
-          ]),
-          Opt(title: 'Do this every time', selected: remember, check: true, onTap: () => set(() => remember = !remember)),
-          Btn('Cancel the transfer', kind: BtnKind.text, onTap: () => Navigator.of(c).pop('cancel')),
-        ]);
-      });
-    });
-    final choice = v ?? 'cancel';
-    if (remember && choice != 'cancel') {
-      engine.settings.dup = choice;
-      await engine.save();
-    }
-    if (t.dupChoice != null && !t.dupChoice!.isCompleted) t.dupChoice!.complete(choice);
-  }
+  Future<void> _askDup() => askDuplicates(context, widget.t);
 
   @override
   Widget build(BuildContext context) {
@@ -825,7 +845,7 @@ class DoneScreen extends StatelessWidget {
     final groups = t.groups.entries.toList()..sort((a, b) => b.value.compareTo(a.value));
     final peer = engine.store.peers[t.peerId];
     return Screen(
-      top: SizedBox(height: context.shape.short ? 12 : 60),
+      top: SizedBox(height: context.shape.short ? 8 : 24),
       body: [
         const BigCheck(),
         Title1(t.kind == 'backup' ? 'Backed up' : t.kind == 'restore' ? 'Restored' : sender ? 'All done' : 'Received', center: true),

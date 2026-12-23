@@ -1,9 +1,11 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 
 import '../../files/ops.dart';
+import '../layout.dart';
 import 'controller.dart';
 import 'fm_theme.dart';
 import 'fm_widgets.dart';
@@ -11,13 +13,14 @@ import 'fm_widgets.dart';
 IconData locIcon(Loc l) => switch (l.kind) {
   'recent' => Icons.schedule_rounded,
   'trash' => Icons.delete_outline_rounded,
+  'arc' => l.inner.isEmpty ? Icons.folder_zip_rounded : Icons.folder_rounded,
   'app' => switch (l.app) {
     'nearby' => Icons.cell_tower_rounded,
     'activity' => Icons.swap_vert_rounded,
-    'backup' => Icons.backup_rounded,
-    'devices' => Icons.devices_rounded,
-    'auto' => Icons.bolt_rounded,
     'settings' => Icons.settings_rounded,
+    'network' => Icons.lan_rounded,
+    'pc' => Icons.computer_rounded,
+    'space' => Icons.donut_large_rounded,
     _ => Icons.devices_other_rounded,
   },
   _ => Icons.folder_rounded,
@@ -28,8 +31,7 @@ IconData locIcon(Loc l) => switch (l.kind) {
 class TabStrip extends StatefulWidget {
   final FmController ctl;
   final Future<void> Function(List<String> paths, String dir) onDrop;
-  final bool compact;
-  const TabStrip({super.key, required this.ctl, required this.onDrop, this.compact = false});
+  const TabStrip({super.key, required this.ctl, required this.onDrop});
   @override
   State<TabStrip> createState() => _TabStripState();
 }
@@ -59,9 +61,11 @@ class _TabStripState extends State<TabStrip> {
   Widget build(BuildContext context) {
     final c = context.fm;
     final ctl = widget.ctl;
+    final fit = context.fit;
+    final barH = context.tall(fit.short ? 30 : fit.compact ? 36 : 42), tabH = barH - (fit.short ? 4 : fit.compact ? 5 : 7);
     return Container(
-      height: widget.compact ? 36 : 42,
-      padding: EdgeInsets.only(left: 10, top: widget.compact ? 5 : 7),
+      height: barH,
+      padding: EdgeInsets.only(left: fit.compact ? 4 : 10),
       decoration: BoxDecoration(
         color: c.side,
         border: Border(bottom: BorderSide(color: c.line)),
@@ -71,8 +75,10 @@ class _TabStripState extends State<TabStrip> {
         children: [
           Flexible(
             child: ListView(
+              key: const PageStorageKey('fm-tabs'),
               scrollDirection: Axis.horizontal,
               shrinkWrap: true,
+              padding: EdgeInsets.only(top: barH - tabH - 1),
               children: [
                 for (final (i, t) in ctl.tabs.indexed)
                   DragTarget<FmDrag>(
@@ -88,7 +94,8 @@ class _TabStripState extends State<TabStrip> {
                       widget.onDrop(d.data.paths, t.pane.loc.path!);
                     },
                     builder: (context, cand, _) => _Tab(
-                      height: widget.compact ? 30 : 35,
+                      height: tabH,
+                      maxWidth: fit.compact ? 130 : 200,
                       key: ValueKey('tab-$i'),
                       label: ctl.locName(t.pane.loc),
                       icon: locIcon(t.pane.loc),
@@ -104,8 +111,8 @@ class _TabStripState extends State<TabStrip> {
             ),
           ),
           Padding(
-            padding: const EdgeInsets.only(bottom: 3, left: 2),
-            child: TbButton(icon: Icons.add_rounded, tooltip: 'New tab (Ctrl+T)', height: 30, onTap: () => ctl.newTab()),
+            padding: const EdgeInsets.symmetric(horizontal: 2),
+            child: _TabPlus(size: tabH, onTap: () => ctl.newTab()),
           ),
           const Spacer(),
         ],
@@ -114,15 +121,35 @@ class _TabStripState extends State<TabStrip> {
   }
 }
 
+class _TabPlus extends StatelessWidget {
+  final double size;
+  final VoidCallback onTap;
+  const _TabPlus({required this.size, required this.onTap});
+  @override
+  Widget build(BuildContext context) => Tooltip(
+    message: 'New tab (Ctrl+T)',
+    child: InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(6),
+      child: SizedBox(
+        width: context.fit.compact ? Breakpoints.finger : 34,
+        height: size,
+        child: Icon(Icons.add_rounded, size: 18, color: context.fm.mut, semanticLabel: 'New tab'),
+      ),
+    ),
+  );
+}
+
 class _Tab extends StatelessWidget {
   final String label;
   final IconData icon;
   final bool current, dropping, canClose;
   final VoidCallback onTap, onClose;
   final void Function(Offset at) onMenu;
-  final double height;
+  final double height, maxWidth;
   const _Tab({
     this.height = 35,
+    this.maxWidth = 200,
     super.key,
     required this.label,
     required this.icon,
@@ -148,7 +175,7 @@ class _Tab extends StatelessWidget {
           hoverColor: c.hover,
           child: Container(
             height: height,
-            constraints: const BoxConstraints(maxWidth: 200),
+            constraints: BoxConstraints(maxWidth: maxWidth),
             padding: const EdgeInsets.only(left: 12, right: 6),
             child: Row(
               mainAxisSize: MainAxisSize.min,
@@ -237,7 +264,7 @@ class _PathBarState extends State<PathBar> {
         controller: _t,
         focusNode: _focus,
         style: TextStyle(fontSize: 12.5, color: c.ink),
-        decoration: const InputDecoration(isDense: true, border: InputBorder.none, contentPadding: EdgeInsets.symmetric(vertical: 9)),
+        decoration: const InputDecoration.collapsed(hintText: null),
         onSubmitted: (v) async {
           final ok = await ctl.goToTyped(v);
           if (!ok) ctl.say('There’s no folder at “$v”.', error: true);
@@ -247,29 +274,54 @@ class _PathBarState extends State<PathBar> {
         },
       );
     } else {
-      final crumbs = l.isDir ? ctl.crumbs(l.path!) : [(ctl.locName(l), '')];
-      final shown = crumbs.length > 4 ? crumbs.sublist(crumbs.length - 3) : crumbs;
-      inner = Row(
-        children: [
-          if (shown.length < crumbs.length) _Crumb(label: '…', tooltip: crumbs.take(crumbs.length - 3).map((e) => e.$1).join(' › '), onTap: () => ctl.go(Loc.dir(crumbs[crumbs.length - 4].$2))),
-          for (final (i, (name, path)) in shown.indexed) ...[
-            if (i > 0 || shown.length < crumbs.length) Icon(Icons.chevron_right_rounded, size: 15, color: c.faint),
-            path.isEmpty
-                ? _Crumb(label: name)
-                : DragTarget<FmDrag>(
-                    onWillAcceptWithDetails: (d) => d.data.paths.every((x) => !p.equals(p.dirname(x), path) && !p.equals(x, path)),
-                    onAcceptWithDetails: (d) => widget.onDrop(d.data.paths, path),
-                    builder: (context, cand, _) => _Crumb(label: name, dropping: cand.isNotEmpty, onTap: () => ctl.go(Loc.dir(path))),
+      final crumbs = ctl.crumbs(l);
+      inner = LayoutBuilder(
+        builder: (context, box) {
+          // As many folders as fit, the open one always; the rest are behind "…".
+          final style = TextStyle(fontSize: 12.5, color: c.ink), scaler = MediaQuery.textScalerOf(context);
+          double wide(String t) {
+            final tp = TextPainter(text: TextSpan(text: t, style: DefaultTextStyle.of(context).style.merge(style)), textScaler: scaler, textDirection: TextDirection.ltr, maxLines: 1)..layout();
+            final w = tp.width;
+            tp.dispose();
+            return w.clamp(0.0, 160.0) + 14;
+          }
+
+          var used = wide(crumbs.last.$1), first = crumbs.length - 1;
+          while (first > 0 && used + wide(crumbs[first - 1].$1) + 15 + (first > 1 ? wide('…') + 15 : 0) <= box.maxWidth - 24) {
+            first--;
+            used += wide(crumbs[first].$1) + 15;
+          }
+          final room = math.max(0.0, box.maxWidth - (first > 0 ? wide('…') + 15 : 0));
+          return Row(
+            children: [
+              if (first > 0 && box.maxWidth > 90)
+                _Crumb(label: '…', tooltip: crumbs.take(first).map((e) => e.$1).join(' › '), onTap: () => ctl.go(crumbs[first - 1].$2)),
+              for (final (i, (name, to)) in crumbs.indexed.skip(first)) ...[
+                if (i > first || first > 0) Icon(Icons.chevron_right_rounded, size: 15, color: c.faint),
+                Flexible(
+                  flex: i == crumbs.length - 1 ? 1000 : 0,
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(maxWidth: room),
+                    child: !to.isDir
+                        ? _Crumb(label: name, onTap: to.isArc ? () => ctl.go(to) : null)
+                        : DragTarget<FmDrag>(
+                            onWillAcceptWithDetails: (d) => d.data.paths.every((x) => !p.equals(p.dirname(x), to.path!) && !p.equals(x, to.path!)),
+                            onAcceptWithDetails: (d) => widget.onDrop(d.data.paths, to.path!),
+                            builder: (context, cand, _) => _Crumb(label: name, dropping: cand.isNotEmpty, onTap: () => ctl.go(to)),
+                          ),
                   ),
-          ],
-          Expanded(
-            child: GestureDetector(behavior: HitTestBehavior.opaque, onTap: l.isDir ? _edit : null, child: const SizedBox(height: 34)),
-          ),
-        ],
+                ),
+              ],
+              Expanded(
+                child: GestureDetector(behavior: HitTestBehavior.opaque, onTap: l.isDir ? _edit : null, child: const SizedBox(height: 28)),
+              ),
+            ],
+          );
+        },
       );
     }
     return Container(
-      height: 34,
+      height: barHeight(context),
       padding: const EdgeInsets.only(left: 8, right: 4),
       decoration: BoxDecoration(color: c.s1, borderRadius: BorderRadius.circular(7)),
       child: Row(
@@ -282,6 +334,9 @@ class _PathBarState extends State<PathBar> {
     );
   }
 }
+
+/// The path bar and the search box.
+double barHeight(BuildContext context) => context.tall(context.fit.short ? 28 : context.fit.compact ? 40 : 34);
 
 class _Crumb extends StatelessWidget {
   final String label;
@@ -320,9 +375,9 @@ class SearchBox extends StatefulWidget {
   final FocusNode focus;
   final double width;
 
-  /// On narrow windows the box is just a search button until it's clicked.
-  final bool collapses;
-  const SearchBox({super.key, required this.ctl, required this.focus, this.width = 220, this.collapses = false});
+  /// On narrow windows the box is just a search button until it's used.
+  final bool open;
+  const SearchBox({super.key, required this.ctl, required this.focus, required this.width, required this.open});
   @override
   State<SearchBox> createState() => _SearchBoxState();
 }
@@ -338,7 +393,8 @@ class _SearchBoxState extends State<SearchBox> {
   }
 
   void _onFocus() {
-    if (mounted) setState(() {});
+    // The window makes room for the box on narrow windows.
+    if (mounted) widget.ctl.poke();
   }
 
   @override
@@ -353,18 +409,15 @@ class _SearchBoxState extends State<SearchBox> {
     final c = context.fm;
     final ctl = widget.ctl;
     final pn = ctl.pane;
-    final collapsed = widget.collapses && !widget.focus.hasFocus && pn.query.isEmpty;
-    if (collapsed) {
-      return TbButton(icon: Icons.search_rounded, tooltip: 'Search (Ctrl+F)', height: 34, onTap: pn.loc.hasFiles ? widget.focus.requestFocus : null);
-    }
+
     if (_for != pn || (_t.text != pn.query && !widget.focus.hasFocus)) {
       _for = pn;
       _t.text = pn.query;
     }
-    return AnimatedContainer(
-      duration: const Duration(milliseconds: 150),
-      width: widget.collapses ? 160 : widget.width,
-      height: 34,
+    if (!widget.open) return TbButton(icon: Icons.search_rounded, tooltip: 'Search (Ctrl+F)', onTap: pn.loc.hasFiles ? widget.focus.requestFocus : null);
+    return Container(
+      width: widget.width,
+      height: barHeight(context),
       padding: const EdgeInsets.symmetric(horizontal: 8),
       decoration: BoxDecoration(color: c.s1, borderRadius: BorderRadius.circular(7)),
       child: Row(
@@ -379,11 +432,11 @@ class _SearchBoxState extends State<SearchBox> {
               enabled: pn.loc.hasFiles,
               style: TextStyle(fontSize: 12.5, color: c.ink),
               decoration: InputDecoration(
-                isDense: true,
+                isCollapsed: true,
                 border: InputBorder.none,
                 hintText: 'Search ${ctl.locName(pn.loc)}',
-                hintStyle: TextStyle(fontSize: 12.5, color: c.faint),
-                contentPadding: const EdgeInsets.symmetric(vertical: 9),
+                hintMaxLines: 1,
+                hintStyle: TextStyle(fontSize: 12.5, color: c.faint, overflow: TextOverflow.ellipsis),
               ),
               onChanged: ctl.setQuery,
               onSubmitted: (_) => FocusScope.of(context).unfocus(),
@@ -395,7 +448,10 @@ class _SearchBoxState extends State<SearchBox> {
                 _t.clear();
                 ctl.clearSearch();
               },
-              child: Icon(Icons.close_rounded, size: 15, color: c.mut, semanticLabel: 'Clear search'),
+              child: Padding(
+                padding: const EdgeInsets.all(6),
+                child: Icon(Icons.close_rounded, size: 15, color: c.mut, semanticLabel: 'Clear search'),
+              ),
             ),
         ],
       ),
@@ -411,35 +467,26 @@ class SearchScope extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.fm;
     final pn = ctl.pane;
-    Widget chip(String label, bool on, VoidCallback tap) => Padding(
-      padding: const EdgeInsets.only(right: 6),
-      child: Material(
-        color: on ? c.sel : Colors.transparent,
-        shape: StadiumBorder(side: BorderSide(color: on ? c.selBorder : c.line)),
-        child: InkWell(
-          customBorder: const StadiumBorder(),
-          onTap: tap,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-            child: Text(label, style: TextStyle(fontSize: 11.5, color: on ? c.ink : c.mut)),
-          ),
-        ),
-      ),
-    );
     return Container(
-      height: 36,
-      padding: const EdgeInsets.symmetric(horizontal: 10),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
       decoration: BoxDecoration(
         border: Border(bottom: BorderSide(color: c.line)),
       ),
       child: Row(
         children: [
-          Text('Search in:', style: TextStyle(fontSize: 12, color: c.mut)),
+          Expanded(
+            child: Wrap(
+              spacing: 6,
+              runSpacing: 5,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                FmChip('This folder', on: !pn.deep, onTap: () => ctl.setDeep(false)),
+                if (pn.loc.isDir) FmChip('Subfolders too', on: pn.deep, onTap: () => ctl.setDeep(true)),
+                if (pn.searching) SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2, color: c.acc)),
+              ],
+            ),
+          ),
           const SizedBox(width: 8),
-          chip('This folder', !pn.deep, () => ctl.setDeep(false)),
-          if (pn.loc.isDir) chip('Subfolders too', pn.deep, () => ctl.setDeep(true)),
-          if (pn.searching) SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2, color: c.acc)),
-          const Spacer(),
           Text('${pn.visible.length} found', style: TextStyle(fontSize: 12, color: c.mut)),
         ],
       ),
@@ -458,7 +505,7 @@ class StatusBar extends StatelessWidget {
     final c = context.fm;
     final style = TextStyle(fontSize: 11.5, color: c.mut);
     return Container(
-      height: 26,
+      height: context.tall(26),
       padding: const EdgeInsets.symmetric(horizontal: 10),
       decoration: BoxDecoration(
         color: c.bar,
@@ -518,15 +565,17 @@ class ToastView extends StatelessWidget {
                 padding: const EdgeInsets.only(right: 8),
                 child: Icon(Icons.error_rounded, size: 16, color: c.err),
               ),
-            ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 460),
-              child: Text(toast.text, style: TextStyle(fontSize: 13, color: fg)),
+            Flexible(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 460),
+                child: Text(toast.text, maxLines: 4, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, color: fg)),
+              ),
             ),
-            if (toast.undo)
+            if (toast.undo || toast.action != null)
               TextButton(
-                onPressed: onUndo,
+                onPressed: toast.action != null ? toast.onAction : onUndo,
                 child: Text(
-                  'Undo',
+                  toast.action ?? 'Undo',
                   style: TextStyle(color: c.light ? const Color(0xFF64B5FF) : c.acc, fontWeight: FontWeight.w600),
                 ),
               ),
@@ -558,7 +607,7 @@ class JobsView extends StatelessWidget {
           ListenableBuilder(
             listenable: j,
             builder: (context, _) => Container(
-              width: 320,
+              constraints: const BoxConstraints(maxWidth: 320),
               margin: const EdgeInsets.only(top: 8),
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
@@ -609,4 +658,72 @@ String fileSizeShort(int b) {
   if (b < 1 << 20) return '${(b / 1024).round()} KB';
   if (b < 1 << 30) return '${(b / (1 << 20)).toStringAsFixed(1)} MB';
   return '${(b / (1 << 30)).toStringAsFixed(1)} GB';
+}
+
+/// The phone layout's navigation: Files, Recent, Nearby and Settings.
+class BottomNav extends StatelessWidget {
+  final FmController ctl;
+  final bool nearby, placesOpen;
+  final VoidCallback onPlaces;
+  const BottomNav({super.key, required this.ctl, required this.nearby, required this.placesOpen, required this.onPlaces});
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.fm;
+    final l = ctl.pane.loc;
+    final tiny = context.fit.tiny;
+    final files = l.isDir || l.isArc || l.kind == 'trash' || const {'network', 'pc', 'space', 'activity'}.contains(l.app) || (l.app?.startsWith('device:') ?? false);
+    Widget item(IconData off, IconData on, String label, bool here, VoidCallback tap) => Expanded(
+      child: Semantics(
+        button: true,
+        selected: here,
+        label: label,
+        excludeSemantics: true,
+        child: InkWell(
+          key: ValueKey('nav-$label'),
+          onTap: tap,
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              AnimatedContainer(
+                duration: context.layoutAnim,
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 3),
+                decoration: BoxDecoration(color: here ? c.sel : Colors.transparent, borderRadius: BorderRadius.circular(14)),
+                child: Icon(here ? on : off, size: 22, color: here ? c.acc : c.mut),
+              ),
+              if (!tiny) ...[
+                const SizedBox(height: 2),
+                Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w500, color: here ? c.ink : c.mut),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+    return Container(
+      key: const ValueKey('bottom-nav'),
+      height: tiny ? 46 : 44 + context.tall(16),
+      decoration: BoxDecoration(
+        color: c.side,
+        border: Border(top: BorderSide(color: c.line)),
+      ),
+      child: Material(
+        type: MaterialType.transparency,
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            item(Icons.folder_outlined, Icons.folder_rounded, 'Files', files && !placesOpen, onPlaces),
+            item(Icons.schedule_rounded, Icons.schedule_rounded, 'Recent', l == const Loc.recent(), () => ctl.go(const Loc.recent())),
+            if (nearby) item(Icons.cell_tower_rounded, Icons.cell_tower_rounded, 'Nearby', l == const Loc.app('nearby'), () => ctl.go(const Loc.app('nearby'))),
+            item(Icons.settings_outlined, Icons.settings_rounded, 'Settings', l == const Loc.app('settings'), () => ctl.go(const Loc.app('settings'))),
+          ],
+        ),
+      ),
+    );
+  }
 }

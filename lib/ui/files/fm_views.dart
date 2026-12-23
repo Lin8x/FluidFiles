@@ -5,8 +5,10 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 
+import '../../app.dart';
 import '../../files/item.dart';
 import '../../files/kinds.dart';
+import '../layout.dart';
 import 'controller.dart';
 import 'fm_icons.dart';
 import 'fm_status.dart';
@@ -22,6 +24,15 @@ abstract class FmHost {
   Widget statusCell(FsItem it, {required bool onSel, bool words = true});
   bool get statusColumn;
   int? folderCount(FsItem it);
+
+  /// Columns the person switched off.
+  Set<String> get columnsOff;
+
+  /// The colour tag's colour, or null.
+  Color? tagOf(FsItem it);
+
+  /// Asks for the access a folder needs (Android), or null when nothing can be asked.
+  VoidCallback? get askAccess;
 }
 
 /// The columns the Details view shows at this pane width, and how wide they are. Narrow
@@ -30,15 +41,24 @@ class DetailCols {
   final double status, date, size, kind; // 0: hidden
   final bool statusWords;
   const DetailCols({this.status = 116, this.date = 150, this.size = 84, this.kind = 128, this.statusWords = true});
-  static DetailCols forWidth(double w, {required bool status}) {
-    if (w >= 760) return DetailCols(status: status ? 116 : 0);
-    if (w >= 520) return DetailCols(status: status ? 54 : 0, date: 118, size: 66, kind: 100, statusWords: false);
-    if (w >= 380) return DetailCols(status: status ? 46 : 0, date: 0, size: 72, kind: 0, statusWords: false);
-    return const DetailCols(status: 0, date: 0, size: 72, kind: 0, statusWords: false);
+  static DetailCols forWidth(double width, {required bool status, double text = 1, Set<String> off = const {}}) {
+    // Larger text needs wider columns, so fewer fit.
+    final w = width / text;
+    final c = w >= 760
+        ? DetailCols(status: status ? 116 : 0)
+        : w >= 520
+        ? DetailCols(status: status ? 54 : 0, date: 124, size: 72, kind: 104, statusWords: false)
+        : w >= 380
+        ? DetailCols(status: status ? 46 : 0, date: 0, size: 78, kind: 0, statusWords: false)
+        : w >= 240
+        ? const DetailCols(status: 0, date: 0, size: 78, kind: 0, statusWords: false)
+        : const DetailCols(status: 0, date: 0, size: 0, kind: 0, statusWords: false);
+    return DetailCols(status: c.status, date: off.contains('date') ? 0 : c.date * text, size: off.contains('size') ? 0 : c.size * text, kind: off.contains('kind') ? 0 : c.kind * text, statusWords: c.statusWords);
   }
 }
 
-const rowH = 28.0;
+/// A file's row: a finger tall in the phone layout, and taller with larger text.
+double rowHeight(BuildContext context) => context.tall(context.fit.compact ? Breakpoints.finger : engine.settings.theme.roomy ? 36 : 28);
 
 /// The files in one pane, in the chosen view.
 class FilesView extends StatelessWidget {
@@ -56,7 +76,15 @@ class FilesView extends StatelessWidget {
         child: SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2, color: c.mut)),
       );
     }
-    if (pane.error != null) return _Empty(icon: Icons.folder_off_rounded, title: pane.error!, sub: '');
+    if (pane.error != null) {
+      return _Empty(
+        icon: pane.loc.isArc ? Icons.folder_zip_outlined : Icons.folder_off_rounded,
+        title: pane.error!,
+        sub: '',
+        action: 'Allow access',
+        onAction: pane.loc.isArc ? null : host.askAccess,
+      );
+    }
     if (pane.visible.isEmpty && ctl.view != ViewMode.columns) {
       final searching = pane.query.isNotEmpty;
       return _Background(
@@ -92,13 +120,15 @@ class FilesView extends StatelessWidget {
 class _Empty extends StatelessWidget {
   final IconData icon;
   final String title, sub;
-  const _Empty({required this.icon, required this.title, required this.sub});
+  final String? action;
+  final VoidCallback? onAction;
+  const _Empty({required this.icon, required this.title, required this.sub, this.action, this.onAction});
   @override
   Widget build(BuildContext context) {
     final c = context.fm;
     return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(24),
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(20),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -114,6 +144,11 @@ class _Empty extends StatelessWidget {
                 sub,
                 textAlign: TextAlign.center,
                 style: TextStyle(fontSize: 12.5, color: c.faint),
+              ),
+            if (onAction != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 12),
+                child: FmBtn(action!, primary: true, onTap: onAction),
               ),
           ],
         ),
@@ -145,6 +180,7 @@ class _Background extends StatelessWidget {
           _itemHit = false;
           return;
         }
+        if (e.kind == PointerDeviceKind.touch) return;
         if (e.buttons == kSecondaryMouseButton) {
           host.ctl.activate(pane);
           host.backgroundMenu(e.position, pane);
@@ -153,7 +189,16 @@ class _Background extends StatelessWidget {
         }
         FocusScope.of(context).requestFocus(FmFocus.of(context));
       },
-      child: child,
+      child: GestureDetector(
+        behavior: HitTestBehavior.translucent,
+        supportedDevices: const {PointerDeviceKind.touch},
+        onTap: () => host.ctl.clearSelection(pane),
+        onLongPressStart: (d) {
+          host.ctl.activate(pane);
+          host.backgroundMenu(d.globalPosition, pane);
+        },
+        child: child,
+      ),
     );
     if (dir == null) return body;
     return DragTarget<FmDrag>(
@@ -201,8 +246,30 @@ class _ItemGesturesState extends State<ItemGestures> {
 
   FmController get ctl => widget.host.ctl;
 
+  /// Touch: a tap opens, or picks once picking has started; touch-and-hold picks and shows
+  /// the menu.
+  void _tap() {
+    final it = widget.item;
+    if (ctl.renaming == it.path) return;
+    ctl.activate(widget.pane);
+    if (ctl.picking) {
+      ctl.togglePick(it, on: widget.pane);
+    } else {
+      ctl.click(it, on: widget.pane);
+      ctl.open(it, on: widget.pane);
+    }
+  }
+
+  void _hold(LongPressStartDetails d) {
+    HapticFeedback.selectionClick();
+    final had = ctl.picking;
+    ctl.pick(widget.item, on: widget.pane);
+    if (!had) widget.host.itemMenu(widget.item, d.globalPosition, widget.pane);
+  }
+
   void _down(PointerDownEvent e) {
     _itemHit = true;
+    if (e.kind == PointerDeviceKind.touch) return;
     FocusScope.of(context).requestFocus(FmFocus.of(context));
     final it = widget.item;
     if (e.buttons == kSecondaryMouseButton) {
@@ -252,7 +319,7 @@ class _ItemGesturesState extends State<ItemGestures> {
         : body(false);
     if (ctl.renaming != it.path && !trash) {
       final paths = pn.sel.contains(it.path) ? pn.selected.map((i) => i.path).toList() : [it.path];
-      w = Draggable<FmDrag>(
+      w = _MouseDraggable(
         data: FmDrag(paths),
         dragAnchorStrategy: pointerDragAnchorStrategy,
         onDragStarted: () {
@@ -270,9 +337,42 @@ class _ItemGesturesState extends State<ItemGestures> {
     return Listener(
       onPointerDown: _down,
       onPointerUp: _up,
-      child: MouseRegion(cursor: SystemMouseCursors.basic, child: w),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        supportedDevices: const {PointerDeviceKind.touch},
+        onTap: _tap,
+        onLongPressStart: _hold,
+        child: Semantics(
+          selected: pn.sel.contains(it.path),
+          child: MouseRegion(cursor: SystemMouseCursors.basic, child: w),
+        ),
+      ),
     );
   }
+}
+
+/// Dragging with a mouse, pen or trackpad; a finger scrolls instead.
+class _MouseDraggable extends Draggable<FmDrag> {
+  const _MouseDraggable({required super.data, required super.feedback, required super.child, super.childWhenDragging, super.dragAnchorStrategy, super.onDragStarted});
+  @override
+  MultiDragGestureRecognizer createRecognizer(GestureMultiDragStartCallback onStart) =>
+      ImmediateMultiDragGestureRecognizer(supportedDevices: const {PointerDeviceKind.mouse, PointerDeviceKind.stylus, PointerDeviceKind.trackpad})..onStart = onStart;
+}
+
+/// The tick box in front of a row while picking.
+class PickBox extends StatelessWidget {
+  final bool on, onSelection;
+  const PickBox(this.on, {super.key, this.onSelection = false});
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(right: 8),
+    child: Icon(
+      on ? Icons.check_circle_rounded : Icons.radio_button_unchecked_rounded,
+      size: 20,
+      color: onSelection ? Colors.white : context.fm.mut,
+      semanticLabel: on ? 'Picked' : 'Not picked',
+    ),
+  );
 }
 
 class _DragFeedback extends StatelessWidget {
@@ -423,28 +523,51 @@ String sizeCell(FmHost host, FsItem it) {
 
 // ------------------------------------------------------------------ details
 
-class _DetailsList extends StatelessWidget {
+class _DetailsList extends StatefulWidget {
   final FmHost host;
   final PaneState pane;
   final bool active;
   const _DetailsList({required this.host, required this.pane, required this.active});
+  @override
+  State<_DetailsList> createState() => _DetailsListState();
+}
+
+class _DetailsListState extends State<_DetailsList> {
+  FmHost get host => widget.host;
+  PaneState get pane => widget.pane;
+  bool get active => widget.active;
+  double? _rowH;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Rows are taller in the phone layout: keep the same files at the top of the list.
+    final h = rowHeight(context), old = _rowH;
+    _rowH = h;
+    if (old == null || old == h || !pane.scroll.hasClients) return;
+    final to = pane.scroll.offset * h / old;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (pane.scroll.hasClients) pane.scroll.jumpTo(to.clamp(0, pane.scroll.position.maxScrollExtent));
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
     final ctl = host.ctl;
+    final rowH = rowHeight(context), big = context.fit.compact;
     final c = context.fm;
     final cut = ctl.clip?.cut == true ? ctl.clip!.paths.toSet() : const <String>{};
     final trash = pane.loc.kind == 'trash';
     return LayoutBuilder(
       builder: (context, box) {
-        final cols = DetailCols.forWidth(box.maxWidth, status: host.statusColumn);
+        final cols = DetailCols.forWidth(box.maxWidth, status: host.statusColumn, text: context.tall(1), off: host.columnsOff);
         Widget head(String label, SortKey? k, {double? w, bool flex = false}) {
           final on = k != null && ctl.sortKey == k;
           final cell = InkWell(
             onTap: k == null ? null : () => ctl.sortBy(k),
             hoverColor: c.hover,
             child: Container(
-              height: rowH,
+              height: context.tall(28),
               padding: const EdgeInsets.symmetric(horizontal: 8),
               alignment: Alignment.centerLeft,
               child: Row(
@@ -516,7 +639,7 @@ class _DetailsList extends StatelessWidget {
                                 t,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: TextStyle(fontSize: 13, color: mut),
+                                style: TextStyle(fontSize: big ? 12.5 : 13, color: mut),
                               ),
                             ),
                           );
@@ -538,7 +661,8 @@ class _DetailsList extends StatelessWidget {
                                         padding: const EdgeInsets.symmetric(horizontal: 8),
                                         child: Row(
                                           children: [
-                                            FileIcon(it, size: 18, onSelection: onSel),
+                                            if (ctl.picking) PickBox(sel, onSelection: onSel),
+                                            FileIcon(it, size: big ? 24 : 18, onSelection: onSel),
                                             const SizedBox(width: 8),
                                             Expanded(
                                               child: ctl.renaming == it.path
@@ -547,9 +671,10 @@ class _DetailsList extends StatelessWidget {
                                                       rec?.name ?? it.name,
                                                       maxLines: 1,
                                                       overflow: TextOverflow.ellipsis,
-                                                      style: TextStyle(fontSize: 13, color: ink),
+                                                      style: TextStyle(fontSize: big ? 14 : 13, color: ink),
                                                     ),
                                             ),
+                                            if (host.tagOf(it) case final t?) TagDot(t),
                                             if (it.isLink) Icon(Icons.link_rounded, size: 14, color: mut),
                                           ],
                                         ),
@@ -563,7 +688,7 @@ class _DetailsList extends StatelessWidget {
                                           child: host.statusCell(it, onSel: onSel, words: cols.statusWords),
                                         ),
                                       ),
-                                    if (cols.date > 0) cell(fileDate(rec?.deletedAt ?? it.modified), cols.date),
+                                    if (cols.date > 0) cell(rec == null && it.modified.year < 1971 ? '' : fileDate(rec?.deletedAt ?? it.modified), cols.date),
                                     if (cols.size > 0) cell(sizeCell(host, it), cols.size),
                                     if (cols.kind > 0) cell(rec != null ? p.dirname(rec.originalPath) : kindText(it.name, dir: it.isDir), cols.kind),
                                   ],
@@ -583,6 +708,19 @@ class _DetailsList extends StatelessWidget {
       },
     );
   }
+}
+
+/// A small colour tag.
+class TagDot extends StatelessWidget {
+  final Color color;
+  const TagDot(this.color, {super.key});
+  @override
+  Widget build(BuildContext context) => Container(
+    width: 8,
+    height: 8,
+    margin: const EdgeInsets.symmetric(horizontal: 5),
+    decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+  );
 }
 
 class _Hover extends StatefulWidget {
@@ -618,6 +756,7 @@ class _ListView extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.fm;
     final ctl = host.ctl;
+    final rowH = rowHeight(context);
     return _Background(
       host: host,
       pane: pane,
@@ -634,7 +773,7 @@ class _ListView extends StatelessWidget {
               padding: const EdgeInsets.all(8),
               itemCount: cols,
               itemBuilder: (context, col) => SizedBox(
-                width: 240,
+                width: math.min(context.tall(240), box.maxWidth - 16),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -655,6 +794,7 @@ class _ListView extends StatelessWidget {
                               decoration: BoxDecoration(color: dropping ? c.drop : (sel ? (active ? c.rowSel : c.rowSelInactive) : null), borderRadius: BorderRadius.circular(5)),
                               child: Row(
                                 children: [
+                                  if (ctl.picking) PickBox(sel, onSelection: sel && active),
                                   FileIcon(it, size: 18, onSelection: sel && active),
                                   const SizedBox(width: 8),
                                   Expanded(
@@ -709,7 +849,12 @@ class _IconsView extends StatelessWidget {
             child: GridView.builder(
               controller: pane.scroll,
               padding: const EdgeInsets.fromLTRB(8, 8, 8, 40),
-              gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(maxCrossAxisExtent: ext, mainAxisExtent: cell * .84 + 72, crossAxisSpacing: 4, mainAxisSpacing: 4),
+              gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
+                maxCrossAxisExtent: ext,
+                mainAxisExtent: cell * .84 + 20 + context.tall(54),
+                crossAxisSpacing: 4,
+                mainAxisSpacing: 4,
+              ),
               itemCount: pane.visible.length,
               itemBuilder: (context, i) {
                 final it = pane.visible[i];
@@ -737,6 +882,12 @@ class _IconsView extends StatelessWidget {
                               width: cell,
                               height: cell * .84,
                               alignment: Alignment.center,
+                              foregroundDecoration: ctl.picking && sel
+                                  ? BoxDecoration(
+                                      borderRadius: BorderRadius.circular(8),
+                                      border: Border.all(color: c.acc, width: 2),
+                                    )
+                                  : null,
                               decoration: BoxDecoration(
                                 color: sel ? c.hover.withValues(alpha: c.light ? .08 : .12) : null,
                                 borderRadius: BorderRadius.circular(8),
@@ -758,7 +909,12 @@ class _IconsView extends StatelessWidget {
                                   style: TextStyle(fontSize: 12, height: 1.3, color: sel ? c.selInk(active) : c.ink),
                                 ),
                               ),
-                            Text(sizeCell(host, it), maxLines: 1, style: TextStyle(fontSize: 11, color: c.faint)),
+                            Text(
+                              sizeCell(host, it),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(fontSize: 11, color: c.faint),
+                            ),
                           ],
                         ),
                       ),
@@ -818,7 +974,8 @@ class _ColumnsView extends StatelessWidget {
   Widget build(BuildContext context) {
     final ctl = host.ctl;
     final c = context.fm;
-    final here = pane.loc.path;
+    final rowH = rowHeight(context);
+    final here = pane.loc.isDir ? pane.loc.path : null;
     if (here == null) return _DetailsList(host: host, pane: pane, active: active);
     final top = p.isWithin(ctl.home, here) || p.equals(ctl.home, here)
         ? ctl.home
@@ -871,11 +1028,7 @@ class _ColumnsView extends StatelessWidget {
                   GestureDetector(
                     onTap: () {
                       ctl.activate(pane);
-                      if (it.isDir) {
-                        ctl.go(Loc.dir(it.path), on: pane);
-                      } else {
-                        ctl.go(Loc.dir(p.dirname(it.path)), on: pane);
-                      }
+                      ctl.go(Loc.dir(it.isDir ? it.path : p.dirname(it.path)), on: pane);
                     },
                     child: row(it, onPath: p.equals(it.path, chain[i + 1]), selected: false, onTap: () {}),
                   ),
@@ -917,7 +1070,7 @@ class _ColumnsView extends StatelessWidget {
       if (preview != null)
         SizedBox(
           width: 240,
-          child: Padding(
+          child: SingleChildScrollView(
             padding: const EdgeInsets.fromLTRB(14, 20, 14, 14),
             child: Column(
               children: [
@@ -925,6 +1078,8 @@ class _ColumnsView extends StatelessWidget {
                 const SizedBox(height: 10),
                 Text(
                   preview.name,
+                  maxLines: 4,
+                  overflow: TextOverflow.ellipsis,
                   textAlign: TextAlign.center,
                   style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: c.ink),
                 ),
@@ -980,89 +1135,105 @@ class _GalleryView extends StatelessWidget {
     return _Background(
       host: host,
       pane: pane,
-      child: Column(
-        children: [
-          Expanded(
-            child: Padding(
-              padding: const EdgeInsets.all(14),
-              child: LayoutBuilder(
-                builder: (context, box) => Row(
-                  children: [
-                    Expanded(
-                      child: Container(
-                        decoration: BoxDecoration(color: c.s1, borderRadius: BorderRadius.circular(10)),
-                        alignment: Alignment.center,
-                        child: BigIcon(cur, size: math.max(48, math.min(box.maxHeight - 20, box.maxWidth - 240) * .8)),
-                      ),
-                    ),
-                    if (box.maxWidth > 420) ...[
-                      const SizedBox(width: 14),
-                      SizedBox(
-                        width: 200,
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Text(
-                              cur.name,
-                              style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: c.ink),
-                            ),
-                            const SizedBox(height: 4),
-                            Text(cur.isDir ? 'Folder' : '${kindText(cur.name)} · ${fileSize(cur.size)}', style: TextStyle(fontSize: 12, color: c.mut)),
-                            Text(fileDate(cur.modified), style: TextStyle(fontSize: 12, color: c.mut)),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-            ),
-          ),
-          Container(
-            height: 104,
-            decoration: BoxDecoration(
-              border: Border(top: BorderSide(color: c.line)),
-            ),
-            child: ListView.builder(
-              controller: pane.scroll,
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
-              itemCount: pane.visible.length,
-              itemBuilder: (context, i) {
-                final it = pane.visible[i];
-                final sel = pane.sel.contains(it.path);
-                return ItemGestures(
-                  key: ValueKey(it.path),
-                  host: host,
-                  pane: pane,
-                  item: it,
-                  builder: (context, dropping) => Container(
-                    width: 76,
-                    margin: const EdgeInsets.only(right: 4),
-                    padding: const EdgeInsets.all(4),
-                    decoration: BoxDecoration(
-                      color: dropping ? c.drop : null,
-                      border: Border.all(color: sel ? (active ? c.acc : c.rowSelInactive) : Colors.transparent, width: 2),
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: Column(
+      child: LayoutBuilder(
+        builder: (context, all) => Column(
+          children: [
+            // Hardly any height: just the strip.
+            if (all.maxHeight > 190)
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: LayoutBuilder(
+                    builder: (context, box) => Row(
                       children: [
-                        Expanded(child: Center(child: BigIcon(it, size: 48))),
-                        Text(
-                          it.name,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(fontSize: 11, color: c.ink),
+                        Expanded(
+                          child: Container(
+                            decoration: BoxDecoration(color: c.s1, borderRadius: BorderRadius.circular(10)),
+                            alignment: Alignment.center,
+                            child: BigIcon(cur, size: math.max(24, math.min(box.maxHeight - 24, box.maxWidth - (box.maxWidth > 420 ? 240 : 24)) * .8)),
+                          ),
                         ),
+                        if (box.maxWidth > 420 && box.maxHeight > 90) ...[
+                          const SizedBox(width: 14),
+                          SizedBox(
+                            width: 200,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Text(
+                                  cur.name,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: c.ink),
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  cur.isDir ? 'Folder' : '${kindText(cur.name)} · ${fileSize(cur.size)}',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(fontSize: 12, color: c.mut),
+                                ),
+                                Text(
+                                  fileDate(cur.modified),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(fontSize: 12, color: c.mut),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
                       ],
                     ),
                   ),
-                );
-              },
+                ),
+              ),
+            Container(
+              height: math.min(all.maxHeight, context.tall(18) + 90),
+              decoration: BoxDecoration(
+                border: Border(top: BorderSide(color: c.line)),
+              ),
+              child: ListView.builder(
+                controller: pane.scroll,
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+                itemCount: pane.visible.length,
+                itemBuilder: (context, i) {
+                  final it = pane.visible[i];
+                  final sel = pane.sel.contains(it.path);
+                  return ItemGestures(
+                    key: ValueKey(it.path),
+                    host: host,
+                    pane: pane,
+                    item: it,
+                    builder: (context, dropping) => Container(
+                      width: 76,
+                      margin: const EdgeInsets.only(right: 4),
+                      padding: const EdgeInsets.all(4),
+                      decoration: BoxDecoration(
+                        color: dropping ? c.drop : null,
+                        border: Border.all(color: sel ? (active ? c.acc : c.rowSelInactive) : Colors.transparent, width: 2),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Column(
+                        children: [
+                          Expanded(child: Center(child: BigIcon(it, size: 48))),
+                          Text(
+                            it.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(fontSize: 11, color: c.ink),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                },
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

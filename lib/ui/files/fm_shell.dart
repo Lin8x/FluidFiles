@@ -1,7 +1,9 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:desktop_drop/desktop_drop.dart';
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
@@ -9,29 +11,56 @@ import 'package:path/path.dart' as p;
 import '../../app.dart';
 import '../../core/platform.dart';
 import '../../core/store.dart';
+import '../../core/transfer.dart';
+import '../../core/util.dart';
+import '../../files/apps.dart';
+import '../../files/archives.dart';
+import '../../files/drives.dart';
 import '../../files/icon_theme.dart';
 import '../../files/item.dart';
 import '../../files/kinds.dart';
+import '../../files/netplaces.dart';
+import '../../files/network.dart';
+import '../../files/notes.dart';
 import '../../files/ops.dart';
-import '../../core/categories.dart';
+import '../../files/organize.dart';
 import '../../files/places.dart';
+import '../../files/space.dart';
 import '../../files/status.dart';
+import '../../files/system.dart';
 import '../../files/trash.dart';
+import '../backup.dart';
+import '../layout.dart';
+import '../onboarding.dart';
 import '../send.dart';
+import '../settings.dart';
+import '../widgets.dart' show Toggle;
 import 'controller.dart';
 import 'fm_apps.dart';
 import 'fm_bars.dart';
 import 'fm_details.dart';
+import 'fm_dialogs.dart';
 import 'fm_icons.dart';
+import 'fm_keys.dart';
+import 'fm_places.dart';
+import 'fm_props.dart';
 import 'fm_sidebar.dart';
+import 'fm_space.dart';
 import 'fm_status.dart';
 import 'fm_theme.dart';
 import 'fm_views.dart';
 import 'fm_widgets.dart';
 
-/// The file manager: the app's home on computers. Built from the approved mockup
-/// (`mockups/files/`, draft 12). Every FluidFiles place (Nearby, Activity, Backup, devices,
-/// Settings) opens inside it.
+part 'fm_menus.dart';
+
+/// The app's window: one file manager on every system, phones included, built from the
+/// approved mockup (`mockups/files/`, draft 14.4). Sending, transfers, backups, devices,
+/// drives, the network and Settings all open inside it. Its layout follows the window's
+/// size ([Fit]), never the kind of device.
+///
+/// Everything that must survive a change of shape lives here or in [FmController]: tabs,
+/// selection, each page's navigator, the open settings section. Views sit under global keys,
+/// so they are moved between arrangements and never rebuilt.
 class FileManager extends StatefulWidget {
   /// Where the first tab opens (Home by default). Tests pass a temporary folder.
   final String? start;
@@ -52,7 +81,22 @@ class FileManager extends StatefulWidget {
   /// Which folders backups cover (from the backup settings by default). Tests pass their own.
   final BackupScope Function()? backupScope;
 
-  const FileManager({super.key, this.start, this.trash, this.dirs, this.home, this.systemLook = true, this.encryption = const NoEncryption(), this.backupScope});
+  /// Drives and network discovery. Tests pass made-up ones.
+  final DriveWatcher? drives;
+  final NetworkFinder? finder;
+
+  const FileManager({
+    super.key,
+    this.start,
+    this.trash,
+    this.dirs,
+    this.home,
+    this.systemLook = true,
+    this.encryption = const NoEncryption(),
+    this.backupScope,
+    this.drives,
+    this.finder,
+  });
   @override
   State<FileManager> createState() => FileManagerState();
 }
@@ -61,31 +105,76 @@ class FileManagerState extends State<FileManager> implements FmHost, SidebarHost
   @override
   late final FmController ctl;
   late final FileOps ops;
+  late final FileNotes notes;
+  @override
+  late final DriveWatcher drives = widget.drives ?? DriveWatcher();
+  late final NetworkFinder finder = widget.finder ?? NetworkFinder();
+  late final OrganizeWatcher _organizer;
+  @override
+  final List<NetPlace> places = [];
+  final keychain = Keychain();
+  final connector = NetConnector();
+  SpaceScan? scan;
+
+  /// The open section of Settings.
+  final settingsSection = ValueNotifier<String?>(null);
+
   final _focus = FocusNode(debugLabel: 'files');
   final _searchFocus = FocusNode(debugLabel: 'search');
-  final _newKey = GlobalKey(), _sortKey = GlobalKey(), _viewKey = GlobalKey(), _convertKey = GlobalKey();
+  final _newKey = GlobalKey(), _sortKey = GlobalKey(), _viewKey = GlobalKey(), _moreKey = GlobalKey(), _xferKey = GlobalKey();
+  final _bodyKey = GlobalKey(debugLabel: 'fm-body'), _searchKey = GlobalKey(), _pathKey = GlobalKey();
   final _navKeys = <String, GlobalKey<NavigatorState>>{};
+  final _pageKeys = <String, GlobalKey>{};
   List<String> sendList = [];
   final Map<String, int> _free = {};
 
+  /// The Places drawer of the phone layout.
+  bool placesOpen = false;
+
+  /// Where the last menu was opened, for "Show more options".
+  Offset _menuAt = Offset.zero;
+
   GlobalKey<NavigatorState> _nav(String id) => _navKeys.putIfAbsent(id, () => GlobalKey<NavigatorState>(debugLabel: 'fm-$id'));
+
+  ThemeSettings get look => engine.settings.theme;
 
   @override
   void initState() {
     super.initState();
-    final trash = widget.trash ?? Trash.forThisDevice(appData: p.dirname(engine.store.dir.path));
+    final appData = p.dirname(engine.store.dir.path);
+    notes = FileNotes(engine.store.dir.path);
     late FmController c;
-    ops = FileOps(trash, onChanged: (dirs) => c.reloadAll(dirs: dirs));
-    c = ctl = FmController(
-      ops: ops,
-      prefs: engine.settings.fm,
-      onPrefs: () => unawaited(engine.store.saveSettings()),
-      dirs: widget.dirs,
-      home: widget.home,
-      start: widget.start == null ? null : Loc.dir(widget.start!),
-    );
-    ctl.asker = _askConflict;
-    ctl.init();
+    ops = FileOps(widget.trash ?? Trash.forThisDevice(appData: appData), onChanged: (dirs) => c.reloadAll(dirs: dirs), notes: notes);
+    c = ctl = FmController(ops: ops, prefs: engine.settings.fm, onPrefs: () => unawaited(engine.store.saveSettings()), dirs: widget.dirs, home: widget.home, start: widget.start == null ? null : Loc.dir(widget.start!));
+    ctl
+      ..asker = _askConflict
+      ..passwordAsker = ((a, wrong) => mounted ? askArchivePassword(context, a, wrong) : Future.value())
+      ..opener = _openFile
+      ..opensAsFolder = opensLikeFolder
+      ..drivesRefresher = drives.refresh
+      ..init();
+    drives
+      ..onNew = _newDrive
+      ..addListener(_onDrives);
+    unawaited(drives.start(auto: engine.settings.driveAuto).catchError((_) {}));
+    finder.watchNetwork(engine.settings.netAuto);
+    places.addAll([for (final j in engine.settings.places) ?NetPlace.fromJson(j)]);
+    if (engine.settings.netReconnect) {
+      for (final pl in places.where((x) => x.atStart)) {
+        unawaited(_connectQuietly(pl));
+      }
+    }
+    _organizer = OrganizeWatcher((dir, plan) async {
+      final n = await ops.organize(dir, plan);
+      if (n > 0 && mounted) ctl.say('Sorted “${p.basename(plan.values.first.first)}” into ${plan.keys.first}', undo: true);
+      return n;
+    }, notes: notes);
+    _syncRules();
+    engine.onReceived = (paths, from) {
+      for (final x in paths) {
+        unawaited(notes.setFrom(x, from).catchError((_) {}));
+      }
+    };
     FmLook.system = widget.systemLook;
     final special = <String, String>{ctl.home: 'user-home'};
     for (final v in ctl.dirs.values) {
@@ -94,23 +183,64 @@ class FileManagerState extends State<FileManager> implements FmHost, SidebarHost
     }
     SystemIcons.special = special;
     if (widget.systemLook && SystemIcons.instance == null) {
-      SystemIcons.load().then((_) => _onCtl());
+      SystemIcons.load().then((_) => _redraw());
     }
-    ctl.addListener(_onCtl);
-    engine.addListener(_onCtl);
+    ctl.addListener(_redraw);
+    engine.addListener(_onEngine);
   }
 
-  void _onCtl() {
+  void _redraw() {
     if (mounted) setState(() {});
+  }
+
+  void _onDrives() {
+    ctl.drives = drives.drives;
+    _redraw();
+  }
+
+  String _rules = '';
+  void _syncRules() {
+    final s = engine.settings, on = s.feature('auto');
+    final now = '$on${s.organize}';
+    if (now == _rules) return;
+    _rules = now;
+    _organizer.update([if (on) for (final r in s.organize) ?OrganizeRule.fromJson(r)]);
+  }
+
+  Transfer? _seen;
+  Transfer? _said;
+  void _onEngine() {
+    _syncRules();
+    // What's arriving shows in the transfers button; say so once, and again when it's there.
+    final t = engine.current;
+    if (t != null && t != _seen && t.active && !t.outgoing && t.link != 'folder') {
+      _seen = t;
+      ctl.say('Receiving ${t.title} from ${t.peerName}');
+    }
+    final done = engine.last;
+    if (done != null && done != _said && done == _seen) {
+      _said = done;
+      final at = done.savedTo;
+      ctl.say('Got ${done.title} from ${done.peerName}', action: at == null ? null : 'Show', onAction: at == null ? null : () => ctl.go(Loc.dir(FileSystemEntity.isDirectorySync(at) ? at : p.dirname(at))));
+    }
+    _redraw();
   }
 
   @override
   void dispose() {
-    ctl.removeListener(_onCtl);
-    engine.removeListener(_onCtl);
+    ctl.removeListener(_redraw);
+    engine.removeListener(_onEngine);
+    engine.onReceived = null;
+    drives.removeListener(_onDrives);
+    if (widget.drives == null) drives.dispose();
+    if (widget.finder == null) finder.dispose();
+    _organizer.dispose();
+    scan?.dispose();
     ctl.dispose();
+    settingsSection.dispose();
     _focus.dispose();
     _searchFocus.dispose();
+    ArcTemp.clear();
     super.dispose();
   }
 
@@ -121,23 +251,17 @@ class FileManagerState extends State<FileManager> implements FmHost, SidebarHost
     final f = widget.backupScope;
     if (f != null) return f();
     final s = engine.settings;
-    final ids = engine.backupCatIds.toSet();
-    return BackupScope(
-      roots: [
-        for (final cat in categoriesForThisDevice())
-          if (ids.contains(cat.id)) ...cat.roots,
-      ],
-      last: s.lastBackup,
-      running: engine.backingUp,
-      hasPlaces: s.backupPlaces.isNotEmpty,
-    );
+    return BackupScope(roots: engine.backupRoots, last: s.lastBackup, running: engine.backingUp, hasPlaces: s.backupPlaces.isNotEmpty);
   }
 
   bool get _showBackup => engine.settings.feature('backup');
-  bool get _showLock => engine.settings.feature('encrypt') && widget.encryption.available;
+  bool get _showLock => widget.encryption.available;
 
   @override
-  bool get statusColumn => _showBackup || _showLock;
+  bool get statusColumn => (_showBackup || _showLock) && !look.columnsOff.contains('status') && (ctl.statusCol || context.fit.large);
+
+  @override
+  Set<String> get columnsOff => look.columnsOff;
 
   @override
   Widget statusCell(FsItem it, {required bool onSel, bool words = true}) => StatusCell(item: it, onSelection: onSel, words: words);
@@ -147,11 +271,39 @@ class FileManagerState extends State<FileManager> implements FmHost, SidebarHost
   @override
   int? folderCount(FsItem it) => ctl.counts[it.path];
 
+  final _tags = <String, (DateTime, Color?)>{};
   @override
-  int get activityCount => ops.jobs.length + (engine.current?.active == true ? 1 : 0);
+  Color? tagOf(FsItem it) {
+    if (it.archive != null) return null;
+    // Read once a second at most, not for every row of every frame.
+    final hit = _tags[it.path], now = DateTime.now();
+    if (hit != null && now.difference(hit.$1).inMilliseconds < 1000) return hit.$2;
+    final t = tagColors[notes.of(it.path).tag];
+    if (_tags.length > 4000) _tags.clear();
+    _tags[it.path] = (now, t == null ? null : Color(t));
+    return _tags[it.path]!.$2;
+  }
+
+  void _setTag(List<String> paths, String? tag) {
+    final was = {for (final x in paths) x: notes.of(x).tag};
+    Future<void> put(Map<String, String?> m) async {
+      for (final e in m.entries) {
+        await notes.setTag(e.key, e.value);
+      }
+      _tags.clear();
+      _redraw();
+    }
+
+    unawaited(put({for (final x in paths) x: tag}).then((_) => ops.didChange('Tag', paths, () => put(was))));
+  }
 
   @override
-  bool get backupWarning => engine.settings.lastBackupError != null && engine.settings.backupPlaces.isNotEmpty;
+  VoidCallback? get askAccess => Platform.isAndroid
+      ? () async {
+          await Navigator.of(context).push(fade(const PermsScreen(fromSettings: true)));
+          ctl.refresh();
+        }
+      : null;
 
   /// Same drive: drags move. Another drive: drags copy (like Explorer and Finder). Ctrl copies,
   /// Shift moves.
@@ -160,8 +312,11 @@ class FileManagerState extends State<FileManager> implements FmHost, SidebarHost
     if (shiftDown) return true;
     String driveOf(String x) {
       var best = '';
-      for (final d in ctl.drives) {
+      for (final d in ctl.drives.where((d) => d.mounted)) {
         if ((p.isWithin(d.path, x) || p.equals(d.path, x)) && d.path.length > best.length) best = d.path;
+      }
+      for (final n in places.where((n) => n.path != null)) {
+        if (p.isWithin(n.path!, x) || p.equals(n.path!, x)) best = n.path!;
       }
       return best;
     }
@@ -178,383 +333,498 @@ class FileManagerState extends State<FileManager> implements FmHost, SidebarHost
 
   @override
   Future<void> dropOnTrash(List<String> paths) async {
-    if (ctl.pane.loc.kind == 'trash') return;
+    if (ctl.fixed) return;
     final recs = await ops.moveToTrash(paths).catchError((_) => <TrashRecord>[]);
     if (recs.isNotEmpty) ctl.say(recs.length == 1 ? 'Moved “${recs.first.name}” to the Trash' : 'Moved ${recs.length} items to the Trash', undo: true);
   }
 
   @override
-  Future<void> dropOnDevice(List<String> paths, Peer peer) async {
+  Future<void> dropOnDevice(List<String> paths, Peer peer) => _sendTo(peer, paths);
+
+  /// Sends without leaving what's open: progress shows in the transfers button.
+  Future<void> _sendTo(Peer peer, List<String> paths) async {
     if (!engine.settings.feature('send')) return;
     if (!engine.isOnline(peer.id)) {
       ctl.say('${peer.name} is offline. Open FluidFiles on it, then try again.', error: true);
       return;
     }
-    await startSendPaths(context, peer, paths);
+    final real = await _realFiles(paths);
+    if (real.isEmpty || !mounted) return;
+    final t = await startSendPaths(context, peer, real, stay: true);
+    if (t != null) ctl.say('Sending ${t.title} to ${peer.name}');
+  }
+
+  /// Files inside an archive are unpacked first, so they can be sent or shared.
+  Future<List<String>> _realFiles(List<String> paths) async {
+    final out = <String>[];
+    for (final x in paths) {
+      final a = ctl.inArchive(x);
+      if (a == null) {
+        out.add(x);
+      } else {
+        final f = await ctl.guard(() => ctl.withPassword(a.$1, (pw) => ops.extractTemp(a.$1, a.$2, password: pw)));
+        if (f != null) out.add(f);
+      }
+    }
+    return out;
   }
 
   @override
   void dropOnNearby(List<String> paths) => openNearby(paths);
 
-  void openNearby(List<String> paths) {
-    setState(() => sendList = {...sendList, ...paths}.toList());
+  Future<void> openNearby(List<String> paths) async {
+    final real = await _realFiles(paths);
+    if (!mounted) return;
+    setState(() => sendList = {...sendList, ...real}.toList());
     ctl.go(const Loc.app('nearby'));
   }
 
   Future<ConflictAnswer?> _askConflict(Conflict c, int remaining) {
     if (!mounted) return Future.value(null);
-    return showFmDialog<ConflictAnswer>(
-      context,
-      (_) => ConflictDialog(
-        conflict: c,
-        remaining: remaining,
-        icon: (it, s) => BigIcon(it, size: s),
-      ),
-    );
+    return showFmDialog<ConflictAnswer>(context, (_) => ConflictDialog(conflict: c, remaining: remaining, icon: (it, s) => BigIcon(it, size: s)));
+  }
+
+  /// Opens a file with what was remembered for it, else with the system's choice.
+  Future<void> _openFile(String path) async {
+    final a = openChoices.of(path);
+    if (a != null && a != AppRef.self) {
+      if (await openIn(path, a)) return;
+      ctl.say('${a.name} couldn’t open it. Using the system’s choice.', error: true);
+    }
+    await openWithSystem(path);
+  }
+
+  // ------------------------------------------------------------ drives and network
+
+  void _newDrive(Drive d) {
+    if (!mounted) return;
+    if (engine.settings.driveOpen && d.mounted) {
+      ctl.newTab(Loc.dir(d.path));
+    } else {
+      ctl.say('Found “${d.name}”', action: 'Open', onAction: () => openDrive(d));
+    }
+  }
+
+  @override
+  Future<void> openDrive(Drive d) async {
+    try {
+      ctl.go(Loc.dir(await drives.mount(d)));
+    } on DriveError catch (e) {
+      ctl.say(e.message, error: true);
+    }
+  }
+
+  @override
+  Future<void> ejectDrive(Drive d) async {
+    // Nothing of ours may keep it busy.
+    _leave(d.path);
+    try {
+      await drives.eject(d);
+      ctl.say('“${d.name}” can be unplugged now');
+    } on DriveError catch (e) {
+      ctl.say(e.message, error: true);
+    }
+  }
+
+  /// Sends every pane that's on [root] home.
+  void _leave(String root) {
+    for (final t in ctl.tabs) {
+      for (final pn in t.panes) {
+        final at = pn.loc.path;
+        if (at != null && (p.equals(at, root) || p.isWithin(root, at))) ctl.go(Loc.dir(ctl.home), on: pn, history: false);
+      }
+    }
+  }
+
+  void _savePlaces() {
+    engine.settings.places = [for (final x in places) x.toJson()];
+    unawaited(engine.save());
+  }
+
+  Future<void> _connectQuietly(NetPlace pl) async {
+    try {
+      final pw = pl.user == null ? null : await keychain.find(pl.url, pl.user!);
+      pl.path = await connector.connect(pl.url, user: pl.user, password: pw, letter: pl.letter);
+      _redraw();
+    } catch (_) {
+      // Not reachable now: it stays in the sidebar, dimmed, and connects when it's clicked.
+    }
+  }
+
+  /// Connects as asked in the dialog, then opens the place.
+  Future<void> _connect(ConnectAnswer a) async {
+    final at = await connector.connect(a.url, user: a.user, password: a.password, letter: a.letter);
+    if (a.remember && a.user != null && a.password != null && !await keychain.save(a.url, a.user!, a.password!)) {
+      ctl.say('Connected, but this ${engine.kind} has no keychain to remember the password in.');
+    }
+    if (!mounted) return;
+    var pl = places.where((x) => x.url == a.url).firstOrNull;
+    if (pl == null && a.keep) places.add(pl = NetPlace(a.url, netName(a.url)));
+    pl
+      ?..user = a.user
+      ..path = at
+      ..atStart = a.atStart || pl.atStart
+      ..letter = a.letter ?? pl.letter;
+    _savePlaces();
+    ctl.go(Loc.dir(at));
+  }
+
+  void connectToServer() => showConnect(context, connect: _connect);
+
+  /// Opens a shared folder from the Network page: at once when it lets anyone in.
+  Future<void> openShare(String url) async {
+    final known = places.where((x) => x.url == url).firstOrNull;
+    if (known != null) return openPlace(known);
+    try {
+      await _connect(ConnectAnswer(url));
+    } on NetError catch (e) {
+      if (!mounted) return;
+      e.signIn ? await showConnect(context, url: url, signIn: true, connect: _connect) : ctl.say(e.message, error: true);
+    }
+  }
+
+  @override
+  Future<void> openPlace(NetPlace pl) async {
+    final at = pl.path;
+    if (at != null && await Directory(at).exists().timeout(const Duration(seconds: 5), onTimeout: () => false)) return ctl.go(Loc.dir(at));
+    ctl.say('Connecting to ${pl.name}…');
+    try {
+      final pw = pl.user == null ? null : await keychain.find(pl.url, pl.user!);
+      pl.path = await connector.connect(pl.url, user: pl.user, password: pw, letter: pl.letter);
+      ctl
+        ..hideToast()
+        ..go(Loc.dir(pl.path!));
+    } on NetError catch (e) {
+      if (!mounted) return;
+      ctl.hideToast();
+      e.signIn ? await showConnect(context, url: pl.url, user: pl.user, signIn: true, connect: _connect) : ctl.say(e.message, error: true);
+    }
+  }
+
+  // ------------------------------------------------------------ space
+
+  /// "See what takes space" for a folder or drive.
+  void openSpace(String root) {
+    if (scan?.root != root) {
+      scan?.dispose();
+      scan = SpaceScan(root)..start();
+    }
+    ctl.go(const Loc.app('space'));
+    _redraw();
   }
 
   // ------------------------------------------------------------ commands
 
   List<FsItem> get _sel => ctl.pane.selected;
   bool get _inTrash => ctl.pane.loc.kind == 'trash';
+  bool get _inArc => ctl.pane.loc.isArc;
 
   void share() {
     if (!engine.settings.feature('send')) return;
     final s = ctl.selection;
-    if (s.isEmpty) return;
-    openNearby(s);
+    if (s.isNotEmpty && !_inTrash) openNearby(s);
   }
 
-  Future<void> convert([String? to]) async {
-    final s = _sel.where((i) => !i.isDir).toList();
-    if (s.isEmpty) return;
-    final kinds = s.map((i) => i.kind).toSet();
-    final formats = kinds.length == 1 ? convertFormats[kinds.first] : null;
-    await showNotYet(
-      context,
-      icon: Icons.autorenew_rounded,
-      title: to == null ? 'Convert ${s.length == 1 ? '“${s.first.name}”' : '${s.length} files'}' : 'Convert to $to',
-      text: formats == null
-          ? 'These files can’t be converted.'
-          : 'Converting isn’t built yet. It will turn ${s.length == 1 ? 'this file' : 'these files'} into ${formats.take(4).join(', ')} and more, next to the originals.',
-    );
-  }
-
-  Future<void> encrypt() => showNotYet(
-    context,
-    icon: Icons.lock_rounded,
-    title: 'Encrypt',
-    text: 'Encryption isn’t built yet. Nothing has been changed. When it is, encrypted files and folders show a lock in the Status column and on their icons.',
-  );
-
-  void convertMenu() {
-    final s = _sel.where((i) => !i.isDir).toList();
-    final kinds = s.map((i) => i.kind).toSet();
-    final formats = kinds.length == 1 ? convertFormats[kinds.first] : null;
-    if (formats == null) {
-      convert();
-      return;
-    }
-    showMenuUnder(context, _convertKey, [for (final f in formats) MenuSpec(f, onTap: () => convert(f))]);
-  }
+  /// Details beside the files, or over them when there's no room beside.
+  void toggleDetails() => context.fit.detailsBeside ? ctl.toggleDetails() : ctl.toggleOver();
 
   Future<void> deleteForever() async {
     final n = ctl.selection.length;
-    if (n == 0) return;
-    final yes = await _confirm(n == 1 ? 'Delete “${p.basename(ctl.selection.first)}” for good?' : 'Delete $n items for good?', 'This can’t be undone.', 'Delete');
-    if (yes) await ctl.deleteForeverSel();
+    if (n == 0 || !_inTrash) return;
+    if (await _confirm(n == 1 ? 'Delete “${ctl.pane.trash[ctl.selection.first]?.name ?? p.basename(ctl.selection.first)}” for good?' : 'Delete $n items for good?', 'This can’t be undone.', 'Delete')) await ctl.deleteForeverSel();
   }
 
   Future<void> emptyTrash() async {
-    final yes = await _confirm('Empty the Trash?', 'Everything in the Trash is deleted for good. This can’t be undone.', 'Empty Trash');
-    if (yes) await ctl.emptyTrash();
+    if (await _confirm('Empty the Trash?', 'Everything in the Trash is deleted for good. This can’t be undone.', 'Empty Trash')) await ctl.emptyTrash();
   }
 
-  Future<bool> _confirm(String title, String text, String action) async {
-    final r = await showFmDialog<bool>(context, (c) {
-      final fm = c.fm;
-      return SizedBox(
-        width: 380,
-        child: Column(
+  Future<bool> _confirm(String title, String text, String action) async =>
+      await showFmDialog<bool>(
+        context,
+        width: 400,
+        (c) => Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(
-              title,
-              style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: fm.ink),
-            ),
-            const SizedBox(height: 6),
-            Text(text, style: TextStyle(fontSize: 12.5, color: fm.mut)),
-            const SizedBox(height: 16),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.end,
-              children: [
-                FmBtn('Cancel', onTap: () => Navigator.of(c).pop(false)),
-                const SizedBox(width: 8),
-                FmBtn(action, primary: true, danger: true, onTap: () => Navigator.of(c).pop(true)),
-              ],
-            ),
+            FmTitle(title),
+            Text(text, style: TextStyle(fontSize: 12.5, color: c.fm.mut)),
+            FmButtons([FmBtn('Cancel', onTap: () => Navigator.of(c).pop(false)), FmBtn(action, primary: true, danger: true, onTap: () => Navigator.of(c).pop(true))]),
           ],
         ),
-      );
-    });
-    return r == true;
-  }
+      ) ==
+      true;
 
   void copyPath() {
     final s = ctl.selection;
-    final text = s.isEmpty ? (ctl.here ?? '') : s.join('\n');
+    final text = s.isEmpty ? (ctl.pane.loc.path ?? '') : s.join('\n');
     if (text.isEmpty) return;
     Clipboard.setData(ClipboardData(text: text));
     ctl.say(s.length > 1 ? 'Copied ${s.length} paths' : 'Copied the path');
   }
 
-  Future<void> terminal() async {
-    final dir = (_sel.length == 1 && _sel.first.isDir) ? _sel.first.path : ctl.here;
-    if (dir == null) return;
+  Future<void> terminal([String? dir]) async {
+    dir ??= (_sel.length == 1 && _sel.first.isDir && !_inArc) ? _sel.first.path : ctl.here;
+    if (dir == null || Platform.isAndroid) return;
     if (!await openTerminal(dir)) ctl.say('No terminal app was found.', error: true);
   }
 
-  List<MenuSpec> _sortItems() => [
-    for (final (k, l) in const [(SortKey.name, 'Name'), (SortKey.date, 'Date modified'), (SortKey.size, 'Size'), (SortKey.kind, 'Kind')])
-      MenuSpec(
-        l,
-        checked: ctl.sortKey == k,
-        onTap: () => ctl.sortBy(k, ascending: ctl.sortKey == k ? ctl.sortAsc : null),
-      ),
-    const MenuSpec.divider(),
-    MenuSpec('Ascending', checked: ctl.sortAsc, onTap: () => ctl.sortBy(ctl.sortKey, ascending: true)),
-    MenuSpec('Descending', checked: !ctl.sortAsc, onTap: () => ctl.sortBy(ctl.sortKey, ascending: false)),
-  ];
+  /// Copies or moves the selection to a folder that's picked.
+  Future<void> _toFolder({required bool move}) async {
+    final s = ctl.selection;
+    if (s.isEmpty) return;
+    // ignore: deprecated_member_use
+    final to = await FilePicker.getDirectoryPath(dialogTitle: move ? 'Move to' : 'Copy to', initialDirectory: ctl.here);
+    if (to != null) await ctl.transfer(s, to, move: move);
+  }
 
-  List<MenuSpec> _viewItems() => [
-    for (final (v, l, i, k) in const [
-      (ViewMode.details, 'Details', Icons.view_list_rounded, 'Ctrl+1'),
-      (ViewMode.list, 'List', Icons.view_column_outlined, 'Ctrl+2'),
-      (ViewMode.icons, 'Icons', Icons.grid_view_rounded, 'Ctrl+3'),
-      (ViewMode.columns, 'Columns', Icons.view_week_rounded, 'Ctrl+4'),
-      (ViewMode.gallery, 'Gallery', Icons.view_carousel_rounded, 'Ctrl+5'),
-    ])
-      MenuSpec(l, icon: i, shortcut: k, checked: ctl.view == v, onTap: () => ctl.setView(v)),
-    const MenuSpec.divider(),
-    MenuSpec('Show hidden files', shortcut: 'Ctrl+H', checked: ctl.showHidden, onTap: ctl.toggleHidden),
-    MenuSpec('Details pane', shortcut: 'Ctrl+I', checked: ctl.detailsPane, onTap: ctl.toggleDetails),
-  ];
+  Future<void> _extractTo(String archive) async {
+    // ignore: deprecated_member_use
+    final to = await FilePicker.getDirectoryPath(dialogTitle: 'Extract to', initialDirectory: p.dirname(archive));
+    if (to != null) await ctl.extractAll(archive, into: to, after: engine.settings.arcAfter);
+  }
 
-  List<MenuSpec> _newItems() => [
-    MenuSpec('Folder', icon: Icons.create_new_folder_rounded, shortcut: 'Ctrl+Shift+N', onTap: ctl.newFolder),
-    MenuSpec('Text document', icon: Icons.note_add_rounded, onTap: ctl.newFile),
-  ];
+  Future<void> extractAll(String archive) => ctl.extractAll(archive, after: engine.settings.arcAfter);
 
-  @override
-  void itemMenu(FsItem it, Offset at, PaneState pane) {
-    final s = engine.settings;
-    final sel = pane.selected;
-    final one = sel.length == 1;
-    if (_inTrash) {
-      showFmMenu(context, at, [
-        MenuSpec('Put back', icon: Icons.restore_from_trash_rounded, onTap: ctl.restoreSel),
-        MenuSpec('Delete for good…', icon: Icons.delete_forever_rounded, danger: true, onTap: deleteForever),
-        const MenuSpec.divider(),
-        MenuSpec('Empty Trash…', icon: Icons.delete_sweep_rounded, onTap: emptyTrash),
-      ]);
+  void compress() {
+    final s = ctl.selection;
+    final dir = ctl.here ?? (s.isEmpty ? null : p.dirname(s.first));
+    if (s.isNotEmpty && dir != null && !ctl.fixed) showCompress(context, ctl, s, dir);
+  }
+
+  Future<void> organize([String? dir]) async {
+    if (dir != null) {
+      final all = await ctl.guard(() => listFolder(dir));
+      if (all != null && mounted) await showOrganize(context, ctl, notes, dir, all: all, sel: const []);
       return;
     }
-    final peers = engine.linked.where((d) => engine.isOnline(d.id)).toList();
-    final kinds = sel.map((i) => i.kind).toSet();
-    final formats = kinds.length == 1 && !it.isDir ? convertFormats[kinds.first] : null;
-    showFmMenu(
-      context,
-      at,
-      quick: [
-        QuickSpec(Icons.content_cut_rounded, 'Cut', () => ctl.copySel(cut: true)),
-        QuickSpec(Icons.content_copy_rounded, 'Copy', () => ctl.copySel()),
-        QuickSpec(Icons.edit_rounded, 'Rename', one ? () => ctl.startRename(it.path) : null),
-        QuickSpec(Icons.delete_rounded, 'Move to Trash', ctl.trashSel),
-      ],
-      [
-        MenuSpec('Open', icon: Icons.open_in_new_rounded, shortcut: 'Enter', onTap: ctl.openSelected),
-        if (it.isDir) MenuSpec('Open in new tab', icon: Icons.tab_rounded, onTap: () => ctl.newTab(Loc.dir(it.path))),
-        if (it.isDir && ctl.split)
-          MenuSpec(
-            'Open in other pane',
-            icon: Icons.vertical_split_rounded,
-            onTap: () => ctl.go(Loc.dir(it.path), on: ctl.otherPane),
-          ),
-        if (ctl.pane.loc.kind == 'recent') MenuSpec('Show in folder', icon: Icons.folder_open_rounded, onTap: () => ctl.go(Loc.dir(it.parent))),
-        const MenuSpec.divider(),
-        if (s.feature('send')) ...[
-          MenuSpec('Share…', icon: Icons.ios_share_rounded, shortcut: 'Ctrl+Shift+S', onTap: share),
-          if (peers.isNotEmpty)
-            MenuSpec(
-              'Send to',
-              icon: Icons.send_rounded,
-              sub: [for (final d in peers) MenuSpec(d.name, onTap: () => startSendPaths(context, d, ctl.selection))],
-            ),
-        ],
-        if (s.feature('convert') && formats != null)
-          MenuSpec(
-            'Convert to',
-            icon: Icons.autorenew_rounded,
-            sub: [for (final f in formats) MenuSpec(f, onTap: () => convert(f))],
-          ),
-        if (s.feature('encrypt')) MenuSpec('Encrypt…', icon: Icons.lock_rounded, shortcut: 'Ctrl+Shift+E', onTap: encrypt),
-        const MenuSpec.divider(),
-        MenuSpec('Copy path', icon: Icons.link_rounded, onTap: copyPath),
-        if (it.isDir) MenuSpec('Open terminal here', icon: Icons.terminal_rounded, shortcut: 'F4', onTap: terminal),
-        MenuSpec(ctl.detailsPane ? 'Hide details' : 'Show details', icon: Icons.info_outline_rounded, shortcut: 'Ctrl+I', onTap: ctl.toggleDetails),
-        MenuSpec('Open with the system', icon: Icons.launch_rounded, onTap: () => openWithSystem(it.path)),
-      ],
-    );
+    final here = ctl.here;
+    if (here != null) await showOrganize(context, ctl, notes, here, all: ctl.pane.all, sel: _sel);
+  }
+
+  /// Properties of the selection, or of the open folder when nothing is selected.
+  Future<void> properties([List<FsItem>? items]) async {
+    if (ctl.fixed) return;
+    var l = items ?? _sel;
+    if (l.isEmpty && ctl.here != null) l = [?await FsItem.stat(ctl.here!)];
+    if (l.isEmpty || !mounted) return;
+    if (engine.settings.propsOpens == 'system' && Desk.here.properties.isNotEmpty) return systemProperties(l);
+    await showProperties(context, ctl, notes, l);
+    _tags.clear();
+    _redraw();
+  }
+
+  Future<void> systemProperties([List<FsItem>? items]) async {
+    final l = [for (final x in items ?? _sel) x.path];
+    if (l.isEmpty && ctl.here != null) l.add(ctl.here!);
+    if (!await openSystemProperties(l)) ctl.say('${Desk.here.properties} couldn’t be opened.', error: true);
+  }
+
+  void editPath() {
+    if (ctl.pane.loc.isApp) return;
+    ctl.editingPath = true;
+    _redraw();
+  }
+
+  /// Runs a command by its id (from a shortcut).
+  void run(String id) {
+    switch (id) {
+      case 'cut':
+        ctl.copySel(cut: true);
+      case 'copy':
+        ctl.copySel();
+      case 'paste':
+        ctl.paste();
+      case 'rename':
+        ctl.startRename();
+      case 'delete':
+        _inTrash ? deleteForever() : ctl.trashSel();
+      case 'undo':
+        ctl.undo();
+      case 'newFolder':
+        ctl.newFolder();
+      case 'selectAll':
+        ctl.selectAll();
+      case 'share':
+        share();
+      case 'props':
+        properties();
+      case 'more':
+        final box = _bodyKey.currentContext?.findRenderObject() as RenderBox?;
+        _systemMenu(box?.localToGlobal(Offset(math.min(260, box.size.width / 3), 60)) ?? Offset.zero);
+      case 'organize':
+        organize();
+      case 'compress':
+        compress();
+      case 'space':
+        openSpace(_sel.length == 1 && _sel.first.isDir && !ctl.fixed ? _sel.first.path : ctl.here ?? ctl.home);
+      case 'up':
+        ctl.up();
+      case 'back':
+        ctl.back();
+      case 'forward':
+        ctl.forward();
+      case 'path':
+        editPath();
+      case 'search':
+        if (ctl.pane.loc.hasFiles) _searchFocus.requestFocus();
+      case 'refresh':
+        ctl.refresh();
+      case 'newTab':
+        ctl.newTab();
+      case 'closeTab':
+        ctl.closeTab(ctl.tab);
+      case 'reopenTab':
+        ctl.reopenTab();
+      case 'nextTab':
+        ctl.selectTab((ctl.tab + 1) % ctl.tabs.length);
+      case 'split':
+        ctl.toggleSplit();
+      case 'terminal':
+        terminal();
+      case 'hidden':
+        ctl.toggleHidden();
+      case 'details':
+        toggleDetails();
+      case 'settings':
+        ctl.go(const Loc.app('settings'));
+      default:
+        final v = ViewMode.values.asNameMap()[id.replaceFirst('view.', '')];
+        if (v != null) ctl.setView(v);
+    }
   }
 
   @override
-  void backgroundMenu(Offset at, PaneState pane) {
-    if (_inTrash) {
-      showFmMenu(context, at, [MenuSpec('Empty Trash…', icon: Icons.delete_sweep_rounded, onTap: ctl.trashCount > 0 || ctl.pane.visible.isNotEmpty ? emptyTrash : null)]);
-      return;
-    }
-    final dir = pane.loc.isDir;
-    showFmMenu(context, at, [
-      if (dir) MenuSpec('New folder', icon: Icons.create_new_folder_rounded, shortcut: 'Ctrl+Shift+N', onTap: ctl.newFolder),
-      if (dir) MenuSpec('New text document', icon: Icons.note_add_rounded, onTap: ctl.newFile),
-      if (dir) MenuSpec('Paste', icon: Icons.content_paste_rounded, shortcut: 'Ctrl+V', onTap: ctl.clip == null ? null : () => ctl.paste()),
-      MenuSpec('Select all', icon: Icons.select_all_rounded, shortcut: 'Ctrl+A', onTap: ctl.selectAll),
-      const MenuSpec.divider(),
-      MenuSpec('Sort by', icon: Icons.sort_rounded, sub: _sortItems()),
-      MenuSpec('View', icon: Icons.visibility_rounded, sub: _viewItems()),
-      MenuSpec('Refresh', icon: Icons.refresh_rounded, shortcut: 'F5', onTap: ctl.refresh),
-      const MenuSpec.divider(),
-      if (dir) MenuSpec('Copy path', icon: Icons.link_rounded, onTap: copyPath),
-      if (dir) MenuSpec('Open terminal here', icon: Icons.terminal_rounded, shortcut: 'F4', onTap: terminal),
-      if (dir) MenuSpec('Open in the system file manager', icon: Icons.launch_rounded, onTap: () => Sys.openFolder(ctl.here!)),
-    ]);
-  }
+  void itemMenu(FsItem it, Offset at, PaneState pane) => _itemMenu(it, at, pane);
+  @override
+  void backgroundMenu(Offset at, PaneState pane) => _backgroundMenu(at, pane);
+  @override
+  void placeMenu(Loc l, Offset at) => _placeMenu(l, at);
+
+  /// The system's own menu for [items], or the selection.
+  Future<void> systemMenu(Offset at, {List<FsItem>? items}) => _systemMenu(at, items: items);
+
+  @override
+  void networkMenu(NetPlace pl, Offset at) => _netMenu(pl, at);
 
   // ------------------------------------------------------------ keys
 
   bool get _editing {
-    final f = FocusManager.instance.primaryFocus;
-    final ctx = f?.context;
-    if (ctx == null) return false;
-    return ctx.widget is EditableText || ctx.findAncestorWidgetOfExactType<EditableText>() != null;
+    final ctx = FocusManager.instance.primaryFocus?.context;
+    return ctx != null && (ctx.widget is EditableText || ctx.findAncestorWidgetOfExactType<EditableText>() != null);
   }
 
   KeyEventResult _onKey(FocusNode node, KeyEvent e) {
     if (e is! KeyDownEvent && e is! KeyRepeatEvent) return KeyEventResult.ignored;
     if (_editing) return KeyEventResult.ignored;
-    final k = e.logicalKey;
-    final ctrl = ctrlDown, shift = shiftDown, alt = altDown;
+    final k = e.logicalKey, shift = shiftDown;
     final files = ctl.pane.loc.hasFiles;
-    bool run(VoidCallback f) {
+    final combo = comboOf(k);
+    final cmd = combo == null ? null : commandFor(combo, look.keys);
+    if (cmd != null && (files || !cmd.files)) {
+      run(cmd.id);
+      return KeyEventResult.handled;
+    }
+    bool go(VoidCallback f) {
       f();
       return true;
     }
 
-    bool handled = false;
-    if (ctrl) {
+    var handled = false;
+    if (ctrlDown) {
       handled = switch (k) {
-        LogicalKeyboardKey.keyC when files => run(() => ctl.copySel()),
-        LogicalKeyboardKey.keyX when files => run(() => ctl.copySel(cut: true)),
-        LogicalKeyboardKey.keyV when files => run(() => ctl.paste()),
-        LogicalKeyboardKey.keyZ => run(ctl.undo),
-        LogicalKeyboardKey.keyA when files => run(ctl.selectAll),
-        LogicalKeyboardKey.keyT when shift => run(ctl.reopenTab),
-        LogicalKeyboardKey.keyT => run(() => ctl.newTab()),
-        LogicalKeyboardKey.keyW => run(() => ctl.closeTab(ctl.tab)),
-        LogicalKeyboardKey.tab => run(() => ctl.selectTab((ctl.tab + (shift ? ctl.tabs.length - 1 : 1)) % ctl.tabs.length)),
-        LogicalKeyboardKey.keyL => run(() {
-          ctl.editingPath = true;
-          setState(() {});
-        }),
-        LogicalKeyboardKey.keyF => run(_searchFocus.requestFocus),
-        LogicalKeyboardKey.keyH => run(ctl.toggleHidden),
-        LogicalKeyboardKey.keyI => run(ctl.toggleDetails),
-        LogicalKeyboardKey.keyN when shift => run(ctl.newFolder),
-        LogicalKeyboardKey.keyS when shift => run(share),
-        LogicalKeyboardKey.keyE when shift => run(encrypt),
-        LogicalKeyboardKey.digit1 => run(() => ctl.setView(ViewMode.details)),
-        LogicalKeyboardKey.digit2 => run(() => ctl.setView(ViewMode.list)),
-        LogicalKeyboardKey.digit3 => run(() => ctl.setView(ViewMode.icons)),
-        LogicalKeyboardKey.digit4 => run(() => ctl.setView(ViewMode.columns)),
-        LogicalKeyboardKey.digit5 => run(() => ctl.setView(ViewMode.gallery)),
-        LogicalKeyboardKey.equal || LogicalKeyboardKey.add || LogicalKeyboardKey.numpadAdd => run(() => ctl.setIconSize(ctl.iconSize + 16)),
-        LogicalKeyboardKey.minus || LogicalKeyboardKey.numpadSubtract => run(() => ctl.setIconSize(ctl.iconSize - 16)),
-        LogicalKeyboardKey.arrowUp => run(ctl.up),
+        LogicalKeyboardKey.tab => go(() => ctl.selectTab((ctl.tab + ctl.tabs.length - 1) % ctl.tabs.length)),
+        LogicalKeyboardKey.equal || LogicalKeyboardKey.add || LogicalKeyboardKey.numpadAdd => go(() => ctl.setIconSize(ctl.iconSize + 16)),
+        LogicalKeyboardKey.minus || LogicalKeyboardKey.numpadSubtract => go(() => ctl.setIconSize(ctl.iconSize - 16)),
+        LogicalKeyboardKey.arrowUp => go(ctl.up),
         _ => false,
       };
-    } else if (alt) {
-      handled = switch (k) {
-        LogicalKeyboardKey.arrowLeft => run(ctl.back),
-        LogicalKeyboardKey.arrowRight => run(ctl.forward),
-        LogicalKeyboardKey.arrowUp => run(ctl.up),
-        _ => false,
-      };
+    } else if (altDown) {
+      handled = k == LogicalKeyboardKey.arrowUp && go(ctl.up);
     } else if (files) {
       final grid = ctl.view == ViewMode.icons;
-      final horiz = ctl.view == ViewMode.gallery || ctl.view == ViewMode.list;
+      final sideways = grid || ctl.view == ViewMode.gallery || ctl.view == ViewMode.list;
       handled = switch (k) {
-        LogicalKeyboardKey.arrowDown => run(() => ctl.moveFocus(grid ? ctl.gridColumns : 1, shift: shift)),
-        LogicalKeyboardKey.arrowUp => run(() => ctl.moveFocus(grid ? -ctl.gridColumns : -1, shift: shift)),
-        LogicalKeyboardKey.arrowRight when grid || horiz => run(() => ctl.moveFocus(1, shift: shift)),
-        LogicalKeyboardKey.arrowLeft when grid || horiz => run(() => ctl.moveFocus(-1, shift: shift)),
-        LogicalKeyboardKey.home => run(() => ctl.focusEdge(false, shift: shift)),
-        LogicalKeyboardKey.end => run(() => ctl.focusEdge(true, shift: shift)),
-        LogicalKeyboardKey.enter || LogicalKeyboardKey.numpadEnter => run(ctl.openSelected),
-        LogicalKeyboardKey.backspace => run(ctl.up),
-        LogicalKeyboardKey.delete when _inTrash || shift => run(deleteForever),
-        LogicalKeyboardKey.delete => run(ctl.trashSel),
-        LogicalKeyboardKey.f2 => run(() => ctl.startRename()),
-        LogicalKeyboardKey.f3 => run(ctl.toggleSplit),
-        LogicalKeyboardKey.f4 => run(terminal),
-        LogicalKeyboardKey.f5 => run(ctl.refresh),
-        LogicalKeyboardKey.f6 => run(() {
-          ctl.editingPath = true;
-          setState(() {});
+        LogicalKeyboardKey.arrowDown => go(() => ctl.moveFocus(grid ? ctl.gridColumns : 1, shift: shift)),
+        LogicalKeyboardKey.arrowUp => go(() => ctl.moveFocus(grid ? -ctl.gridColumns : -1, shift: shift)),
+        LogicalKeyboardKey.arrowRight when sideways => go(() => ctl.moveFocus(1, shift: shift)),
+        LogicalKeyboardKey.arrowLeft when sideways => go(() => ctl.moveFocus(-1, shift: shift)),
+        LogicalKeyboardKey.home => go(() => ctl.focusEdge(false, shift: shift)),
+        LogicalKeyboardKey.end => go(() => ctl.focusEdge(true, shift: shift)),
+        LogicalKeyboardKey.enter || LogicalKeyboardKey.numpadEnter => go(ctl.openSelected),
+        LogicalKeyboardKey.contextMenu => go(_menuFromKeys),
+        LogicalKeyboardKey.tab when ctl.split => go(() => ctl.activate(ctl.otherPane!)),
+        LogicalKeyboardKey.escape => go(() {
+          if (ctl.detailsOver) return ctl.toggleOver(false);
+          ctl.pane.query.isNotEmpty ? ctl.clearSearch() : ctl.clearSelection();
         }),
-        LogicalKeyboardKey.tab when ctl.split => run(() => ctl.activate(ctl.otherPane!)),
-        LogicalKeyboardKey.escape => run(() => ctl.pane.query.isNotEmpty ? ctl.clearSearch() : ctl.clearSelection()),
         _ => false,
       };
       if (!handled && e.character != null && e.character!.length == 1 && e.character!.trim().isNotEmpty) {
         ctl.typeAhead(e.character!);
         handled = true;
       }
-    } else {
-      handled = switch (k) {
-        LogicalKeyboardKey.f3 => run(ctl.toggleSplit),
-        _ => false,
-      };
     }
     return handled ? KeyEventResult.handled : KeyEventResult.ignored;
   }
 
-  // ------------------------------------------------------------ building
-
-  FmColors _colors(BuildContext context) {
-    final wall = engine.settings.theme.wall;
-    final light = wall == 'light' || (wall == 'system' && MediaQuery.platformBrightnessOf(context) == Brightness.light);
-    return light ? FmColors.lightTheme : FmColors.dark;
+  void _menuFromKeys() {
+    final box = _bodyKey.currentContext?.findRenderObject() as RenderBox?;
+    final at = box?.localToGlobal(Offset(math.min(260, box.size.width / 3), 60)) ?? Offset.zero;
+    final f = ctl.pane.focused ?? _sel.firstOrNull;
+    f == null ? backgroundMenu(at, ctl.pane) : itemMenu(f, at, ctl.pane);
   }
+
+  /// The system's Back (Android): closes what's open on top first, then goes back a folder.
+  void _onBack() {
+    if (placesOpen) return setState(() => placesOpen = false);
+    if (ctl.detailsOver) return ctl.toggleOver(false);
+    final l = ctl.pane.loc;
+    final nav = l.isApp ? _navKeys[l.app]?.currentState : null;
+    if (nav != null && nav.canPop()) {
+      nav.pop();
+    } else if (l == const Loc.app('settings') && settingsSection.value != null && !context.fit.detailsBeside) {
+      settingsSection.value = null;
+    } else if (ctl.pane.query.isNotEmpty) {
+      ctl.clearSearch();
+    } else if (ctl.pane.sel.isNotEmpty) {
+      ctl.clearSelection();
+    } else if (ctl.canBack) {
+      ctl.back();
+    } else if (Platform.isAndroid) {
+      SystemNavigator.pop();
+    }
+  }
+
+  // ------------------------------------------------------------ building
 
   @override
   Widget build(BuildContext context) {
-    final c = _colors(context);
-    final base = Theme.of(context);
+    final c = FmColors.of(look, MediaQuery.platformBrightnessOf(context));
     return FmTheme(
       c: c,
       child: Theme(
-        data: c.theme(base),
-        child: FmFocus(
-          node: _focus,
-          child: Focus(
-            focusNode: _focus,
-            autofocus: true,
-            onKeyEvent: _onKey,
-            child: Material(
-              color: c.bg,
-              child: SafeArea(
-                child: FmStatus(backup: _showBackup ? _backupScope() : null, encryption: widget.encryption, showBackup: _showBackup, showLock: _showLock, child: _frame(context, c)),
+        data: c.theme(Theme.of(context)),
+        child: PopScope(
+          canPop: false,
+          onPopInvokedWithResult: (did, _) {
+            if (!did) _onBack();
+          },
+          child: FmFocus(
+            node: _focus,
+            child: Focus(
+              focusNode: _focus,
+              autofocus: true,
+              onKeyEvent: _onKey,
+              child: Builder(
+                builder: (context) => Material(
+                  color: context.fit.compact ? c.side : c.bg,
+                  child: SafeArea(
+                    child: ColoredBox(
+                      color: c.bg,
+                      child: FmStatus(backup: _showBackup ? _backupScope() : null, encryption: widget.encryption, showBackup: _showBackup, showLock: _showLock, child: _frame(context, c)),
+                    ),
+                  ),
+                ),
               ),
             ),
           ),
@@ -563,180 +833,328 @@ class FileManagerState extends State<FileManager> implements FmHost, SidebarHost
     );
   }
 
-  // ------------------------------------------------------------ fitting the window
-  //
-  // The mockup's rules (draft 11): labels fold away below 1150, the Details pane hides below
-  // 980, the sidebar becomes an icon rail below 820 and hides below 480, and the bars get
-  // shorter on windows under 620 high. Columns drop by pane width (see DetailCols).
-
-  double _w = 1400, _h = 900;
-  bool get _allLabels => _w > 1150;
-  bool get _someLabels => _w > 980;
-  bool get detailsFit => _w > 980;
-  bool get _rail => _w <= 820 && _w > 480;
-  bool get _noSidebar => _w <= 480;
-  bool get _compact => _h <= 620;
-  double get _searchW => _w > 1150 ? 220 : (_w > 820 ? 180 : 140);
-  bool get _searchCollapses => _w <= 680;
-
-  void _openSidebarSheet() {
-    showGeneralDialog(
-      context: context,
-      barrierDismissible: true,
-      barrierLabel: 'Close places',
-      barrierColor: Colors.black38,
-      pageBuilder: (ctx, _, _) => FmTheme(
-        c: context.fm,
-        child: Align(
-          alignment: Alignment.centerLeft,
-          child: Material(
-            elevation: 8,
-            child: SizedBox(
-              height: double.infinity,
-              child: ListenableBuilder(
-                listenable: ctl,
-                builder: (_, _) => FmSidebar(host: this),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _frame(BuildContext context, FmColors c) => LayoutBuilder(
-    builder: (context, box) {
-      _w = box.maxWidth;
-      _h = box.maxHeight;
-      return _frameAt(context, c);
-    },
-  );
-
-  Widget _frameAt(BuildContext context, FmColors c) {
+  Widget _frame(BuildContext context, FmColors c) {
+    final fit = context.fit;
     final l = ctl.pane.loc;
-    final body = Row(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (!_noSidebar) FmSidebar(host: this, rail: _rail),
-        Expanded(child: l.isApp ? _app(l) : _panes(c)),
-        if (ctl.detailsPane && detailsFit && l.hasFiles) DetailsPane(host: this, actions: _quickActions, statusRows: _statusRows),
-      ],
+    final over = ctl.detailsOver && !fit.detailsBeside && l.hasFiles;
+    final body = KeyedSubtree(
+      key: _bodyKey,
+      child: ShapeFade(shape: fit.shape, child: l.isApp ? _app(l) : _panes(c, fit)),
     );
-    return Stack(
+    final middle = Stack(
       children: [
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            TabStrip(ctl: ctl, onDrop: dropPaths, compact: _compact),
-            _toolbar(c),
-            if (l.hasFiles) _commandBar(c),
-            if (l.hasFiles && ctl.pane.query.isNotEmpty) SearchScope(ctl: ctl),
-            Expanded(child: body),
-            _status(c),
-          ],
+        Positioned.fill(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (!fit.compact) FmSidebar(host: this, rail: fit.rail),
+              Expanded(child: body),
+              if (ctl.detailsPane && fit.detailsBeside && l.hasFiles) _details(),
+            ],
+          ),
         ),
-        if (ops.jobs.isNotEmpty && !(l.isApp && l.app == 'activity')) Positioned(right: 12, bottom: 34, child: JobsView(jobs: ops.jobs)),
-        if (ctl.toast != null)
+        if (over) ...[
+          Positioned.fill(child: _Scrim(onTap: () => ctl.toggleOver(false))),
+          if (fit.compact)
+            Positioned.fill(
+              child: Align(
+                alignment: Alignment.bottomCenter,
+                child: FmSheet(maxFraction: .7, child: _details(over: true)),
+              ),
+            )
+          else
+            Positioned(right: 0, top: 0, bottom: 0, child: _SlideIn(from: 30, child: _details(over: true))),
+        ],
+        if (placesOpen && fit.compact) ...[
+          Positioned.fill(child: _Scrim(onTap: () => setState(() => placesOpen = false))),
           Positioned(
             left: 0,
-            right: 0,
-            bottom: 40,
+            top: 0,
+            bottom: 0,
+            width: math.min(300, fit.w * .84),
+            child: _SlideIn(
+              from: -60,
+              child: Material(
+                elevation: 8,
+                child: Listener(
+                  // Going somewhere closes the drawer.
+                  onPointerUp: (_) => WidgetsBinding.instance.addPostFrameCallback((_) {
+                    if (mounted && placesOpen && ctl.pane.loc != l) setState(() => placesOpen = false);
+                  }),
+                  child: FmSidebar(host: this, drawer: true),
+                ),
+              ),
+            ),
+          ),
+        ],
+        if (ops.jobs.isNotEmpty && l != const Loc.app('activity')) Positioned(right: 10, left: fit.compact ? 10 : null, bottom: 8, child: SizedBox(width: fit.compact ? null : math.min(320, fit.w - 20), child: JobsView(jobs: ops.jobs))),
+        if (ctl.toast != null)
+          Positioned(
+            left: 10,
+            right: 10,
+            bottom: 14,
             child: Center(
               child: ToastView(toast: ctl.toast!, onUndo: ctl.undo, onClose: ctl.hideToast),
             ),
           ),
       ],
     );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        TabStrip(ctl: ctl, onDrop: dropPaths),
+        _toolbar(c, fit),
+        // The app's own pages have their buttons on the page.
+        if (l.hasFiles) _commandBar(c, fit),
+        if (l.hasFiles && ctl.pane.query.isNotEmpty) SearchScope(ctl: ctl),
+        if (l.isArc) _archiveBar(c, l),
+        Expanded(child: middle),
+        if (fit.statusBar) _status(c),
+        if (fit.compact)
+          BottomNav(
+            ctl: ctl,
+            nearby: engine.settings.feature('send'),
+            placesOpen: placesOpen,
+            onPlaces: () {
+              // On another page, Files goes back to the files; then it opens the places.
+              if (ctl.pane.loc.isDir || placesOpen) return setState(() => placesOpen = !placesOpen);
+              final last = ctl.pane.back.where((x) => x.isDir).lastOrNull;
+              ctl.go(last ?? Loc.dir(ctl.home));
+            },
+          ),
+      ],
+    );
   }
 
-  Widget _toolbar(FmColors c) => Container(
-    padding: EdgeInsets.symmetric(horizontal: 10, vertical: _compact ? 4 : 7),
-    decoration: BoxDecoration(
-      color: c.bg,
-      border: Border(bottom: BorderSide(color: c.line)),
-    ),
+  Widget _details({bool over = false}) => DetailsPane(host: this, actions: _quickActions, statusRows: _statusRows, notes: notes, backupRow: _backupRow, over: over);
+
+  /// "Back up this folder", as a switch.
+  Widget? _backupRow(FsItem dir) {
+    if (!_showBackup || p.equals(dir.path, '/')) return null;
+    final c = context.fm;
+    final root = engine.backupRootOf(dir.path), whole = root != null && p.equals(root, dir.path);
+    final s = engine.settings;
+    final where = s.backupPlaces.isEmpty ? null : s.backupPlaces.first.name;
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: Row(
+        children: [
+          Icon(Icons.backup_outlined, size: 18, color: c.mut),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Back up this folder', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w500, color: c.ink)),
+                Text(
+                  root == null
+                      ? 'Keeps copies on a drive or another device'
+                      : !whole
+                      ? 'Included with “${p.basename(root)}”'
+                      : where == null
+                      ? 'Choose where backups go in Settings'
+                      : 'To $where${s.autoBackup ? ' · every day' : ''}',
+                  style: TextStyle(fontSize: 11, color: c.mut),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          IgnorePointer(
+            ignoring: root != null && !whole,
+            child: Opacity(
+              opacity: root != null && !whole ? .5 : 1,
+              child: Toggle(root != null, (on) async {
+                await engine.setFolderBackup(dir.path, on);
+                // Without a place for backups the switch would do nothing.
+                if (on && s.backupPlaces.isEmpty && mounted) await showPlaces(context);
+              }),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _archiveBar(FmColors c, Loc l) => Container(
+    margin: const EdgeInsets.fromLTRB(8, 6, 8, 0),
+    padding: const EdgeInsets.fromLTRB(10, 5, 6, 5),
+    decoration: BoxDecoration(color: c.s1, borderRadius: BorderRadius.circular(8)),
     child: Row(
       children: [
-        if (_noSidebar) TbButton(icon: Icons.menu_rounded, tooltip: 'Places', onTap: _openSidebarSheet),
-        TbButton(icon: Icons.arrow_back_rounded, tooltip: 'Back (Alt+Left)', onTap: ctl.canBack ? ctl.back : null),
-        if (!_noSidebar) TbButton(icon: Icons.arrow_forward_rounded, tooltip: 'Forward (Alt+Right)', onTap: ctl.canForward ? ctl.forward : null),
-        TbButton(icon: Icons.arrow_upward_rounded, tooltip: 'Up (Backspace)', onTap: ctl.canUp ? ctl.up : null),
-        const SizedBox(width: 6),
+        Icon(Icons.folder_zip_rounded, size: 17, color: c.mut),
+        const SizedBox(width: 8),
         Expanded(
-          child: PathBar(ctl: ctl, onDrop: dropPaths),
+          child: Text('Inside ${p.basename(l.path!)}', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12.5, color: c.mut)),
         ),
-        const SizedBox(width: 6),
-        SearchBox(ctl: ctl, focus: _searchFocus, width: _searchW, collapses: _searchCollapses),
+        const SizedBox(width: 8),
+        FmBtn('Extract all', icon: Icons.unarchive_rounded, onTap: () => extractAll(l.path!)),
       ],
     ),
   );
 
-  Widget _commandBar(FmColors c) {
-    final sel = ctl.selection.isNotEmpty;
-    final dir = ctl.here != null;
-    final s = engine.settings;
-    final trash = _inTrash;
-    final files = _sel.where((i) => !i.isDir).toList();
-    String? a(String l) => _allLabels ? l : null; // folds away below 1150
-    String? b(String l) => _someLabels ? l : null; // folds away below 980
-    final narrow = _w <= 820;
-    final left = Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        if (trash) ...[
-          TbButton(icon: Icons.restore_from_trash_rounded, label: 'Put back', tooltip: 'Put back where it was', onTap: sel ? ctl.restoreSel : null),
-          TbButton(icon: Icons.delete_forever_rounded, label: 'Delete for good', tooltip: 'Delete for good (Delete)', onTap: sel ? deleteForever : null),
-          const VSep(),
-          TbButton(icon: Icons.delete_sweep_rounded, label: 'Empty Trash', tooltip: 'Empty the Trash', onTap: ctl.pane.visible.isNotEmpty ? emptyTrash : null),
-        ] else ...[
-          TbButton(
-            buttonKey: _newKey,
-            icon: Icons.add_circle_outline_rounded,
-            label: 'New',
-            menu: true,
-            tooltip: 'New folder or file',
-            onTap: dir ? () => showMenuUnder(context, _newKey, _newItems()) : null,
-          ),
-          const VSep(),
-          if (!narrow) TbButton(icon: Icons.content_cut_rounded, label: a('Cut'), tooltip: 'Cut (Ctrl+X)', onTap: sel ? () => ctl.copySel(cut: true) : null),
-          if (!narrow) TbButton(icon: Icons.content_copy_rounded, label: a('Copy'), tooltip: 'Copy (Ctrl+C)', onTap: sel ? () => ctl.copySel() : null),
-          TbButton(icon: Icons.content_paste_rounded, label: a('Paste'), tooltip: 'Paste (Ctrl+V)', onTap: ctl.clip != null && dir ? () => ctl.paste() : null),
-          TbButton(icon: Icons.edit_rounded, label: a('Rename'), tooltip: 'Rename (F2)', onTap: sel ? () => ctl.startRename() : null),
-          TbButton(icon: Icons.delete_rounded, label: b('Delete'), tooltip: 'Move to Trash (Delete)', onTap: sel ? ctl.trashSel : null),
-          const VSep(),
-          if (s.feature('send')) TbButton(icon: Icons.ios_share_rounded, label: 'Share', primary: true, tooltip: 'Share with people nearby or your devices (Ctrl+Shift+S)', onTap: sel ? share : null),
-          if (s.feature('convert')) TbButton(buttonKey: _convertKey, icon: Icons.autorenew_rounded, label: b('Convert'), tooltip: 'Convert', onTap: files.isNotEmpty ? convertMenu : null),
-          if (s.feature('encrypt')) TbButton(icon: Icons.lock_rounded, label: b('Encrypt'), tooltip: 'Encrypt (Ctrl+Shift+E)', onTap: sel ? encrypt : null),
-        ],
-      ],
-    );
-    final right = Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        TbButton(buttonKey: _sortKey, icon: Icons.sort_rounded, label: b('Sort'), menu: true, tooltip: 'Sort', onTap: () => showMenuUnder(context, _sortKey, _sortItems())),
-        TbButton(buttonKey: _viewKey, icon: _viewIcon(ctl.view), label: _w > 680 ? 'View' : null, menu: true, tooltip: 'View', onTap: () => showMenuUnder(context, _viewKey, _viewItems())),
-        if (!narrow) TbButton(icon: Icons.vertical_split_rounded, label: a('Split'), pressed: ctl.split, tooltip: 'Split view (F3)', onTap: ctl.toggleSplit),
-        if (detailsFit) TbButton(icon: Icons.view_sidebar_rounded, label: a('Details pane'), pressed: ctl.detailsPane, tooltip: 'Details pane (Ctrl+I)', onTap: ctl.toggleDetails),
-      ],
-    );
+  Widget _toolbar(FmColors c, Fit fit) {
+    final open = !fit.searchFolds || _searchFocus.hasFocus || ctl.pane.query.isNotEmpty;
+    // On a narrow window the open search box takes the path's place.
+    final instead = open && fit.compact;
     return Container(
-      constraints: BoxConstraints(minHeight: _compact ? 36 : 42),
-      padding: EdgeInsets.symmetric(horizontal: 10, vertical: _compact ? 2 : 5),
+      padding: EdgeInsets.symmetric(horizontal: fit.compact ? 6 : 10, vertical: fit.short ? 3 : 7),
       decoration: BoxDecoration(
         color: c.bg,
         border: Border(bottom: BorderSide(color: c.line)),
       ),
-      // If the window is narrower still, the left group scrolls rather than overflowing.
+      child: Row(
+        children: [
+          TbButton(icon: Icons.arrow_back_rounded, tooltip: 'Back (${_k('back')})', onTap: ctl.canBack ? ctl.back : null),
+          if (!fit.compact) TbButton(icon: Icons.arrow_forward_rounded, tooltip: 'Forward (${_k('forward')})', onTap: ctl.canForward ? ctl.forward : null),
+          TbButton(icon: Icons.arrow_upward_rounded, tooltip: 'Up (${_k('up')})', onTap: ctl.canUp ? ctl.up : null),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Offstage(
+              offstage: instead,
+              child: PathBar(key: _pathKey, ctl: ctl, onDrop: dropPaths),
+            ),
+          ),
+          if (!instead) const SizedBox(width: 6),
+          if (ctl.pane.loc.hasFiles)
+            instead
+                ? Flexible(flex: 1000, child: _search(double.infinity, open))
+                : _search(fit.allLabels ? 220 : 180, open),
+        ],
+      ),
+    );
+  }
+
+  Widget _search(double w, bool open) => SearchBox(key: _searchKey, ctl: ctl, focus: _searchFocus, width: w, open: open);
+
+  String _k(String id) => keysFor(id, look.keys);
+
+  Widget _commandBar(FmColors c, Fit fit) {
+    final sel = ctl.selection.isNotEmpty, dir = ctl.here != null, fixed = ctl.fixed;
+    final on = look.toolbar;
+    String? lab(String l) => fit.mainLabels ? l : null;
+    String? wide(String l) => fit.allLabels ? l : null;
+    final picking = ctl.picking && fit.compact;
+    final left = <Widget>[
+      if (picking) ...[
+        TbButton(icon: Icons.close_rounded, tooltip: 'Stop picking', onTap: ctl.clearSelection),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4),
+          child: Text('${ctl.selection.length} picked', style: TextStyle(fontSize: 13, color: c.ink)),
+        ),
+      ],
+      if (_inTrash) ...[
+        TbButton(icon: Icons.restore_from_trash_rounded, label: picking ? null : 'Put back', tooltip: 'Put back where it was', onTap: sel ? ctl.restoreSel : null),
+        TbButton(icon: Icons.delete_forever_rounded, label: lab('Delete for good'), tooltip: 'Delete for good (${_k('delete')})', onTap: sel ? deleteForever : null),
+        TbButton(icon: Icons.delete_sweep_rounded, label: lab('Empty Trash'), tooltip: 'Empty the Trash', onTap: ctl.pane.visible.isNotEmpty ? emptyTrash : null),
+      ] else ...[
+        if (on.contains('new') && !picking) TbButton(buttonKey: _newKey, icon: Icons.add_circle_outline_rounded, label: lab('New'), menu: fit.mainLabels, tooltip: 'New folder or file', onTap: dir ? () => showMenuUnder(context, _newKey, _newItems()) : null),
+        if (on.contains('share') && engine.settings.feature('send'))
+          TbButton(icon: Icons.ios_share_rounded, label: fit.tiny || picking ? null : 'Share', primary: true, tooltip: 'Send to people nearby or your devices (${_k('share')})', onTap: sel ? share : null),
+        if (on.contains('cut')) TbButton(icon: Icons.content_cut_rounded, label: wide('Cut'), tooltip: 'Cut (${_k('cut')})', onTap: sel && !fixed ? () => ctl.copySel(cut: true) : null),
+        if (on.contains('copy')) TbButton(icon: Icons.content_copy_rounded, label: wide('Copy'), tooltip: 'Copy (${_k('copy')})', onTap: sel ? () => ctl.copySel() : null),
+        if (on.contains('paste')) TbButton(icon: Icons.content_paste_rounded, label: wide('Paste'), tooltip: 'Paste (${_k('paste')})', onTap: ctl.clip != null && dir ? () => ctl.paste() : null),
+        if (on.contains('rename')) TbButton(icon: Icons.edit_rounded, label: wide('Rename'), tooltip: 'Rename (${_k('rename')})', onTap: sel && !fixed ? () => ctl.startRename() : null),
+        if (on.contains('delete') || picking) TbButton(icon: Icons.delete_outline_rounded, label: wide('Delete'), tooltip: 'Move to Trash (${_k('delete')})', onTap: sel && !fixed ? ctl.trashSel : null),
+        if (on.contains('organize')) TbButton(icon: Icons.auto_awesome_mosaic_rounded, label: wide('Organize'), tooltip: 'Organize (${_k('organize')})', onTap: dir ? organize : null),
+      ],
+    ];
+    final right = <Widget>[
+      if (on.contains('transfers') && _transfersShown) _transfersButton(c),
+      if (!picking) ...[
+        if (on.contains('sort')) TbButton(buttonKey: _sortKey, icon: Icons.sort_rounded, label: lab('Sort'), menu: fit.mainLabels, tooltip: 'Sort', onTap: () => showMenuUnder(context, _sortKey, _sortItems())),
+        if (on.contains('view')) TbButton(buttonKey: _viewKey, icon: _viewIcon(ctl.view), label: lab(_viewName(ctl.view)), menu: fit.mainLabels, tooltip: 'View', onTap: () => showMenuUnder(context, _viewKey, _viewItems())),
+      ],
+      if (on.contains('split') && !fit.compact) TbButton(icon: Icons.vertical_split_rounded, label: wide('Split'), pressed: ctl.split, tooltip: 'Split view (${_k('split')})', onTap: ctl.toggleSplit),
+      if (on.contains('details')) TbButton(icon: Icons.view_sidebar_rounded, pressed: fit.detailsBeside ? ctl.detailsPane : ctl.detailsOver, tooltip: 'Details pane (${_k('details')})', onTap: toggleDetails),
+      TbButton(buttonKey: _moreKey, icon: Icons.more_horiz_rounded, tooltip: 'More', onTap: () => showMenuUnder(context, _moreKey, _moreItems())),
+    ];
+    return Container(
+      constraints: BoxConstraints(minHeight: context.tall(fit.short ? 34 : fit.compact ? 46 : 42)),
+      padding: EdgeInsets.symmetric(horizontal: fit.compact ? 6 : 10, vertical: fit.short ? 1 : 4),
+      decoration: BoxDecoration(
+        color: c.bg,
+        border: Border(bottom: BorderSide(color: c.line)),
+      ),
+      // With many buttons on a narrow window the left ones scroll; More always shows.
       child: Row(
         children: [
           Expanded(
             child: Align(
               alignment: Alignment.centerLeft,
-              child: SingleChildScrollView(scrollDirection: Axis.horizontal, child: left),
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(mainAxisSize: MainAxisSize.min, spacing: 3, children: left),
+              ),
             ),
           ),
-          right,
+          Row(mainAxisSize: MainAxisSize.min, children: right),
         ],
+      ),
+    );
+  }
+
+  /// The transfers button shows while something moves, and for a day after.
+  bool get _transfersShown => ops.jobs.isNotEmpty || (engine.current?.active ?? false) || engine.store.history.any((h) => DateTime.now().difference(h.when) < const Duration(days: 1));
+
+  Widget _transfersButton(FmColors c) => ListenableBuilder(
+    listenable: Listenable.merge([ops, engine.current, ...ops.jobs]),
+    builder: (context, _) {
+      final t = engine.current, live = t != null && t.active;
+      final n = ops.jobs.length + (live ? 1 : 0);
+      final part = n == 0 ? 0.0 : (ops.jobs.fold<double>(0, (a, j) => a + j.fraction) + (live ? t.percent / 100 : 0)) / n;
+      return Stack(
+        key: _xferKey,
+        alignment: Alignment.center,
+        children: [
+          TbButton(icon: n > 0 ? Icons.downloading_rounded : Icons.swap_vert_rounded, tooltip: n > 0 ? 'Transfers: $n running, ${(part * 100).round()}%' : 'Transfers', onTap: _transfers),
+          if (n > 0) ...[
+            Positioned(
+              left: 7,
+              right: 7,
+              bottom: 2,
+              child: IgnorePointer(child: LinearProgressIndicator(value: part, minHeight: 2, color: c.acc, backgroundColor: c.line)),
+            ),
+            Positioned(
+              right: 1,
+              top: 1,
+              child: IgnorePointer(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(color: c.acc, borderRadius: BorderRadius.circular(7)),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(minWidth: 14, minHeight: 14, maxHeight: 14),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 3),
+                      child: Center(
+                        widthFactor: 1,
+                        child: MediaQuery.withNoTextScaling(
+                          child: Text('$n', style: TextStyle(fontSize: 9.5, height: 1, fontWeight: FontWeight.w600, color: c.onAcc)),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ],
+      );
+    },
+  );
+
+  void _transfers() {
+    final box = _xferKey.currentContext?.findRenderObject() as RenderBox?;
+    final at = box?.localToGlobal(Offset(box.size.width, box.size.height + 4)) ?? Offset.zero;
+    showFmPopover(
+      context,
+      at,
+      width: 340,
+      (c) => TransfersPopover(
+        ops: ops,
+        onAll: () {
+          Navigator.of(c).pop();
+          ctl.go(const Loc.app('activity'));
+        },
       ),
     );
   }
@@ -748,78 +1166,73 @@ class FileManagerState extends State<FileManager> implements FmHost, SidebarHost
     ViewMode.columns => Icons.view_week_rounded,
     ViewMode.gallery => Icons.view_carousel_rounded,
   };
+  static String _viewName(ViewMode v) => v.name[0].toUpperCase() + v.name.substring(1);
 
   List<QuickAction> _quickActions(List<FsItem> sel) {
     if (sel.isEmpty || _inTrash) return const [];
-    final s = engine.settings;
-    final files = sel.where((i) => !i.isDir).toList();
+    final one = sel.length == 1;
     return [
-      if (s.feature('send')) QuickAction(Icons.ios_share_rounded, 'Share', share),
-      if (s.feature('convert') && files.isNotEmpty && files.length == sel.length) QuickAction(Icons.autorenew_rounded, 'Convert', convert),
-      if (s.feature('encrypt')) QuickAction(Icons.lock_rounded, 'Encrypt', encrypt),
-      if (sel.length == 1) QuickAction(Icons.open_in_new_rounded, 'Open', ctl.openSelected),
-      QuickAction(Icons.more_horiz_rounded, 'More', () {
-        final box = context.findRenderObject() as RenderBox?;
-        final at = box == null ? Offset.zero : box.localToGlobal(Offset(box.size.width - 300, box.size.height / 2));
-        itemMenu(sel.first, at, ctl.pane);
-      }),
+      if (engine.settings.feature('send')) QuickAction(Icons.ios_share_rounded, 'Share', share),
+      if (one) QuickAction(Icons.open_in_new_rounded, 'Open', ctl.openSelected),
+      if (one && !_inArc && !sel.first.isDir && isArchiveName(sel.first.name)) QuickAction(Icons.unarchive_rounded, 'Extract', () => extractAll(sel.first.path)) else if (!_inArc) QuickAction(Icons.folder_zip_rounded, 'Compress', compress),
+      if (!_inArc) QuickAction(Icons.info_outline_rounded, 'Properties', properties),
     ];
   }
 
-  Widget _panes(FmColors c) {
+  Widget _panes(FmColors c, Fit fit) {
     final t = ctl.current;
+    final split = ctl.split && !fit.compact;
     Widget pane(PaneState pn) {
       final active = pn == t.pane;
-      Widget v = FilesView(host: this, pane: pn, active: active || !ctl.split);
-      if (ctl.split) {
+      Widget v = FilesView(key: GlobalObjectKey(pn), host: this, pane: pn, active: active || !split);
+      if (split) {
         v = Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             GestureDetector(
               onTap: () => ctl.activate(pn),
               child: Container(
-                height: 28,
+                height: context.tall(28),
                 padding: const EdgeInsets.symmetric(horizontal: 10),
                 decoration: BoxDecoration(
                   color: active ? c.bg : c.side,
-                  border: Border(
-                    bottom: BorderSide(color: active ? c.acc : c.line, width: active ? 2 : 1),
-                  ),
+                  border: Border(bottom: BorderSide(color: active ? c.acc : c.line, width: active ? 2 : 1)),
                 ),
                 child: Row(
                   children: [
                     Icon(locIcon(pn.loc), size: 14, color: c.mut),
                     const SizedBox(width: 6),
                     Expanded(
-                      child: Text(
-                        ctl.locName(pn.loc),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(fontSize: 12, color: active ? c.ink : c.mut),
-                      ),
+                      child: Text(ctl.locName(pn.loc), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: active ? c.ink : c.mut)),
                     ),
                   ],
                 ),
               ),
             ),
-            Expanded(child: v),
+            Expanded(child: pn.loc.isApp ? _app(pn.loc) : v),
           ],
         );
       }
-      return Expanded(
-        child: Listener(onPointerDown: (_) => ctl.activate(pn), child: v),
-      );
+      return Listener(onPointerDown: (_) => ctl.activate(pn), child: v);
     }
 
-    Widget panes = Row(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        for (final (i, pn) in t.panes.indexed) ...[if (i > 0) VerticalDivider(width: 1, thickness: 1, color: c.line), pane(pn)],
-      ],
-    );
+    Widget panes = split
+        ? Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (final (i, pn) in t.panes.indexed) ...[if (i > 0) VerticalDivider(width: 1, thickness: 1, color: c.line), Expanded(child: pane(pn))],
+            ],
+          )
+        : Stack(
+            fit: StackFit.expand,
+            children: [
+              // In the phone layout the other pane waits, with its place kept.
+              for (final pn in t.panes) Offstage(offstage: pn != t.pane, child: pane(pn)),
+            ],
+          );
     // Files dropped from other apps are copied into the open folder.
     final here = ctl.here;
-    if (here != null && isDesktopPlatform) {
+    if (here != null && isDesktop) {
       panes = DropTarget(
         onDragDone: (d) {
           final paths = [for (final f in d.files) f.path];
@@ -833,37 +1246,57 @@ class FileManagerState extends State<FileManager> implements FmHost, SidebarHost
 
   Widget _app(Loc l) {
     final id = l.app!;
+    if (id == 'space' && scan == null) scan = SpaceScan(ctl.home)..start();
     final Widget v = switch (id) {
       'nearby' => NearbyView(sendList: sendList, onChange: (x) => setState(() => sendList = x), navKey: _nav('nearby')),
       'activity' => ActivityView(ops: ops, navKey: _nav('activity')),
-      'backup' => backupView(_nav('backup')),
-      'devices' => devicesView(_nav('devices')),
-      'settings' => settingsView(_nav('settings')),
-      'auto' => const AutomationsView(),
+      'settings' => HostedScreen(navKey: _nav('settings'), root: SettingsScreen(section: settingsSection)),
+      'pc' => ComputerPage(host: this, onSpace: openSpace),
+      'network' => NetworkPage(finder: finder, places: places, onOpen: openShare, onConnect: connectToServer),
+      'space' => SpacePage(
+        scan: scan!,
+        drives: drives.drives,
+        onRoot: openSpace,
+        onOpen: (x) => FileSystemEntity.isDirectorySync(x) ? ctl.go(Loc.dir(x)) : _openFile(x),
+        onReveal: _reveal,
+        onTrash: (x) async {
+          final r = await ctl.guard(() => ops.moveToTrash([x]));
+          if (r == null || r.isEmpty) return false;
+          ctl.say('Moved “${r.first.name}” to the Trash', undo: true);
+          return true;
+        },
+      ),
       _ when id.startsWith('device:') => DeviceView(id: id.substring(7), selection: const [], openNearby: openNearby),
       _ => const SizedBox.shrink(),
     };
-    return KeyedSubtree(key: ValueKey('app-$id'), child: v);
+    return KeyedSubtree(key: _pageKeys.putIfAbsent(id, () => GlobalKey(debugLabel: 'page-$id')), child: v);
+  }
+
+  /// Opens the folder a file is in, with the file selected.
+  Future<void> _reveal(String path) async {
+    ctl.go(Loc.dir(p.dirname(path)));
+    await ctl.load(ctl.pane);
+    ctl.selectPaths([path]);
   }
 
   Widget _status(FmColors c) {
     final pn = ctl.pane;
     final l = pn.loc;
-    final left = <Widget>[];
-    final right = <Widget>[];
+    final left = <Widget>[], right = <Widget>[];
+    Text text(String t, [Color? color]) => Text(t, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: color));
     if (l.isApp) {
-      left.add(Text(ctl.locName(l)));
+      left.add(text(ctl.locName(l)));
     } else {
-      left.add(Text('${pn.visible.length} item${pn.visible.length == 1 ? '' : 's'}'));
+      left.add(text('${pn.visible.length} item${pn.visible.length == 1 ? '' : 's'}'));
       final sel = pn.selected;
       if (sel.isNotEmpty) {
         final bytes = sel.fold<int>(0, (a, i) => a + i.size);
-        left.add(Text('${sel.length} selected${bytes > 0 ? ' · ${fileSize(bytes)}' : ''}'));
+        left.add(text('${sel.length} selected${bytes > 0 ? ' · ${fileSize(bytes)}' : ''}'));
       }
-      if (ctl.clip != null) left.add(Text('${ctl.clip!.paths.length} on the clipboard (${ctl.clip!.cut ? 'cut' : 'copy'})'));
-      final here0 = ctl.here;
-      if (here0 != null && _showBackup) {
-        final st = _backupScope().stateOf(FsItem(path: here0, name: p.basename(here0), isDir: true, size: 0, modified: DateTime(0)));
+      if (ctl.clip != null) left.add(text('${ctl.clip!.paths.length} on the clipboard (${ctl.clip!.cut ? 'cut' : 'copy'})'));
+      final here = ctl.here;
+      if (here != null && _showBackup) {
+        final st = _backupScope().stateOf(FsItem(path: here, name: p.basename(here), isDir: true, size: 0, modified: DateTime(0)));
         if (st != null) {
           final (icon, color) = backupLook(st, c);
           left.add(
@@ -872,9 +1305,7 @@ class FileManagerState extends State<FileManager> implements FmHost, SidebarHost
               children: [
                 Icon(icon, size: 13, color: color),
                 const SizedBox(width: 4),
-                Flexible(
-                  child: Text(st == BackupState.ok ? 'Backed up' : st.label, style: TextStyle(color: st == BackupState.old ? c.warn : null)),
-                ),
+                Flexible(child: text(st.label, st == BackupState.old ? c.warn : null)),
               ],
             ),
           );
@@ -886,30 +1317,22 @@ class FileManagerState extends State<FileManager> implements FmHost, SidebarHost
             width: 110,
             height: 20,
             child: SliderTheme(
-              data: SliderThemeData(
-                trackHeight: 2,
-                thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6),
-                overlayShape: SliderComponentShape.noOverlay,
-                activeTrackColor: c.acc,
-                thumbColor: c.acc,
-                inactiveTrackColor: c.line,
-              ),
+              data: SliderThemeData(trackHeight: 2, thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6), overlayShape: SliderComponentShape.noOverlay, activeTrackColor: c.acc, thumbColor: c.acc, inactiveTrackColor: c.line),
               child: Slider(value: ctl.iconSize, min: 64, max: 192, onChanged: ctl.setIconSize, semanticFormatterCallback: (v) => 'Icon size ${v.round()}'),
             ),
           ),
         );
       }
-      final here = ctl.here;
       if (here != null) {
         final free = _free[here];
         if (free == null) {
           _free[here] = -1;
           Sys.freeSpace(here).then((v) {
             _free[here] = v;
-            if (mounted) setState(() {});
+            _redraw();
           });
         } else if (free >= 0) {
-          right.add(Text('${fileSize(free)} free'));
+          right.add(text('${fileSize(free)} free'));
         }
       }
     }
@@ -917,4 +1340,31 @@ class FileManagerState extends State<FileManager> implements FmHost, SidebarHost
   }
 }
 
-bool get isDesktopPlatform => Platform.isLinux || Platform.isWindows || Platform.isMacOS;
+class _Scrim extends StatelessWidget {
+  final VoidCallback onTap;
+  const _Scrim({required this.onTap});
+  @override
+  Widget build(BuildContext context) => TweenAnimationBuilder<double>(
+    tween: Tween(begin: 0, end: 1),
+    duration: context.layoutAnim,
+    builder: (_, v, _) => GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: ColoredBox(color: Colors.black.withValues(alpha: .32 * v), child: Semantics(label: 'Close', button: true, child: const SizedBox.expand())),
+    ),
+  );
+}
+
+class _SlideIn extends StatelessWidget {
+  final double from;
+  final Widget child;
+  const _SlideIn({required this.from, required this.child});
+  @override
+  Widget build(BuildContext context) => TweenAnimationBuilder<double>(
+    tween: Tween(begin: 1, end: 0),
+    duration: context.layoutAnim,
+    curve: Curves.easeOutCubic,
+    builder: (_, v, w) => Transform.translate(offset: Offset(from * v, 0), child: w),
+    child: child,
+  );
+}
