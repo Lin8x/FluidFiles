@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FluidTransfer file manager mockup</title>
+<meta name="claude:search" content="Clickable prototype of FluidTransfer, one file manager app whose layout adapts to any window size, from phone to ultrawide. Browse folders and your other devices in a sidebar, drag files between folders, panes, tabs and devices, select with Ctrl and Shift, rename in place, sort columns, switch views, split the window, send to people nearby like AirDrop with a send list, see transfers in Activity, back up and restore by date, link devices, automations, storage map, batch rename, Quick Look and a command palette, and turn features on or off in Settings. Neutral grey dark theme with a light mode.">
+<link rel="icon" href="logo.svg" type="image/svg+xml">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@20..48,300..600,0..1,0&display=block">
+<link rel="stylesheet" href="fm.css">
+</head>
+<body>
+<header class="page">
+  <div class="brand"><img src="logo.svg" alt="" width="34" height="34"><div><h1>FluidTransfer · Files</h1><p>Clickable mockup · draft 14 · one app, any window size · drag the corner to resize</p></div></div>
+  <div class="tools">
+    <div class="seg sizes" role="group" aria-label="Window size"><button data-size="fit">Fit</button><button data-size="phone">Phone</button><button data-size="land">Phone sideways</button><button data-size="fold">Foldable</button><button data-size="laptop">Laptop</button><button data-size="ultra">Ultrawide</button><button data-size="short">Short</button></div>
+    <div class="seg" role="group" aria-label="Theme"><button data-theme="dark">Dark</button><button data-theme="light">Light</button></div>
+  </div>
+</header>
+<main class="stage">
+  <figure class="dev" id="deskWrap"><div class="win" id="desk" tabindex="0"></div></figure>
+  <figure class="dev" id="phoneWrap" hidden><div class="phone"><div class="scr" id="phone"></div></div><figcaption>Android phone</figcaption></figure>
+</main>
+<section class="tips">
+  <h2>Try</h2>
+  <ul>
+    <li><b>One app, any shape:</b> pick a size above, or drag the window's bottom-right corner. Under 600 px wide you get the phone layout (bottom bar, one pane, sheets). 600 to 840 gets a side rail. Wider gets the full sidebar, and very wide adds columns. Short windows shrink the bars; very short ones hide the extras first. Nothing is removed, only moved.</li>
+    <li>Drag files onto a folder, a sidebar place, a tab, the other pane, Trash or a device. Hold Ctrl to copy. Drag on empty space to box-select.</li>
+    <li><b>Nearby:</b> select files and open Nearby, or click <b>Add files</b>, to build a send list. Click someone to send it all. Ctrl+click several people, then Send.</li>
+    <li>The <b>transfers button</b> in the toolbar shows recent sends; <b>Show all</b> opens the full list. Click <b>Simulate incoming</b> there to get a request from Maya, then Accept.</li>
+    <li><b>Backup:</b> select a folder and flip <b>Back up this folder</b> in the Details pane. Settings › Backup has Back up now, pick a version to restore files by date, make a new backup, or move to a new phone.</li>
+    <li><b>Settings › Your devices:</b> click Link a device and check the 6-digit code. <b>Settings</b> turns features on and off and changes theme and accent.</li>
+    <li>Space opens Quick Look. Ctrl+K opens the command palette. F2 with several files selected renames them all. Click Windows (C:) for the storage map and duplicates.</li>
+    <li><b>Status badges</b> only show when something needs attention: a spinning cloud is backing up now, amber means the backup is old, a lock means encrypted and locked.</li>
+    <li><b>Encryption:</b> select a file or folder and press the lock button (Ctrl+Shift+E). Open <b>Taxes 2025</b> to see unlocking: one touch, then it opens like a normal folder until you lock it. “Lock all” is in the status bar.</li>
+    <li>New views: Columns (Ctrl+4) and Gallery (Ctrl+5). Search shows filters for kind, date, size and where, including all your devices, and can be saved as a smart folder. Switch the sidebar to <b>Folders</b> for a tree (F9).</li>
+    <li>Paste where a file already exists to get Replace, Keep both or Skip. Hold a dragged file over a folder to spring it open. Copies can be paused. Right-click a tab, or press Ctrl+Shift+T to reopen one.</li>
+    <li>Right-click anything. Tools has previous versions and back up this folder. The last item opens the system's own menu.</li>
+  </ul>
+</section>
+<script src="fm.js"></script>
+</body>
+</html>
