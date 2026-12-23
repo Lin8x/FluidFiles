@@ -40,7 +40,7 @@ const _byExt = <Kind, String>{
   Kind.slides: 'pptx ppt odp key',
   Kind.data: 'json yaml yml xml toml ini conf cfg sqlite db',
   Kind.ebook: 'epub mobi azw3 fb2 cbz cbr',
-  Kind.archive: 'zip 7z rar tar gz tgz bz2 xz zst iso dmg',
+  Kind.archive: 'zip zipx 7z rar tar gz tgz bz2 tbz tbz2 xz txz zst tzst lz lz4 lzma tlz z cab iso dmg img arj lzh lha cpio ar xar pkg wim esd squashfs sfs jar war vhd vhdx vmdk vdi qcow2 001',
   Kind.app: 'exe msi deb rpm apk appimage flatpak snap app',
   Kind.code: 'html htm css js ts dart py rs go c h cpp hpp java kt swift sh bash zsh fish rb php lua sql',
 };

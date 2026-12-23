@@ -5,8 +5,12 @@ import 'dart:isolate';
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 
+import 'archives.dart';
 import 'item.dart';
+import 'notes.dart';
 import 'trash.dart';
+
+part 'ops_archive.dart';
 
 /// What to do when something with the same name is already there.
 enum ConflictChoice { skip, keepBoth, replace }
@@ -49,7 +53,12 @@ class FileJob extends ChangeNotifier {
   String? error;
   SendPort? _ctl;
 
+  /// Pause, resume and cancel for work that runs another way than the copy isolate.
+  void Function(String what)? _on;
+
   FileJob(this.title, {required this.move});
+
+  void _ping() => notifyListeners();
 
   double get fraction => total <= 0 ? (finished ? 1 : 0) : (done / total).clamp(0, 1);
 
@@ -60,6 +69,7 @@ class FileJob extends ChangeNotifier {
   void _send(String m, VoidCallback apply) {
     apply();
     _ctl?.send(m);
+    _on?.call(m);
     notifyListeners();
   }
 }
@@ -154,7 +164,12 @@ class FileOps extends ChangeNotifier {
   /// Called after anything changes on disk, with the folders that changed.
   final void Function(Set<String> dirs)? onChanged;
 
-  FileOps(this.trash, {this.onChanged});
+  /// Comments, colour tags and where files came from. They follow a file when it moves.
+  final FileNotes? notes;
+
+  FileOps(this.trash, {this.onChanged, this.notes});
+
+  void _ping() => notifyListeners();
 
   void _changed(Iterable<String> paths) {
     onChanged?.call({for (final x in paths) p.dirname(x)});
@@ -263,7 +278,10 @@ class FileOps extends ChangeNotifier {
 
   /// Copies or moves [sources] into [destDir]. Name clashes are asked about first, through
   /// [ask]; a clash with the item itself (copying into its own folder) keeps both.
-  Future<OpResult> transfer(List<String> sources, String destDir, {required bool move, required ConflictAsker ask, FileJob? job}) async {
+  ///
+  /// [fresh]: the sources are new files made by the app (unpacked from an archive), so Undo
+  /// removes them instead of putting them back.
+  Future<OpResult> transfer(List<String> sources, String destDir, {required bool move, required ConflictAsker ask, FileJob? job, bool fresh = false}) async {
     destDir = p.normalize(destDir);
     final plan = <(FsItem src, String dst, bool replace)>[];
     final items = <FsItem>[];
@@ -359,6 +377,7 @@ class FileOps extends ChangeNotifier {
             created.add(dst);
             if (move) {
               await _deletePath(src.path, src.isDir);
+              await notes?.moved(src.path, dst);
               moves.add((src.path, dst));
             }
           }
@@ -378,9 +397,9 @@ class FileOps extends ChangeNotifier {
         throw FileOpError(j.error!);
       }
     }
-    if (move && moves.isNotEmpty) {
+    if (move && !fresh && moves.isNotEmpty) {
       _push(_MoveStep(moves, replaced));
-    } else if (!move && created.isNotEmpty) {
+    } else if ((!move || fresh) && created.isNotEmpty) {
       _push(_CopyStep(created, replaced));
     }
     _changed([...created, ...plan.map((e) => e.$1.path)]);
@@ -474,6 +493,7 @@ class FileOps extends ChangeNotifier {
       default:
         await File(from).rename(to);
     }
+    await notes?.moved(from, to);
   }
 
   Future<void> _deletePath(String path, bool isDir) async {
@@ -504,7 +524,8 @@ class FileOps extends ChangeNotifier {
   static Future<String> freeName(String dir, String name) => _freeName(dir, name);
 }
 
-bool _crossDevice(FileSystemException e) => e.osError?.errorCode == 18 || (e.osError?.message.toLowerCase().contains('cross-device') ?? false);
+bool _crossDevice(FileSystemException e) =>
+    e.osError?.errorCode == (Platform.isWindows ? 17 : 18) || (e.osError?.message.toLowerCase().contains('cross-device') ?? false);
 
 // ------------------------------------------------------------------ the copy isolate
 

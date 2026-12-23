@@ -35,6 +35,11 @@ class Trash {
       final home = Platform.environment['HOME'] ?? '/';
       return Trash(p.join(xdg != null && xdg.isNotEmpty ? xdg : p.join(home, '.local', 'share'), 'Trash'), mountOf: _linuxMount);
     }
+    if (Platform.isAndroid) {
+      // On the shared storage itself, so deleting is a quick move and not a copy.
+      return Trash('/storage/emulated/0/.FluidFiles/Trash');
+    }
+    if (Platform.isWindows) return Trash(p.join(appData, 'Trash'), mountOf: (path) async => p.rootPrefix(path));
     return Trash(p.join(appData, 'Trash'));
   }
 
@@ -48,6 +53,12 @@ class Trash {
       final uid = await _uid();
       for (final m in await _linuxMounts()) {
         final t = p.join(m, '.Trash-$uid');
+        if (await Directory(t).exists()) out.add(t);
+      }
+    }
+    if (Platform.isWindows) {
+      for (var c = 'C'.codeUnitAt(0); c <= 'Z'.codeUnitAt(0); c++) {
+        final t = '${String.fromCharCode(c)}:\\.Trash-1000';
         if (await Directory(t).exists()) out.add(t);
       }
     }
@@ -190,7 +201,8 @@ Future<void> _rename(String from, String to, bool isDir) async {
   }
 }
 
-bool _crossDevice(FileSystemException e) => e.osError?.errorCode == 18 || (e.osError?.message.contains('cross-device') ?? false);
+bool _crossDevice(FileSystemException e) =>
+    e.osError?.errorCode == (Platform.isWindows ? 17 : 18) || (e.osError?.message.contains('cross-device') ?? false);
 
 String _isoLocal(DateTime t) {
   String two(int v) => v.toString().padLeft(2, '0');
@@ -200,6 +212,7 @@ String _isoLocal(DateTime t) {
 String? _uidCache;
 Future<String> _uid() async {
   if (_uidCache != null) return _uidCache!;
+  if (Platform.isWindows) return _uidCache = '1000';
   try {
     final r = await Process.run('id', ['-u']);
     return _uidCache = (r.stdout as String).trim();

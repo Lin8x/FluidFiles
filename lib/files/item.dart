@@ -1,5 +1,7 @@
+import 'dart:ffi';
 import 'dart:io';
 
+import 'package:ffi/ffi.dart';
 import 'package:path/path.dart' as p;
 
 import 'kinds.dart';
@@ -13,9 +15,14 @@ class FsItem {
   final int size; // bytes; 0 for folders
   final DateTime modified;
 
-  FsItem({required this.path, required this.name, required this.isDir, this.isLink = false, required this.size, required this.modified});
+  /// Set when this is inside an archive: the archive, and the path inside it.
+  final String? archive;
+  final String? inner;
+  final bool _hiddenAttr; // the Hidden attribute on Windows
 
-  bool get hidden => name.startsWith('.') || (name.endsWith('~') && !isDir);
+  FsItem({required this.path, required this.name, required this.isDir, this.isLink = false, required this.size, required this.modified, this.archive, this.inner, this._hiddenAttr = false});
+
+  bool get hidden => name.startsWith('.') || (name.endsWith('~') && !isDir) || _hiddenAttr;
   Kind get kind => kindOfName(name, dir: isDir);
   String get ext => isDir ? '' : extOf(name);
   String get parent => p.dirname(path);
@@ -27,7 +34,7 @@ class FsItem {
       final st = await FileStat.stat(path);
       if (st.type == FileSystemEntityType.notFound && !link) return null;
       final dir = st.type == FileSystemEntityType.directory;
-      return FsItem(path: path, name: p.basename(path), isDir: dir, isLink: link, size: dir ? 0 : st.size, modified: st.modified);
+      return FsItem(path: path, name: p.basename(path), isDir: dir, isLink: link, size: dir ? 0 : st.size, modified: st.modified, hiddenAttr: Platform.isWindows && winAttributes(path) & 2 != 0);
     } catch (_) {
       return null;
     }
@@ -104,4 +111,17 @@ int naturalCompare(String a, String b) {
   }
   final c = x.length.compareTo(y.length);
   return c != 0 ? c : a.compareTo(b);
+}
+
+final int Function(Pointer<Utf16>) _getAttr = DynamicLibrary.open('kernel32.dll').lookupFunction<Uint32 Function(Pointer<Utf16>), int Function(Pointer<Utf16>)>('GetFileAttributesW');
+
+/// Windows file attributes (1 read-only, 2 hidden), or 0 when they can't be read.
+int winAttributes(String path) {
+  final c = path.toNativeUtf16();
+  try {
+    final a = _getAttr(c);
+    return a == 0xFFFFFFFF ? 0 : a;
+  } finally {
+    malloc.free(c);
+  }
 }
