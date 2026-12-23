@@ -26,73 +26,54 @@ IconData deviceIcon(String kind, [String os = '']) {
 
 // ------------------------------------------------------------------ logo
 
-/// The "Swap" app icon: two opposing arrows on a blue gradient.
+/// The app icon: a graphite folder with blue papers on a white rounded square. [mono] draws
+/// only the folder, in one colour.
 class Logo extends StatelessWidget {
   final double size;
   final bool mono;
   final Color? color;
   const Logo({super.key, this.size = 40, this.mono = false, this.color});
   @override
-  Widget build(BuildContext context) => CustomPaint(size: Size.square(size), painter: _LogoPainter(mono, color ?? context.pal.ink));
+  Widget build(BuildContext context) => mono
+      ? CustomPaint(size: Size.square(size), painter: _FolderPainter(color ?? context.pal.ink))
+      : Image.asset('assets/icon.png', width: size, height: size, filterQuality: FilterQuality.medium, semanticLabel: 'FluidFiles');
 }
 
-class _LogoPainter extends CustomPainter {
-  final bool mono;
+/// The folder of assets/logo.svg, in its 1024 units.
+class _FolderPainter extends CustomPainter {
   final Color color;
-  _LogoPainter(this.mono, this.color);
-
-  Path _glyph() => Path()
-    ..moveTo(32, 46)
-    ..lineTo(84, 46)
-    ..moveTo(71, 33)
-    ..lineTo(84, 46)
-    ..lineTo(71, 59)
-    ..moveTo(88, 75)
-    ..lineTo(36, 75)
-    ..moveTo(49, 62)
-    ..lineTo(36, 75)
-    ..lineTo(49, 88);
+  _FolderPainter(this.color);
 
   @override
   void paint(Canvas canvas, Size size) {
-    canvas.scale(size.width / 120);
-    final stroke = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round;
-    if (mono) {
-      canvas.drawPath(_glyph(), stroke
-        ..color = color
-        ..strokeWidth = 12);
-      return;
-    }
-    final r = RRect.fromRectAndRadius(const Rect.fromLTWH(0, 0, 120, 120), const Radius.circular(27));
-    canvas.drawRRect(r, Paint()..shader = const LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xFF5AC8FA), Color(0xFF0A5CFF)]).createShader(const Rect.fromLTWH(0, 0, 120, 120)));
-    final hl = Path()
-      ..moveTo(0, 27)
-      ..arcToPoint(const Offset(27, 0), radius: const Radius.circular(27))
-      ..lineTo(93, 0)
-      ..arcToPoint(const Offset(120, 27), radius: const Radius.circular(27))
-      ..lineTo(120, 47)
-      ..cubicTo(80, 38, 40, 38, 0, 47)
+    canvas.scale(size.width / 1024);
+    final fill = Paint()..color = color;
+    // The back with its tab, seen above the front.
+    final back = Path()
+      ..moveTo(152, 346)
+      ..lineTo(152, 328)
+      ..cubicTo(152, 262, 178, 236, 244, 236)
+      ..lineTo(378, 236)
+      ..cubicTo(408, 236, 424, 244, 444, 262)
+      ..lineTo(466, 282)
+      ..cubicTo(484, 298, 500, 304, 526, 304)
+      ..lineTo(780, 304)
+      ..cubicTo(812, 304, 836, 312, 852, 334)
+      ..cubicTo(830, 328, 800, 326, 743, 326)
+      ..lineTo(281, 326)
+      ..cubicTo(220, 326, 184, 330, 152, 346)
       ..close();
-    canvas.drawPath(hl, Paint()..color = Colors.white.withValues(alpha: .1));
-    canvas.save();
-    canvas.translate(0, 3);
-    canvas.drawPath(_glyph(), Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round
-      ..strokeWidth = 10
-      ..color = const Color(0xFF002A80).withValues(alpha: .25));
-    canvas.restore();
-    canvas.drawPath(_glyph(), stroke
-      ..color = Colors.white
-      ..strokeWidth = 10);
+    canvas.drawPath(back, fill);
+    // The front, with a hole where the label is.
+    final front = Path()
+      ..fillType = PathFillType.evenOdd
+      ..addRRect(RRect.fromRectAndRadius(const Rect.fromLTRB(140, 378, 884, 820), const Radius.circular(120)))
+      ..addRRect(RRect.fromRectAndRadius(const Rect.fromLTRB(414, 470, 610, 516), const Radius.circular(23)));
+    canvas.drawPath(front, fill);
   }
 
   @override
-  bool shouldRepaint(_LogoPainter o) => o.mono != mono || o.color != color;
+  bool shouldRepaint(_FolderPainter o) => o.color != color;
 }
 
 // ------------------------------------------------------------------ hero picture

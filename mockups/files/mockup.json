@@ -1,22 +1,11 @@
 {
   "name": "files",
   "title": "FluidFiles file manager",
-  "status": "approved",
-  "version": "0.2.0",
-  "artifact": "https://claude.ai/artifact/Li2TzZp3vLoCrQdCR8vxNe",
-  "draft": "14.4",
-  "approved": "2026-12-23",
-  "commit": "ad68a61",
-  "sources": [
-    "lib/ui/files",
-    "lib/ui/shell.dart",
-    "lib/ui/layout.dart",
-    "lib/ui/theme.dart",
-    "lib/ui/settings.dart",
-    "lib/files"
-  ],
+  "status": "draft",
+  "version": "14.6",
   "screens": [
-    "one window at every shape: phone, phone sideways, foldable, laptop, ultrawide, short"
+    "desktop window",
+    "android phone"
   ],
   "notes": [
     "Draft 8: full rebuild of the Files hub after feedback on draft 7.",
@@ -36,7 +25,7 @@
     "Draft 14.2: renamed to FluidFiles everywhere in the mockup.",
     "Draft 14.3: Network page (sidebar > Network, like Windows): finds computers, NAS, servers and media devices over SMB, NFS, WebDAV, SFTP, FTP, AFP and DLNA, with their shared folders; clicking a share connects and pins it to the sidebar; Connect to server (smb://, \\\\NAS\\share, sftp://...) with map-as-drive/mount-at-login. Drives are found automatically (USB, SD card, phones, disk images) and appear in the sidebar with Eject; a refresh button on the Drives header and on the Network page re-scans by hand. Auto-scan on network change and plug-in is a setting.",
     "Draft 14.4: Customize everything (Settings > Appearance, File icons, Toolbar and sidebar): 10 theme presets (FluidFiles dark/light, Finder, Windows 11, Breeze, Nord, Dracula, Solarized, OLED, high contrast), a colour picker for every colour, text size, font, filled or outline icons; set the icon and colour for any file extension; choose which toolbar buttons and sidebar sections show. Drives moved out of Network: Network shows only network computers and shares; the new This computer page (sidebar > Drives) lists drives with usage, Open, See what takes space and Eject, plus connected devices and a Refresh button. New Space view (like WizTree): pick a drive, expandable folder tree sorted by size with % bars, a treemap, Largest files and By file type tabs, delete or open from the list; also from More > See what takes space on any folder.",
-    "Draft 14 approved by Dan (2026-12-23); 14.1 (phone-style Settings) and 14.2 (the FluidFiles name) are changes Dan asked for the same day. Being built for 0.3.0.",
-    "Draft 14.4 approved by Dan on 2026-12-23, as told by the project's coordinator; it includes 14.3's Network and drives."
+    "Draft 14.5: Cloud and backup is its own place again. Sidebar section 'Cloud and backup' (above Drives): Uploads and backup, then each cloud account (Google Drive, OneDrive, Dropbox and so on, several of the same service allowed) as a foldable entry showing its top folders, plus Add account. A cloud button next to Transfers in the toolbar opens a OneDrive-style flyout: overall status, time left, storage per account, live progress per file with pause, retry, and See all uploads. The Cloud and backup page has Uploads (whole queue grouped by destination, filters, pause/resume all, retry failed, upload next, cancel, clear done), Accounts (storage, keep files when opened / always on this computer / upload only, and an Advanced fold for power users: folders to sync, upload and download limits, skip patterns, conflict rule, encrypt before upload, metered networks, versions, command line, check all files, sign out; plus global limits, parallel uploads, pause on battery, free up space) and Backup plans. Files in cloud folders show online-only / on this device / uploading; right-click adds Always keep on this device, Free up space, Copy share link, Open in browser. Add account: Google Drive, OneDrive, Dropbox, iCloud Drive, Box, MEGA, pCloud, Proton Drive, S3-compatible, WebDAV/Nextcloud, SFTP, import from rclone. Phones get a Cloud tab in the bottom bar.",
+    "Draft 14.6: every cloud account shows which email it is: the sidebar entry has the service (or your nickname) with the email under it, and the email also shows in the flyout, the upload queue and the Accounts tab. Adding an account lets you pick which signed-in email to use or sign in with another, plus an optional nickname. The Cloud and backup page no longer has tabs: one scrolling list with the status at the top, then Accounts (with email and storage), Uploads (Show finished, Retry failed) and Backup plans; tapping an account, a plan or Upload settings opens its own page with a back link. Account pages hold nickname, keep files, folders to sync, and an Advanced fold."
   ]
 }
