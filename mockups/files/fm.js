@@ -1,4 +1,4 @@
-// FluidTransfer file manager mockup, draft 8. Simulation only: made-up files, nothing leaves the page.
+// FluidFiles file manager mockup, draft 8. Simulation only: made-up files, nothing leaves the page.
 {
 const $ = (s, r = document) => r.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -20,7 +20,7 @@ const home = D('Home', [
     F('Resume 2026.docx', 0.08, 30, 'green'), F('Lease agreement.pdf', 1.4, 120), F('Budget.xlsx', 0.05, 9), F('The Hobbit.epub', 1.1, 90),
   ], 4),
   D('Downloads', [
-    D('FluidTransfer', [F('PXL_20261208_141322.jpg', 5.2, 7), F('Voice memo.m4a', 3.1, 20), F('Trip photos.zip', 920, 2)], 2),
+    D('FluidFiles', [F('PXL_20261208_141322.jpg', 5.2, 7), F('Voice memo.m4a', 3.1, 20), F('Trip photos.zip', 920, 2)], 2),
     F('ubuntu-26.04-desktop-amd64.iso', 5900, 8), F('Recipe – lemon pasta.pdf', 0.6, 9), F('conference-talk.webm', 210, 10), F('photos-2018.zip', 340, 11), F('setup.exe', 88, 12), F('font-pack.7z', 44, 14),
   ], 1),
   D('Pictures', [
@@ -176,11 +176,11 @@ function sideItem(loc, label, i, extra = '', drop = '', cls = '') {
 function sidebar() {
   const h = (t) => `<div class="sh">${esc(t)}</div>`;
   const places = [['Desktop', 'desktop_windows'], ['Documents', 'description'], ['Downloads', 'download'], ['Pictures', 'image'], ['Music', 'music_note'], ['Videos', 'movie']];
-  const recv = findIn(downloads, 'FluidTransfer');
+  const recv = findIn(downloads, 'FluidFiles');
   const run = XF.filter(x => x.state === 'running' || x.state === 'waiting').length + Object.keys(S.bk.running).length + (S.incoming ? 1 : 0);
   const badge = n => n ? `<span class="badge">${n}</span>` : '';
   const ft = `${S.feat.send ? sideItem({nearby: true}, 'Nearby', ic('cell_tower'), '', 'nearby') : ''}${sideItem({app: 'activity'}, 'Activity', ic('swap_vert'), badge(run))}${S.feat.backup ? sideItem({app: 'backup'}, 'Backup', ic('backup'), PLANS.some(b => b.state === 'warn') ? '<span class="dot warn" title="Needs attention"></span>' : '') : ''}${sideItem({app: 'devices'}, 'Your devices', ic('devices'))}${S.feat.auto ? sideItem({app: 'auto'}, 'Automations', ic('bolt')) : ''}`;
-  return `<nav class="side" aria-label="Places">${h('FluidTransfer')}${ft}${h('Favourites')}${sideItem({recent: true}, 'Recent', ic('schedule'))}${sideItem({dir: home.id}, 'Home', ic('home'), '', 'dir:' + home.id)}${places.map(([n, i]) => { const d = findIn(home.id, n); return sideItem({dir: d.id}, n, ic(i), '', 'dir:' + d.id); }).join('')}${recv ? sideItem({dir: recv.id}, 'Received', ic('download_done'), '', 'dir:' + recv.id) : ''}
+  return `<nav class="side" aria-label="Places">${h('FluidFiles')}${ft}${h('Favourites')}${sideItem({recent: true}, 'Recent', ic('schedule'))}${sideItem({dir: home.id}, 'Home', ic('home'), '', 'dir:' + home.id)}${places.map(([n, i]) => { const d = findIn(home.id, n); return sideItem({dir: d.id}, n, ic(i), '', 'dir:' + d.id); }).join('')}${recv ? sideItem({dir: recv.id}, 'Received', ic('download_done'), '', 'dir:' + recv.id) : ''}
     ${h('Devices')}${[pixel, s25, nas].map(d => sideItem({dir: d.id}, d.name, ic(d.device === 'nas' ? 'dns' : 'smartphone'), '<span class="dot" title="Online"></span>', 'dir:' + d.id)).join('')}<button class="si off" data-toast="Alex’s MacBook Air is offline. Last seen 3 days ago.">${ic('laptop_mac')}<span class="n">Alex’s MacBook Air</span></button>
     ${h('Drives')}<button class="si" aria-current="${P().loc.app === 'storage'}" data-go='{"app":"storage"}' title="412 GB of 1 TB used">${ic('hard_drive')}<span class="n">Windows (C:)<span class="cap"><i style="width:41%"></i></span></span></button>${sideItem({dir: usb.id}, usb.name, ic('usb'), '', 'dir:' + usb.id)}
     ${h('Network')}${sideItem({dir: server.id}, server.name, ic('lan'), '', 'dir:' + server.id)}<button class="si" data-act="addnet">${ic('add')}<span class="n">Add network place</span></button>
@@ -215,10 +215,10 @@ function listHtml(pi) {
   return `<div class="list" data-pane="${pi}" data-drop="${loc.dir ? 'dir:' + loc.dir : ''}" tabindex="-1">${body}<div style="height:40px"></div></div>`;
 }
 function nearbyHtml() {
-  return `<div class="nearby" data-pane="${T().active}">${trayHtml()}<p class="lead">${S.tray.length ? 'Click someone to send them these files. Ctrl+click to pick several people.' : 'Add files above, or drop files on someone. People nearby see you when FluidTransfer is open, over Wi-Fi or Bluetooth.'}</p>
+  return `<div class="nearby" data-pane="${T().active}">${trayHtml()}<p class="lead">${S.tray.length ? 'Click someone to send them these files. Ctrl+click to pick several people.' : 'Add files above, or drop files on someone. People nearby see you when FluidFiles is open, over Wi-Fi or Bluetooth.'}</p>
     <div class="people">${PEOPLE.map(p => personBtn(p, S.sending[p.id], `data-drop="person:${p.id}" data-person="${p.id}" aria-pressed="${(S.pickP || []).includes(p.id)}"`)).join('')}</div>
     ${(S.pickP || []).length ? `<div class="sendbar"><span>${S.pickP.length} people picked</span><button class="btn" data-x="pclear">Clear</button><button class="btn primary" data-x="psend" ${S.tray.length ? '' : 'disabled'}>${ic('send')} Send to ${S.pickP.length}</button></div>` : ''}
-    <p class="hint2">Not seeing someone? They need FluidTransfer open and set to be discovered. Or <button class="lnk" data-act="link">send a link</button> instead.</p>
+    <p class="hint2">Not seeing someone? They need FluidFiles open and set to be discovered. Or <button class="lnk" data-act="link">send a link</button> instead.</p>
     <div class="disc">${ic('cell_tower')} Allow me to be discovered by: <select id="disc" aria-label="Who can discover me"><option value="everyone" ${S.discover === 'everyone' ? 'selected' : ''}>Everyone for 10 minutes</option><option value="contacts" ${S.discover === 'contacts' ? 'selected' : ''}>My devices only</option><option value="off" ${S.discover === 'off' ? 'selected' : ''}>No one</option></select></div></div>`;
 }
 function infoHtml() {
@@ -576,7 +576,7 @@ function renderPhone() {
   let body;
   if (tab === 'activity') body = phActivity();
   else if (tab === 'backup') body = phBackup();
-  else if (loc.nearby) body = `<div class="nearby" style="padding:12px">${phTray()}<p class="lead" style="margin:10px 0">${ph.tray?.size ? 'Tap someone to send these.' : 'Add files, then tap someone. They see you while FluidTransfer is open, over Wi-Fi or Bluetooth.'}</p><div class="people" style="gap:10px 4px">${PEOPLE.filter(p => p.id !== 'pixel').concat([{id: 'pc', name: 'Alex-Desktop', mine: true, icon: 'desktop_windows', via: 'wifi', col: '#0a84ff'}]).map(p => personBtn(p, ph.send[p.id], `data-pperson="${p.id}"`)).join('')}</div><div class="disc">${ic('cell_tower')} Discoverable by everyone for 10 minutes</div></div>`;
+  else if (loc.nearby) body = `<div class="nearby" style="padding:12px">${phTray()}<p class="lead" style="margin:10px 0">${ph.tray?.size ? 'Tap someone to send these.' : 'Add files, then tap someone. They see you while FluidFiles is open, over Wi-Fi or Bluetooth.'}</p><div class="people" style="gap:10px 4px">${PEOPLE.filter(p => p.id !== 'pixel').concat([{id: 'pc', name: 'Alex-Desktop', mine: true, icon: 'desktop_windows', via: 'wifi', col: '#0a84ff'}]).map(p => personBtn(p, ph.send[p.id], `data-pperson="${p.id}"`)).join('')}</div><div class="disc">${ic('cell_tower')} Discoverable by everyone for 10 minutes</div></div>`;
   else {
     const items = phItems();
     body = `<div class="plist">${items.map(n => { const k = n.dir ? null : kindOf(n.name); const pic = n.dir ? `<span class="pic dir">${ic(n.device ? 'smartphone' : 'folder', 'f')}</span>` : (k === 'image' || k === 'video') ? `<span class="pic th" style="--h:${hue(n.name)}">${k === 'video' ? ic('play_arrow', 'f') : ''}</span>` : `<span class="pic" style="--c:${KIND[k]?.[1] || '#a0a3ad'}">${ic(KIND[k]?.[0] || 'draft', 'f')}</span>`; return `<button class="prow ${ph.sel.has(n.id) ? 'sel' : ''}" data-pid="${n.id}">${pic}<span class="t"><b>${esc(n.name)}</b><small>${n.dir ? n.kids.length + ' items' : sizeTxt(n.mb) + ' · ' + dateTxt(n.mtime)}</small></span>${sel ? `<span class="pck">${ph.sel.has(n.id) ? ic('check') : ''}</span>` : n.dir ? '' : `<span class="ib" data-pmenu="${n.id}" style="width:32px;height:32px">${ic('more_vert')}</span>`}</button>`; }).join('') || `<div class="empty">${ic('folder_open')}<b>Empty</b></div>`}</div>`;
@@ -594,7 +594,7 @@ function phActivity() {
   return `<div class="plist">${S.incoming ? `<div class="card inc ph">${incHtml()}</div>` : ''}${rows}</div>`;
 }
 function phBackup() {
-  return `<div class="plist" style="padding:4px 12px">${PLANS.map(b => { const r = S.bk.running[b.id]; return `<div class="card pbk"><div class="bkh"><span class="xav" style="background:${b.state === 'warn' ? '#d38b1f' : '#2fa36b'}">${ic(b.fromIcon)}</span><div class="t"><b>${esc(b.name)}</b><small>${esc(b.to)}</small></div></div>${r ? `<div class="meter"><i style="width:${r.pct}%"></i></div>` : ''}<small class="mut">${r ? 'Backing up… ' + Math.floor(r.pct) + '%' : (b.state === 'warn' ? '⚠ ' : '') + 'Last ' + ago(b.last) + ' · next ' + esc(b.next)}</small><div class="row2" style="justify-content:flex-start"><button class="btn primary" data-pbk="${b.id}" ${r ? 'disabled' : ''}>Back up now</button><button class="btn" data-pact="toast" data-msg="Pick a date, then the files to bring back">Restore</button></div></div>`; }).join('')}<button class="btn" style="width:100%;height:40px;justify-content:center;margin:6px 0" data-pact="toast" data-msg="Pick what, where and when">${ic('add')} New backup</button><button class="btn" style="width:100%;height:40px;justify-content:center" data-pact="toast" data-msg="Open FluidTransfer on the new phone to start">${ic('phonelink_setup')} Move to a new phone</button></div>`;
+  return `<div class="plist" style="padding:4px 12px">${PLANS.map(b => { const r = S.bk.running[b.id]; return `<div class="card pbk"><div class="bkh"><span class="xav" style="background:${b.state === 'warn' ? '#d38b1f' : '#2fa36b'}">${ic(b.fromIcon)}</span><div class="t"><b>${esc(b.name)}</b><small>${esc(b.to)}</small></div></div>${r ? `<div class="meter"><i style="width:${r.pct}%"></i></div>` : ''}<small class="mut">${r ? 'Backing up… ' + Math.floor(r.pct) + '%' : (b.state === 'warn' ? '⚠ ' : '') + 'Last ' + ago(b.last) + ' · next ' + esc(b.next)}</small><div class="row2" style="justify-content:flex-start"><button class="btn primary" data-pbk="${b.id}" ${r ? 'disabled' : ''}>Back up now</button><button class="btn" data-pact="toast" data-msg="Pick a date, then the files to bring back">Restore</button></div></div>`; }).join('')}<button class="btn" style="width:100%;height:40px;justify-content:center;margin:6px 0" data-pact="toast" data-msg="Pick what, where and when">${ic('add')} New backup</button><button class="btn" style="width:100%;height:40px;justify-content:center" data-pact="toast" data-msg="Open FluidFiles on the new phone to start">${ic('phonelink_setup')} Move to a new phone</button></div>`;
 }
 function phSheet() {
   const ph = S.ph, sh = ph.sheet; if (!sh) return '';
@@ -663,7 +663,7 @@ let locIcon = loc => loc.nearby ? 'cell_tower' : loc.app ? APPS[loc.app][1] : lo
 Object.assign(S, {
   tray: [], incoming: null, ql: null, pal: null, accent: null, density: 'compact',
   feat: {send: true, convert: true, backup: true, auto: true, web: true, bt: true, osmenu: true, deflt: false},
-  set: {saveTo: 'Downloads › FluidTransfer', sortRecv: false, autoMine: true, dup: 'ask', verify: true, conn: 'auto', askEach: false, internet: true, stripLoc: true, notif: true, notifDone: true, updates: 'auto'},
+  set: {saveTo: 'Downloads › FluidFiles', sortRecv: false, autoMine: true, dup: 'ask', verify: true, conn: 'auto', askEach: false, internet: true, stripLoc: true, notif: true, notifDone: true, updates: 'auto'},
   bk: {sel: 'b1', restore: null, running: {}},
   linking: null,
 });
@@ -802,7 +802,7 @@ function planDlg() {
 }
 function newPhoneDlg() {
   const d = S.dlg, items = [['Photos and videos', '18.4 GB'], ['Contacts', '612'], ['Messages', '9,204'], ['Call log', '1,880'], ['Apps (with their data where allowed)', '64 apps'], ['Music and downloads', '6.1 GB'], ['Wi-Fi networks', '14'], ['Wallpaper and ringtones', '']];
-  return `<div class="scrim dim" data-act="closedlg"><div class="dlg wide" data-stop><h3>${ic('phonelink_setup')} Move to a new phone</h3><p>Open FluidTransfer on the new phone and pick it below. Everything goes straight across, phone to phone, over Wi-Fi Direct or a USB cable.</p>
+  return `<div class="scrim dim" data-act="closedlg"><div class="dlg wide" data-stop><h3>${ic('phonelink_setup')} Move to a new phone</h3><p>Open FluidFiles on the new phone and pick it below. Everything goes straight across, phone to phone, over Wi-Fi Direct or a USB cable.</p>
     <div class="opts">${['Galaxy S25 → new phone', 'Alex’s Pixel 8 → new phone'].map(v => `<button class="chip" data-x="dlgpick" data-arg="from:${v}" aria-pressed="${d.from === v}">${v}</button>`).join('')}</div>
     <div class="card">${items.map(([l, s], i) => `<label class="xrow"><input type="checkbox" ${i < 7 ? 'checked' : ''}><span class="t"><b>${l}</b></span><small class="mut">${s}</small></label>`).join('')}</div>
     <p>About 26 GB. Over Wi-Fi Direct this takes about 9 minutes.</p><div class="row2"><button class="btn" data-act="closedlg">Cancel</button><button class="btn primary" data-x="startmove">Start</button></div></div></div>`;
@@ -820,9 +820,9 @@ function devicesHtml() {
 function linkDlg() {
   const l = S.linking;
   if (l.step === 'code') { const d = FOUND.find(f => f.id === l.dev); return `<div class="scrim dim" data-x="linkclose"><div class="dlg" data-stop><h3>Check the code</h3><p>Make sure ${esc(d.name)} shows the same code. You only do this once.</p><div class="mcode">482 913</div><div class="row2"><button class="btn" data-x="linkclose">It doesn’t match</button><button class="btn primary" data-x="linkok">They match</button></div></div></div>`; }
-  if (l.step === 'qr') return `<div class="scrim dim" data-x="linkclose"><div class="dlg" data-stop><h3>Scan with the other device</h3><div class="qr">${Array.from({length: 121}, (_, i) => `<i style="opacity:${(i * 7919 % 13) > 5 ? 1 : 0}"></i>`).join('')}</div><p>Or type this code in FluidTransfer on it: <b>7-guitar-ocean</b></p><div class="row2"><button class="btn" data-x="linkback">Back</button></div></div></div>`;
+  if (l.step === 'qr') return `<div class="scrim dim" data-x="linkclose"><div class="dlg" data-stop><h3>Scan with the other device</h3><div class="qr">${Array.from({length: 121}, (_, i) => `<i style="opacity:${(i * 7919 % 13) > 5 ? 1 : 0}"></i>`).join('')}</div><p>Or type this code in FluidFiles on it: <b>7-guitar-ocean</b></p><div class="row2"><button class="btn" data-x="linkback">Back</button></div></div></div>`;
   if (l.step === 'addr') return `<div class="scrim dim" data-x="linkclose"><div class="dlg" data-stop><h3>Connect by address</h3><p>For devices on another network or a VPN.</p><input class="inp" placeholder="192.168.1.20 or name.local" value="100.84.12.7"><div class="row2"><button class="btn" data-x="linkback">Back</button><button class="btn primary" data-x="linkpick" data-arg="think">Connect</button></div></div></div>`;
-  return `<div class="scrim dim" data-x="linkclose"><div class="dlg" data-stop><h3>Link a device</h3><p>Open FluidTransfer on the other device. It shows up here on its own.</p>
+  return `<div class="scrim dim" data-x="linkclose"><div class="dlg" data-stop><h3>Link a device</h3><p>Open FluidFiles on the other device. It shows up here on its own.</p>
     <div class="card"><div class="xrow head"><span class="spin"></span><span class="t"><small>Looking on Wi-Fi and Bluetooth…</small></span></div>${FOUND.map(f => `<button class="xrow" data-x="linkpick" data-arg="${f.id}"><span class="xav">${ic(f.icon)}</span><span class="t"><b>${esc(f.name)}</b><small>${f.kind}</small></span>${ic('chevron_right')}</button>`).join('')}</div>
     <p>Not showing up?</p><div class="opts"><button class="chip" data-x="linkstep" data-arg="qr">${ic('qr_code_2')} Show a QR code</button><button class="chip" data-x="linkstep" data-arg="qr">${ic('pin')} Use a code</button><button class="chip" data-x="linkstep" data-arg="addr">${ic('lan')} Connect by address</button></div>
     <div class="row2"><button class="btn" data-x="linkclose">Cancel</button></div></div></div>`;
@@ -837,18 +837,18 @@ function settingsHtml() {
   let body = '';
   if (sec === 'features') body = `<p class="mut">Turn on only what you want. Everything off still leaves a fast file manager.</p><div class="card set">${FEATS.map(([k, i, t, d]) => setRow(`${ic(i, 'si2')} ${t}`, d, sw('feat.' + k, S.feat[k]))).join('')}</div><button class="btn" data-x="setup">${ic('restart_alt')} Run setup again</button>`;
   if (sec === 'receive') body = `<div class="card set">${setRow('Save received files to', esc(S.set.saveTo), `<button class="btn" data-x="toastx" data-arg="Pick a folder">Change…</button>`)}${setRow('Sort received files by type', 'Photos to Pictures, documents to Documents, and so on', sw('set.sortRecv', S.set.sortRecv))}${setRow('If a file with the same name exists', '', selSet('dup', [['ask', 'Ask me'], ['both', 'Keep both'], ['replace', 'Replace'], ['skip', 'Skip']]))}${setRow('Accept from my devices without asking', '', sw('set.autoMine', S.set.autoMine))}${setRow('Check every file after it arrives', 'Compares checksums, so nothing arrives broken', sw('set.verify', S.set.verify))}${setRow('Show a report when a transfer ends', '', sw('set.notifDone', S.set.notifDone))}</div>`;
-  if (sec === 'conn') body = `<div class="card set">${setRow('How to connect', 'Auto picks the fastest that works', selSet('conn', [['auto', 'Auto'], ['wifi', 'Wi-Fi'], ['direct', 'Wi-Fi Direct'], ['bt', 'Bluetooth'], ['usb', 'USB cable'], ['tether', 'USB tethering']]))}${setRow('Ask on each send', 'Choose Wi-Fi, cable or Bluetooth every time', sw('set.askEach', S.set.askEach))}${setRow('Use Bluetooth when there’s no Wi-Fi', 'Finds devices with Bluetooth, then sends over Wi-Fi Direct', sw('feat.bt', S.feat.bt))}${setRow('Send over the internet', 'Through an encrypted relay when not on the same network', sw('set.internet', S.set.internet))}${setRow('LocalSend compatible', 'Send to and receive from the LocalSend app', sw('set.ls', S.set.ls ?? true))}</div><p class="mut small">FluidTransfer never changes your Wi-Fi. If Wi-Fi is off it offers to open Wi-Fi settings.</p>`;
+  if (sec === 'conn') body = `<div class="card set">${setRow('How to connect', 'Auto picks the fastest that works', selSet('conn', [['auto', 'Auto'], ['wifi', 'Wi-Fi'], ['direct', 'Wi-Fi Direct'], ['bt', 'Bluetooth'], ['usb', 'USB cable'], ['tether', 'USB tethering']]))}${setRow('Ask on each send', 'Choose Wi-Fi, cable or Bluetooth every time', sw('set.askEach', S.set.askEach))}${setRow('Use Bluetooth when there’s no Wi-Fi', 'Finds devices with Bluetooth, then sends over Wi-Fi Direct', sw('feat.bt', S.feat.bt))}${setRow('Send over the internet', 'Through an encrypted relay when not on the same network', sw('set.internet', S.set.internet))}${setRow('LocalSend compatible', 'Send to and receive from the LocalSend app', sw('set.ls', S.set.ls ?? true))}</div><p class="mut small">FluidFiles never changes your Wi-Fi. If Wi-Fi is off it offers to open Wi-Fi settings.</p>`;
   if (sec === 'privacy') body = `<div class="card set">${setRow('Remove location from photos I send', 'Camera and date are kept', sw('set.stripLoc', S.set.stripLoc))}${setRow('Who can see me', '', `<select class="dd" data-set="discover">${[['everyone', 'Everyone for 10 minutes'], ['contacts', 'My devices only'], ['off', 'No one']].map(([v, l]) => `<option value="${v}" ${S.discover === v ? 'selected' : ''}>${l}</option>`).join('')}</select>`)}${setRow('End-to-end encryption', 'Always on. Devices check each other’s keys.', `<span class="pill">${ic('lock', 'tiny')} On</span>`)}${setRow('Clean metadata in bulk', 'Remove location, camera and author info from files in a date range', `<button class="btn" data-x="metadlg">Choose files…</button>`)}${setRow('Clear history', '', `<button class="btn" data-x="toastx" data-arg="History cleared">Clear</button>`)}</div>`;
   if (sec === 'look') body = `<div class="card set">${setRow('Theme', '', `<div class="seg2">${['dark', 'light'].map(t => `<button aria-pressed="${S.theme === t}" data-x="theme" data-arg="${t}">${t[0].toUpperCase() + t.slice(1)}</button>`).join('')}<button data-x="theme" data-arg="dark" title="Follows your system">System</button></div>`)}${setRow('Accent colour', '', `<div class="swatches">${['#0a84ff', '#7a5af8', '#2fa36b', '#ff375f', '#d38b1f', '#8e8e93'].map(c => `<button style="background:${c}" aria-pressed="${(S.accent || '#0a84ff') === c}" data-x="accent" data-arg="${c}" aria-label="${c}"></button>`).join('')}</div>`)}${setRow('Density', 'Compact fits more rows', `<div class="seg2">${['compact', 'comfy'].map(t => `<button aria-pressed="${S.density === t}" data-x="density" data-arg="${t}">${t === 'compact' ? 'Compact' : 'Comfortable'}</button>`).join('')}</div>`)}${setRow('Show file extensions', '', sw('set.ext', S.set.ext ?? true))}${setRow('Folders first', '', sw('set.ff', S.set.ff ?? true))}${setRow('Thumbnails', 'For photos, videos, PDFs and documents', sw('set.thumbs', S.set.thumbs ?? true))}</div>`;
   if (sec === 'integr') body = `<div class="card set">${setRow('Use as the default file manager', 'Folders you open anywhere open here', sw('feat.deflt', S.feat.deflt))}${setRow('Add to the system right-click menu', 'Send to device and Convert in Explorer, Finder and Dolphin', sw('feat.osmenu', S.feat.osmenu))}${setRow('Show in the share menu', 'Android share sheet and macOS Share', sw('set.sharemenu', S.set.sharemenu ?? true))}${setRow('Start when I sign in', 'Stay ready to receive in the tray or menu bar', sw('set.login', S.set.login ?? true))}${setRow('Global shortcut', 'Open Nearby from anywhere', `<kbd class="key">Ctrl+Alt+S</kbd>`)}</div>`;
   if (sec === 'notif') body = `<div class="card set">${setRow('Incoming requests', '', sw('set.notif', S.set.notif))}${setRow('Transfer finished', '', sw('set.notifDone', S.set.notifDone))}${setRow('Backup problems', '', sw('set.nbk', S.set.nbk ?? true))}${setRow('Progress in the taskbar and status bar', '', sw('set.nprog', S.set.nprog ?? true))}</div>`;
-  if (sec === 'about') body = `<div class="card set">${setRow('FluidTransfer 0.2.0', 'Up to date · checked today', `<button class="btn" data-x="toastx" data-arg="You’re on the latest version">Check for updates</button>`)}${setRow('Updates', '', selSet('updates', [['auto', 'Install automatically'], ['ask', 'Ask first'], ['off', 'Off']]))}${setRow('Source code', 'Open source on GitHub', `<button class="btn" data-x="toastx" data-arg="Opens github.com/Lin8x/FluidTransfer">Open</button>`)}${setRow('Help', '', `<button class="btn" data-x="shortcuts">Keyboard shortcuts</button>`)}</div>`;
+  if (sec === 'about') body = `<div class="card set">${setRow('FluidFiles 0.3.0', 'Up to date · checked today', `<button class="btn" data-x="toastx" data-arg="You’re on the latest version">Check for updates</button>`)}${setRow('Updates', '', selSet('updates', [['auto', 'Install automatically'], ['ask', 'Ask first'], ['off', 'Off']]))}${setRow('Source code', 'Open source on GitHub', `<button class="btn" data-x="toastx" data-arg="Opens github.com/Lin8x/FluidFiles">Open</button>`)}${setRow('Help', '', `<button class="btn" data-x="shortcuts">Keyboard shortcuts</button>`)}</div>`;
   return `<div class="setw"><nav class="setnav">${secs.map(([k, i, l]) => `<button aria-current="${k === sec}" data-x="setsec" data-arg="${k}">${ic(i)}${l}</button>`).join('')}</nav><div class="apw"><div class="aph"><h2>${(secs.find(s => s[0] === sec) || ['', '', ''])[2]}</h2></div>${body}</div></div>`;
 }
 function setupDlg() {
   const st = S.dlg.step || 0;
   const steps = [
-    `<div class="hero">${'<img src="logo.svg" alt="" width="56" height="56">'}<h3>Welcome to FluidTransfer</h3><p>One file manager for all your devices. Send, convert and back up, built in.</p></div>`,
+    `<div class="hero">${'<img src="logo.svg" alt="" width="56" height="56">'}<h3>Welcome to FluidFiles</h3><p>One file manager for all your devices. Send, convert and back up, built in.</p></div>`,
     `<h3>What do you want to use?</h3><p>You can change this later in Settings.</p><div class="fgrid">${FEATS.map(([k, i, t, d]) => `<label class="fcard"><input type="checkbox" data-x="toggle" data-arg="feat.${k}" ${S.feat[k] ? 'checked' : ''}>${ic(i)}<b>${t}</b><small>${d}</small></label>`).join('')}</div>`,
     `<h3>A few permissions</h3><p>Only what your choices need.</p><div class="card set">${[['folder', 'Files and folders', 'To show and manage your files'], ['wifi', 'Local network', 'To find your devices nearby'], ['bluetooth', 'Bluetooth', 'To find devices without Wi-Fi'], ['notifications', 'Notifications', 'To tell you when someone sends something']].map(([i, t, d], n) => setRow(`${ic(i, 'si2')} ${t}`, d, (S.dlg.ok || []).includes(n) ? `<span class="pill ok">${ic('check', 'tiny')} Allowed</span>` : `<button class="btn" data-x="perm" data-arg="${n}">Allow</button>`)).join('')}</div>`,
     `<div class="hero">${ic('check_circle', 'huge')}<h3>You’re set</h3><p>Your files are on the left. Drop files on someone in Nearby to send them.</p></div>`,
@@ -887,7 +887,7 @@ function storageHtml() {
     <div><h5>Largest files</h5><div class="card">${big.map(n => `<div class="xrow">${icon(n)}<span class="t"><b>${esc(n.name)}</b><small>${esc(pathTo(n.id).slice(1, -1).map(id => node(id).name).join(' › '))}</small></span><small class="mut">${sizeTxt(n.mb)}</small><button class="tb" data-x="reveal" data-arg="${n.id}" title="Show in folder">${ic('folder_open')}</button></div>`).join('')}</div></div></div></div>`;
 }
 function dupDlg() {
-  const groups = [['IMG_2201.jpg', ['Pictures', 'Downloads › FluidTransfer', 'Alex’s Pixel 8 › Camera'], 3.4], ['photos-2018.zip', ['Downloads', 'USB drive (E:)'], 340], ['Resume 2026.docx', ['Documents', 'Desktop'], 0.08]];
+  const groups = [['IMG_2201.jpg', ['Pictures', 'Downloads › FluidFiles', 'Alex’s Pixel 8 › Camera'], 3.4], ['photos-2018.zip', ['Downloads', 'USB drive (E:)'], 340], ['Resume 2026.docx', ['Documents', 'Desktop'], 0.08]];
   return `<div class="scrim dim" data-act="closedlg"><div class="dlg wide" data-stop><h3>Duplicates</h3><p>3 groups · 690 MB you could free. Files are compared by content, not just name.</p>
     <div class="card">${groups.map(([n, where, mb]) => `<div class="xrow head"><span class="t"><b>${esc(n)}</b><small>${where.length} copies · ${sizeTxt(mb)} each</small></span></div>${where.map((w, i) => `<label class="xrow"><input type="checkbox" ${i ? 'checked' : ''}><span class="t"><small>${esc(w)}</small></span><small class="mut">${i ? '' : 'Keep (newest)'}</small></label>`).join('')}`).join('')}</div>
     <div class="row2"><button class="btn" data-act="closedlg">Close</button><button class="btn primary" data-x="dupgo">Move checked to Trash</button></div></div></div>`;
@@ -955,7 +955,7 @@ function runBackup(id) {
 function receiveIncoming() {
   const i = S.incoming; S.incoming = null;
   const x = {id: 'x' + Date.now(), dir: 'in', who: i.from, what: i.n + ' photos', n: i.n, mb: i.mb, pct: 0, state: 'running', via: PEOPLE.find(p => p.id === i.from).via, when: NOW};
-  startXfer(x, () => { const recv = findIn(downloads, 'FluidTransfer'); i.names.forEach(nm => { const f = F(nm, i.mb / i.n, 0); index(f, null); attach(f.id, recv.id); }); toast(`Got ${i.n} photos from ${whoName(i.from)}`); if (S.set.notifDone) S.dlg = {kind: 'report', id: x.id}; });
+  startXfer(x, () => { const recv = findIn(downloads, 'FluidFiles'); i.names.forEach(nm => { const f = F(nm, i.mb / i.n, 0); index(f, null); attach(f.id, recv.id); }); toast(`Got ${i.n} photos from ${whoName(i.from)}`); if (S.set.notifDone) S.dlg = {kind: 'report', id: x.id}; });
 }
 function simIncoming() { S.incoming = {from: 'maya', n: 3, mb: 12.4, names: ['IMG_4410.jpg', 'IMG_4411.jpg', 'IMG_4415.jpg']}; }
 
@@ -978,7 +978,7 @@ function x(action, arg, el, e) {
     case 'xcancel': { const t = XF.find(q => q.id === arg); t.state = 'failed'; t.why = 'Cancelled'; break; }
     case 'xretry': { const t = XF.find(q => q.id === arg); XF.splice(XF.indexOf(t), 1); startXfer({...t, id: 'x' + Date.now(), pct: 0, state: 'running', why: null}); break; }
     case 'xreport': S.dlg = {kind: 'report', id: arg}; break;
-    case 'xshow': S.dlg = null; go({dir: findIn(downloads, 'FluidTransfer').id}); break;
+    case 'xshow': S.dlg = null; go({dir: findIn(downloads, 'FluidFiles').id}); break;
     case 'bksel': S.bk.sel = arg; break;
     case 'bknow': runBackup(arg); break;
     case 'restore': S.bk.restore = {snap: +arg, chosen: new Set()}; break;
@@ -1536,11 +1536,11 @@ sendTo = function (pid, ids, on = 'desk') {
   }
   return sendTo1(pid, ids, on);
 };
-// Receiving like AirDrop: the files fly into Downloads › FluidTransfer, then fill in with a progress bar on each icon.
+// Receiving like AirDrop: the files fly into Downloads › FluidFiles, then fill in with a progress bar on each icon.
 receiveIncoming = function () {
   const i = S.incoming; S.incoming = null;
   const from = (desk.querySelector('.notif') || desk.querySelector('.card.inc') || phone.querySelector('.card.inc'))?.getBoundingClientRect();
-  const recv = findIn(downloads, 'FluidTransfer');
+  const recv = findIn(downloads, 'FluidFiles');
   const files = i.names.map(nm => { const f = F(nm, i.mb / i.n, 0); f.dl = 0; index(f, null); attach(f.id, recv.id); return f; });
   const x = {id: 'x' + Date.now(), dir: 'in', who: i.from, what: i.n + ' photos', n: i.n, mb: i.mb, pct: 0, state: 'running', via: PEOPLE.find(p => p.id === i.from).via, when: NOW};
   XF.unshift(x);
@@ -1632,7 +1632,7 @@ act = function (a, e) {
 };
 x = (x3 => function (action, arg, el, e) {
   if (action === 'xfall') { S.menu = null; go({app: 'activity'}); return; }
-  if (action === 'xfshow') { S.menu = null; const r = findIn(downloads, 'FluidTransfer'); if (r) go({dir: r.id}); return; }
+  if (action === 'xfshow') { S.menu = null; const r = findIn(downloads, 'FluidFiles'); if (r) go({dir: r.id}); return; }
   if (action === 'bkdir') { const n = node(+arg); n.bk = bkOf(n) && bkOf(n) !== 'none' ? 'none' : 'ok'; const walk = d => (d.kids || []).forEach(k => { const c = typeof k === 'object' ? k : node(k); c.bk = n.bk; walk(c); }); walk(n); toast(n.bk === 'ok' ? `“${n.name}” is now backed up to Living-room NAS` : `Stopped backing up “${n.name}”`); return; }
   return x3(action, arg, el, e);
 })(x);
@@ -1640,7 +1640,7 @@ x = (x3 => function (action, arg, el, e) {
 const sidebar12 = sidebar;
 sidebar = function () {
   let h = sidebar12();
-  h = h.replace(/<div class="sh">FluidTransfer<\/div>[\s\S]*?(?=<div class="sh">Favourites<\/div>)/, '');
+  h = h.replace(/<div class="sh">FluidFiles<\/div>[\s\S]*?(?=<div class="sh">Favourites<\/div>)/, '');
   h = h.replace(/<div class="sh">Smart folders<\/div>[\s\S]*?(?=<div class="sh">Tags<\/div>)/, '');
   if (S.feat.send) h = h.replace('<div class="sh">Devices</div>', '<div class="sh">Devices</div>' + sideItem({nearby: true}, 'Nearby', ic('cell_tower'), '', 'nearby'));
   return h;
@@ -1721,7 +1721,7 @@ const winNew = () => S.set.os === 'win11' && S.set.winStyle !== 'classic';
 osMenuHtml = function (m) {
   const os = S.set.os, sel = [...P().sel].map(node).filter(Boolean), one = sel[0], k = one && !one.dir ? kindOf(one.name) : null;
   const r = (l, i = '', sub = false) => `<button class="mi" data-act="closemenu">${i ? ic(i) : ic('blank')}<span class="l">${l}</span>${sub ? ic('chevron_right', 'faint') : ''}</button>`;
-  const ft = S.feat.osmenu ? `<hr>${r('Send with FluidTransfer', 'ios_share', true)}${S.feat.convert ? r('Convert with FluidTransfer', 'autorenew', true) : ''}` : '';
+  const ft = S.feat.osmenu ? `<hr>${r('Send with FluidFiles', 'ios_share', true)}${S.feat.convert ? r('Convert with FluidFiles', 'autorenew', true) : ''}` : '';
   let body, title = 'System menu · ' + (os === 'win11' ? (winNew() ? 'Windows 11' : 'Windows 11, classic') : OSN[os]), cls = 'osm ' + os;
   if (winNew()) { cls += ' w11'; body = `<div class="w11top">${[['content_cut', 'Cut'], ['content_copy', 'Copy'], ['edit', 'Rename'], ['ios_share', 'Share'], ['delete', 'Delete']].map(([i, t]) => `<button class="tb" data-act="closemenu" title="${t}">${ic(i)}</button>`).join('')}</div>${r('Open', 'open_in_new')}${r('Open with', 'apps', true)}${k === 'image' ? r('Set as desktop background', 'wallpaper') + r('Rotate right', 'rotate_right') : ''}${r('Compress to…', 'folder_zip', true)}${r('Copy as path', 'content_paste_go')}${r('Properties', 'info')}${ft}<hr>${r('Show more options', 'more_horiz')}`; }
   else if (os === 'win11' || os === 'win10') body = ['Open', 'Open with ›', k === 'image' ? 'Edit with Photos' : '', 'Share', 'Give access to ›', '7-Zip ›', 'Scan with Microsoft Defender', 'Restore previous versions', 'Send to ›', 'Cut', 'Copy', 'Create shortcut', 'Delete', 'Rename', 'Properties'].filter(Boolean).map(l => r(l.replace(' ›', ''), '', l.endsWith('›'))).join('') + ft;
@@ -1776,13 +1776,13 @@ act = function (a, e) { if (a === 'sysprops') { S.menu = null; toast(`Opening ${
 const settingsHtml14 = settingsHtml;
 settingsHtml = function () {
   let h = settingsHtml14(); if ((S.setSec || 'features') !== 'integr') return h;
-  const rows = `${setRow('This computer', 'Detected automatically. Changes the system menus and windows FluidTransfer opens', selSet('os', Object.entries(OSN)))}${setRow('Right-click opens', 'You can always reach the other one from the bottom of the menu', selSet('ctx', [['app', 'FluidTransfer menu'], ['system', `The ${OSN[S.set.os]} menu`]]))}${S.set.os === 'win11' ? setRow('Windows menu style', 'Match Windows, or always show the full classic menu', selSet('winStyle', [['auto', 'Match Windows (new menu)'], ['new', 'New Windows 11 menu'], ['classic', 'Classic menu with everything']])) : ''}${setRow('Properties button opens', '', selSet('propsWhich', [['app', 'FluidTransfer Properties'], ['sys', sysProps()]]))}`;
+  const rows = `${setRow('This computer', 'Detected automatically. Changes the system menus and windows FluidFiles opens', selSet('os', Object.entries(OSN)))}${setRow('Right-click opens', 'You can always reach the other one from the bottom of the menu', selSet('ctx', [['app', 'FluidFiles menu'], ['system', `The ${OSN[S.set.os]} menu`]]))}${S.set.os === 'win11' ? setRow('Windows menu style', 'Match Windows, or always show the full classic menu', selSet('winStyle', [['auto', 'Match Windows (new menu)'], ['new', 'New Windows 11 menu'], ['classic', 'Classic menu with everything']])) : ''}${setRow('Properties button opens', '', selSet('propsWhich', [['app', 'FluidFiles Properties'], ['sys', sysProps()]]))}`;
   return h.replace('<div class="card set">', `<div class="card set">${rows}`);
 };
 
 /* ---- draft 14: archives open like folders, Open with per file and per type, Organize ---- */
 const ARCH = [['ZIP, ZIPX', 'Open, extract, create'], ['7z', 'Open, extract, create'], ['RAR, RAR5', 'Open, extract'], ['TAR, TAR.GZ, TGZ, TAR.BZ2, TAR.XZ, TAR.ZST', 'Open, extract, create'], ['GZ, BZ2, XZ, ZST, LZ4, LZMA, LZ, Z', 'Open, extract, create'], ['ISO, IMG, DMG, VHD, VHDX, WIM, SquashFS', 'Open, extract'], ['CAB, ARJ, LZH, LHA, ACE, SIT, SITX', 'Open, extract'], ['DEB, RPM, PKG, XAR, CPIO', 'Open, extract'], ['JAR, WAR, APK, EPUB, DOCX (as archives)', 'Open, extract'], ['Split archives (.001, .z01, .part1.rar)', 'Open, extract']];
-const APPS2 = {image: ['Photos', 'GIMP', 'Paint'], video: ['Films & TV', 'VLC', 'mpv'], audio: ['Media Player', 'VLC', 'Audacity'], pdf: ['Edge', 'Acrobat Reader', 'Okular'], doc: ['Word', 'LibreOffice Writer', 'Notepad'], sheet: ['Excel', 'LibreOffice Calc'], slides: ['PowerPoint', 'LibreOffice Impress'], archive: ['FluidTransfer', '7-Zip', 'WinRAR'], code: ['VS Code', 'Notepad'], data: ['VS Code', 'Notepad'], ebook: ['Books', 'Calibre'], app: ['Run it'], other: ['Notepad']};
+const APPS2 = {image: ['Photos', 'GIMP', 'Paint'], video: ['Films & TV', 'VLC', 'mpv'], audio: ['Media Player', 'VLC', 'Audacity'], pdf: ['Edge', 'Acrobat Reader', 'Okular'], doc: ['Word', 'LibreOffice Writer', 'Notepad'], sheet: ['Excel', 'LibreOffice Calc'], slides: ['PowerPoint', 'LibreOffice Impress'], archive: ['FluidFiles', '7-Zip', 'WinRAR'], code: ['VS Code', 'Notepad'], data: ['VS Code', 'Notepad'], ebook: ['Books', 'Calibre'], app: ['Run it'], other: ['Notepad']};
 S.openFile = {}; S.openType = {};
 const appsFor = n => APPS2[kindOf(n.name)] || APPS2.other;
 const openWithOf = n => S.openFile[n.id] || S.openType[extOf(n.name)] || null;
@@ -1883,7 +1883,7 @@ settingsHtml = function () {
   const types = [['jpg', 'image'], ['png', 'image'], ['heic', 'image'], ['mp4', 'video'], ['mkv', 'video'], ['mp3', 'audio'], ['flac', 'audio'], ['pdf', 'pdf'], ['docx', 'doc'], ['xlsx', 'sheet'], ['zip', 'archive'], ['7z', 'archive'], ['rar', 'archive'], ['iso', 'archive'], ['epub', 'ebook'], ['json', 'data']];
   const body = `<p class="mut">Everything opens with what ${esc(OSN[S.set.os])} picks, unless you change it here, per file type, or per file from Open with.</p>
     <div class="card set">${types.map(([e, k]) => setRow(`.${e}`, KNAME[k], `<select class="dd" data-x="owtype" data-arg="${e}">${['', ...APPS2[k]].map((a, i) => `<option value="${esc(a)}" ${(S.openType[e] || '') === a ? 'selected' : ''}>${i === 0 ? `System default (${esc(APPS2[k][0])})` : esc(a)}</option>`).join('')}</select>`)).join('')}${setRow('Other types', 'Over 400 more', `<button class="btn" data-x="toastx" data-arg="Search all file types">Show all…</button>`)}</div>
-    <h5>Archives</h5><p class="mut">Opened by FluidTransfer itself, so they work the same on every system. Open any of them like a folder.</p>
+    <h5>Archives</h5><p class="mut">Opened by FluidFiles itself, so they work the same on every system. Open any of them like a folder.</p>
     <div class="card set">${ARCH.map(([f, c]) => setRow(f, c, ic('check_circle', 'f ok'))).join('')}${setRow('Open archives like folders', 'Double-click goes inside instead of extracting', sw('set.arcFolder', S.set.arcFolder ?? true))}${setRow('After extracting', '', selSet('arcAfter', [['open', 'Open the new folder'], ['stay', 'Stay here'], ['trash', 'Move the archive to Trash']]))}</div>`;
   return h.replace(/<div class="apw"><div class="aph"><h2>[^]*$/, `<div class="apw"><div class="aph"><h2>File types</h2></div>${body}</div></div>`);
 };
