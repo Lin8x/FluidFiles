@@ -53,6 +53,7 @@ dependencies:
   image: ^4.14.0
   xml: ^7.0.1
   pointycastle: ^4.0.0
+  cryptography: ^2.9.0
 
 dev_dependencies:
   flutter_test:

@@ -13,6 +13,7 @@ system calls differ (`lib/core/platform.dart`, and `MainActivity.kt` on Android)
 | `lib/core/client.dart` | Talking to a linked device (HTTPS with its pinned certificate), and the pairing code. |
 | `lib/core/backup.dart` | The backup store: content-addressed objects plus snapshots. |
 | `lib/core/usb.dart` | USB cable transfers through adb port forwarding. |
+| `lib/core/updates.dart` | Finding, downloading and checking new versions; `pgp.dart` checks the release signature, `update_install.dart` installs. |
 | `lib/core/store.dart` | This device's identity, linked devices, settings and history. |
 | `lib/core/categories.dart` | What "Photos", "Documents" and the rest mean on each system. |
 | `lib/core/look.dart` | Everything about the look: colours, presets, icons per file type, toolbar, sidebar, shortcuts. |
@@ -77,6 +78,23 @@ folder is opened, and every few minutes) takes over changes from there.
 Safety rules: nothing happens while the folder's marker file is missing; many files gone at once are
 asked about first; a file is only made online-only after the service confirms it has that version;
 uploads compare the version there first, and by default both are kept when both changed.
+
+## Updates
+
+Once a day (and from Settings) the app asks GitHub for the latest release. A background isolate gets
+`SHA256SUMS` and `SHA256SUMS.asc`, checks the signature with the release key built into the app,
+downloads the file for this kind of install and compares its checksum. Only then is it installed:
+
+| Installed from | How it updates |
+| --- | --- |
+| AppImage | the file is replaced where it is |
+| `.tar.gz`, Windows `.zip`, `.dmg` | the new files are unpacked next to the old ones and swapped once the app is closed; if one can't be moved, all go back |
+| `.deb` | `pkexec apt-get install`, so the system asks for the password |
+| Windows installer | the new installer runs silently after the app closes; Windows may ask for permission |
+| `.apk` | Android's installer, which asks to confirm and only takes the same signing key |
+
+A small helper script waits for the app to close, finishes the job and opens it again. The names of
+the release files are part of this: old versions look for them, so don't rename them.
 
 ## Finding devices
 

@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
@@ -23,6 +22,7 @@ import 'look.dart';
 import 'onboarding.dart';
 import 'send.dart';
 import 'theme.dart';
+import 'update.dart';
 import 'widgets.dart';
 
 const _methods = [
@@ -765,83 +765,45 @@ class HistoryScreen extends StatelessWidget {
 
 // ------------------------------------------------------------------ about
 
-class AboutScreen extends StatefulWidget {
+class AboutScreen extends StatelessWidget {
   const AboutScreen({super.key});
-  @override
-  State<AboutScreen> createState() => _AboutScreenState();
-}
-
-class _AboutScreenState extends State<AboutScreen> {
-  String state = 'idle'; // idle | checking | found | none | error
-  String? latest;
-  String? notes;
-  String? url;
-
-  Future<void> _check() async {
-    setState(() => state = 'checking');
-    try {
-      final c = HttpClient()..userAgent = 'FluidFiles/$kVersion';
-      final rq = await c.getUrl(Uri.parse('https://api.github.com/repos/Lin8x/FluidFiles/releases/latest'));
-      rq.headers.set('accept', 'application/vnd.github+json');
-      final rs = await rq.close().timeout(const Duration(seconds: 10));
-      final j = jsonDecode(await rs.transform(utf8.decoder).join()) as Map;
-      c.close();
-      engine.settings.lastUpdateCheck = DateTime.now();
-      await engine.save();
-      final tag = '${j['tag_name'] ?? ''}'.replaceFirst('v', '');
-      if (tag.isEmpty) throw Exception('no release');
-      setState(() {
-        latest = tag;
-        url = j['html_url'];
-        notes = '${j['name'] ?? ''}';
-        state = _newer(tag, kVersion) ? 'found' : 'none';
-      });
-    } catch (_) {
-      setState(() => state = 'error');
-    }
-  }
-
-  bool _newer(String a, String b) {
-    List<int> v(String s) => s.split(RegExp(r'[.+-]')).take(3).map((x) => int.tryParse(x) ?? 0).toList();
-    final x = v(a), y = v(b);
-    for (var i = 0; i < 3; i++) {
-      final xi = i < x.length ? x[i] : 0, yi = i < y.length ? y[i] : 0;
-      if (xi != yi) return xi > yi;
-    }
-    return false;
-  }
 
   @override
-  Widget build(BuildContext context) {
-    final pal = context.pal;
-    final s = engine.settings;
-    final last = s.lastUpdateCheck;
-    final u = switch (state) {
-      'checking' => const Pill('Checking…', spinner: true),
-      'found' => Note(icon: Icons.system_update_rounded, title: 'Version $latest is ready', text: 'Download it from the release page. Check it with SHA256SUMS if you like.', action: 'Get it', onAction: () => launchUrl(Uri.parse(url!))),
-      'none' => const Note(icon: Icons.verified_rounded, kind: NoteKind.ok, text: 'You have the latest version.'),
-      'error' => Note(icon: Icons.cloud_off_rounded, kind: NoteKind.warn, text: 'Couldn’t check right now.', action: 'Try again', onAction: _check),
-      _ => Btn('Check for updates', kind: BtnKind.tonal, onTap: _check),
-    };
-    return Screen(
-      top: const TopBar(title: 'About and updates'),
-      body: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(0, 8, 0, 18),
-          child: Column(children: [const Logo(size: 84), const SizedBox(height: 8), Text('FluidFiles', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: pal.ink))]),
-        ),
-        Group(children: [
-          Row1(title: 'Version', trail: Text(kVersion, style: TextStyle(color: pal.mut))),
-          Row1(title: 'Last checked', trail: Text(last == null ? 'Never' : '${dayText(last)}, ${timeText(last)}', style: TextStyle(color: pal.mut))),
-          Row1(title: 'This device', sub: '${engine.settings.deviceName} · $osName · port ${engine.port}'),
-        ]),
-        u,
-        const SizedBox(height: 14),
-        Group(children: [
-          Row1(title: 'Source code', sub: 'github.com/Lin8x/FluidFiles · Apache-2.0', chevron: true, onTap: () => launchUrl(Uri.parse('https://github.com/Lin8x/FluidFiles'))),
-        ]),
-        const Sub('Checking for updates asks GitHub for the latest release. It sends nothing about you.', center: true),
-      ],
-    );
-  }
+  Widget build(BuildContext context) => Watch(
+    also: updates,
+    builder: (context) {
+      final pal = context.pal, s = engine.settings, last = s.lastUpdateCheck;
+      return Screen(
+        fill: false,
+        top: const TopBar(title: 'About and updates'),
+        body: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(0, 8, 0, 18),
+            child: Column(children: [const Logo(size: 84), const SizedBox(height: 8), Text('FluidFiles', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: pal.ink))]),
+          ),
+          Group(children: [
+            Row1(title: 'Version', trail: Text(kVersion, style: TextStyle(color: pal.mut))),
+            Row1(title: 'Last checked', trail: Text(last == null ? 'Never' : '${dayText(last)}, ${timeText(last)}', style: TextStyle(color: pal.mut))),
+            SettingRow(
+              title: 'Updates',
+              sub: s.updates == 'off' ? 'Only when you press Check for updates' : 'Looks once a day',
+              control: SelectBtn(
+                label: 'Updates',
+                value: s.updates,
+                options: const [('ask', 'Ask first'), ('auto', 'Download, then ask'), ('off', 'Off')],
+                onChanged: (v) => _set(() => s.updates = v),
+              ),
+            ),
+            Row1(title: 'This device', sub: '${s.deviceName} · $osName · port ${engine.port}'),
+          ]),
+          const UpdateStatus(),
+          const SizedBox(height: 14),
+          Group(children: [
+            Row1(title: 'Source code', sub: 'github.com/Lin8x/FluidFiles · Apache-2.0', chevron: true, onTap: () => launchUrl(Uri.parse('https://github.com/Lin8x/FluidFiles'))),
+          ]),
+          const Sub('Checking for updates asks GitHub for the latest release. It sends nothing about you.', center: true),
+        ],
+      );
+    },
+  );
 }

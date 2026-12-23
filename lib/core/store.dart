@@ -116,7 +116,11 @@ class Settings {
   ThemeSettings theme = ThemeSettings();
   bool notifyProgress = true;
   bool notifyDone = true;
-  bool checkUpdates = true;
+
+  /// New versions: ask before downloading, download first and then ask, or don't look.
+  String updates = 'ask'; // ask | auto | off
+  String? updateAsked; // the version last asked about
+  String? updatingTo; // set while installing, looked at on the next start
   DateTime? lastUpdateCheck;
   Set<String> checklist = {};
 
@@ -160,7 +164,7 @@ class Settings {
         'dup': dup, 'verify': verify, 'keepDates': keepDates, 'freeUp': freeUp, 'save': save, 'saveFolder': saveFolder,
         'autoBackup': autoBackup, 'backupPlaces': backupPlaces.map((b) => b.toJson()).toList(), 'backupCats': backupCats,
         'lastBackup': lastBackup?.toIso8601String(), 'lastBackupError': lastBackupError, 'theme': theme.toJson(),
-        'notifyProgress': notifyProgress, 'notifyDone': notifyDone, 'checkUpdates': checkUpdates,
+        'notifyProgress': notifyProgress, 'notifyDone': notifyDone, 'updates': updates, 'updateAsked': updateAsked, 'updatingTo': updatingTo,
         'lastUpdateCheck': lastUpdateCheck?.toIso8601String(), 'checklist': checklist.toList(),
         'featuresOff': featuresOff.toList(), 'fm': fm, 'backupFolders': backupFolders, 'rightClick': rightClick, 'winMenu': winMenu,
         'propsOpens': propsOpens, 'arcFolders': arcFolders, 'arcAfter': arcAfter, 'openWith': openWith, 'organize': organize,
@@ -188,7 +192,9 @@ class Settings {
     s.theme = ThemeSettings.fromJson(j['theme'] ?? const {});
     s.notifyProgress = j['notifyProgress'] ?? true;
     s.notifyDone = j['notifyDone'] ?? true;
-    s.checkUpdates = j['checkUpdates'] ?? true;
+    s.updates = j['updates'] ?? 'ask';
+    s.updateAsked = j['updateAsked'];
+    s.updatingTo = j['updatingTo'];
     s.lastUpdateCheck = j['lastUpdateCheck'] == null ? null : DateTime.tryParse(j['lastUpdateCheck']);
     s.checklist = Set<String>.from(j['checklist'] ?? const ['connect']);
     s.featuresOff = Set<String>.from(j['featuresOff'] ?? const []);

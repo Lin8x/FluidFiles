@@ -21,5 +21,6 @@ Future<void> main([List<String> args = const []]) async {
     });
     unawaited(startCloud());
     runApp(const FluidApp());
+    unawaited(startUpdates());
   }, (e, st) => debugPrint('FluidFiles: $e'));
 }

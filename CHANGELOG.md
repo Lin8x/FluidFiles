@@ -5,6 +5,14 @@ downloads are on each [release page](https://github.com/Lin8x/FluidFiles/release
 
 ## Unreleased
 
+- **Updates install from inside the app.** FluidFiles looks for a new version once a day and asks.
+  Press Update and it downloads the file for your device, checks its signature, installs it and
+  opens again. On Android, the system asks you to confirm. Settings › About and updates can
+  download it first, or turn this off.
+- 0.3.0 and older can't do this yet, so moving to this version is one last manual download.
+
+## Unreleased
+
 ## 0.3.0 (2026-12-23)
 
 FluidTransfer is now **FluidFiles**: a full file manager for Linux, Windows, macOS and Android

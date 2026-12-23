@@ -21,6 +21,7 @@ file safe: phones only install an update signed with the same key as the app the
 The **Release** workflow builds Linux (`.deb`, AppImage, `.tar.gz`), Windows (installer and
 `.zip`), macOS (`.dmg`, universal, ad-hoc signed) and Android (`.apk`), writes and signs
 `SHA256SUMS`, and publishes the release. Without the signing secrets it stops at a draft.
+Installed copies update themselves from the latest release, so publishing one offers it to everyone.
 To redo a release, run the workflow by hand with its tag. Run by hand with no tag, it only
 builds everything (Android with a throwaway key) and attaches the files to the run.
 
