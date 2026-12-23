@@ -21,7 +21,8 @@
   "screens": [
     "Shared screens on Android and desktop: connect (auto-find, QR, code, address), match code, home, send to (any linked phone or computer), what to send (categories + hand-picked folders), folder picker, transfer options, sending, receiving, done report, new-phone checklist, backup, backup places, restore (date, items, other device), settings (grouped), how to connect, look and feel, notifications, linked devices, history, about and updates",
     "Android notification shade, heads-up and status-bar progress chip; desktop progress toast; share menu; incoming transfer request",
-    "Window shapes (draft 5): one window frame at narrow tall 390x844, medium 720x900, wide 1280x800, very wide 2560x1080, short wide 844x390, very short 1280x340, or free resize; navigation is a bottom bar, rail or sidebar by CSS container queries using the breakpoints in lib/ui/layout.dart. Open with #shape=<name>."
+    "Window shapes (draft 5): one window frame at narrow tall 390x844, medium 720x900, wide 1280x800, very wide 2560x1080, short wide 844x390, very short 1280x340, or free resize; navigation is a bottom bar, rail or sidebar by CSS container queries using the breakpoints in lib/ui/layout.dart. Open with #shape=<name>.",
+    "Draft 7: Files place in every window shape (narrow tall, medium, wide, very wide, short wide, very short and free resize): places, breadcrumbs, search, list or icons, select with round ticks, selection bar, Details pane or sheet, Move-to sheet, Trash with Put back."
   ],
   "notes": [
     "Draft 1 (2026-12-10) rejected: not simple enough, UI/UX not good enough.",
@@ -32,10 +33,12 @@
     "Draft 4.1–4.2: logo options without liquid (Swap, Devices, Bridge, F monogram); no link-first step: Send finds nearby devices, a new device checks a 6-digit code once, then it's one tap; connecting by address is only a small link for other networks.",
     "Approved by Dan on 2026-12-12 (draft 4.2). Logo: Swap option in use by default; Dan has not picked between the four options yet.",
     "Built as the native Flutter screens in 0.1.0 (sources above).",
-    "Draft 5 (2026-12-21), adaptive layout, not approved yet: the layout follows the window, not the device. Six window shapes with the Material 3 window size classes (width 600 / 840 / 1600, height 480 / 360, 9:16 stays narrow); a Window shapes view with the six sizes and a free-resize frame; Home, Backup and Settings in a bottom bar (narrow tall), rail (medium, short wide, compact on very short) or sidebar (wide, very wide). Built in 0.2.0 before approval at Dan's request; the real app also shows settings list and page side by side, backup in two columns and recent transfers beside Home on very wide windows, which the mockup doesn't draw yet. Status is draft until Dan approves it; draft 4.2 stays the last approved version."
+    "Draft 5 (2026-12-21), adaptive layout, not approved yet: the layout follows the window, not the device. Six window shapes with the Material 3 window size classes (width 600 / 840 / 1600, height 480 / 360, 9:16 stays narrow); a Window shapes view with the six sizes and a free-resize frame; Home, Backup and Settings in a bottom bar (narrow tall), rail (medium, short wide, compact on very short) or sidebar (wide, very wide). Built in 0.2.0 before approval at Dan's request; the real app also shows settings list and page side by side, backup in two columns and recent transfers beside Home on very wide windows, which the mockup doesn't draw yet. Status is draft until Dan approves it; draft 4.2 stays the last approved version.",
+    "Draft 7 (2026-12-23), not approved yet: one unified app. The separate file manager (mockups/files, draft 12, built on branch feature/file-manager) is replaced by a Files place inside this app: Home, Files, Backup and Settings in the same bottom bar, rail or sidebar, in the app's own colours. Files adapts by the space it has: one pane with place chips and a bottom selection bar on narrow windows; columns and the selection bar on top from 560 px; Details beside the list when asked (760 px+); places, list and Details side by side from 980 px; wider panes with the list kept readable on very wide windows; a compact header with Details as a sheet on short windows. The same actions everywhere (Send, Copy, Move, Rename, Delete, Info; Put back in the Trash). Send from Files goes straight into the app's send flow with the files picked. Features that aren't built (convert, encrypt, automations) are left out. (The live artifact above holds a different draft 6 — a file manager tab without the window-shapes view — that was never added to this folder; draft 7 is published as its own artifact so that one isn't overwritten.)"
   ],
   "approved_artifact_version": "1797107649-8650",
   "approved": "2026-12-12",
   "version": "0.1.0",
-  "commit": "69cf7bf"
+  "commit": "69cf7bf",
+  "draft_artifact": "https://claude.ai/artifact/DRvNYRbKoPUik9fyYaHpaE"
 }

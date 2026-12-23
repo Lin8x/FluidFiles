@@ -394,3 +394,128 @@ h3{font-size:14px;font-weight:600;margin:10px 6px 8px;color:var(--p)}
   .app .foot2{padding:12px 16px 14px}
   .app .actions2{grid-template-columns:minmax(0,1fr)}
 }
+
+/* ================= draft 7: Files, one more place in the same app ================= */
+/* The app's own colours and shapes; only the arrangement follows the space it has. */
+.files{flex:1;min-height:0;display:flex;container:fm/size}
+.fwrap{flex:1;min-width:0;min-height:0;display:grid;grid-template:"main" minmax(0,1fr)/minmax(0,1fr)}
+.fplaces,.fdet{display:none}
+.fmain{grid-area:main;display:flex;flex-direction:column;min-height:0;position:relative}
+.ftop{gap:4px}
+.ftop h2{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.ib.sm{width:36px;height:36px}
+.fsearch{display:flex;align-items:center;gap:6px;height:40px;width:42px;border-radius:999px;background:var(--s1);padding:0 11px;color:var(--mut);overflow:hidden;transition:width .2s;flex:none;cursor:text}
+.fsearch:focus-within,.fsearch:has(input:not(:placeholder-shown)){width:180px}
+.fsearch input{border:0;background:none;outline:0;color:var(--ink);font:inherit;font-size:15px;width:100%;min-width:0}
+.fchips{display:flex;gap:8px;overflow-x:auto;padding:0 16px 8px;flex:none;scrollbar-width:none}
+.fchips .fpl{flex:none;border:0;display:inline-flex;align-items:center;gap:6px;height:36px;padding:0 14px;border-radius:999px;background:var(--s1);color:var(--ink);font-size:14px;font-weight:500}
+.fchips .fpl .i{font-size:18px;color:var(--mut)}
+.fchips .fpl[aria-current=true]{background:var(--pc);color:var(--on-pc)}
+.fchips .fpl[aria-current=true] .i{color:var(--p)}
+.fcrumbs{display:flex;align-items:center;gap:0;padding:0 14px 6px;flex:none;overflow-x:auto;scrollbar-width:none;color:var(--mut)}
+.fcrumbs button{border:0;background:none;color:var(--mut);font-size:13px;padding:4px 6px;border-radius:8px;white-space:nowrap}
+.fcrumbs button:last-child{color:var(--ink);font-weight:600}
+.fcrumbs .i{font-size:16px}
+.fbody{padding:0 12px 16px}
+.fhead{display:none}
+.flist{background:var(--s1);border-radius:var(--r1);overflow:hidden}
+.frow{display:flex;align-items:center;min-height:62px;padding-left:4px}
+.frow+.frow{border-top:1px solid var(--line)}
+.frow[aria-selected=true]{background:var(--pc)}
+.ftick{flex:none;width:44px;height:44px;border:0;background:none;display:grid;place-items:center;border-radius:50%;color:transparent;padding:0}
+.ftick::before{content:"";position:absolute;width:22px;height:22px;border-radius:50%;border:2px solid var(--line)}
+.ftick{position:relative}
+.ftick .i{font-size:16px;position:relative}
+.ftick[aria-pressed=true]{color:var(--on-p)}
+.ftick[aria-pressed=true]::before{background:var(--p);border-color:var(--p)}
+.fname{flex:1;min-width:0;display:flex;align-items:center;gap:12px;border:0;background:none;color:var(--ink);text-align:left;min-height:56px;padding:4px 10px 4px 2px}
+.fname .t{display:grid;min-width:0}
+.fname b{font-weight:500;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fname small{font-size:13px;color:var(--mut)}
+.fc{display:none;font-size:13px;color:var(--mut);white-space:nowrap;flex:none}
+.fic{width:36px;height:36px;display:grid;place-items:center;border-radius:10px;flex:none}
+.fic .i{font-size:28px}
+.fic.dir{color:var(--p)}
+.fic.th{background:linear-gradient(160deg,hsl(var(--h) 38% 62%),hsl(calc(var(--h) + 30) 30% 34%));color:#fff}
+.fic.th .i{font-size:18px}
+.fgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(116px,1fr));gap:8px}
+.fcell{position:relative;background:var(--s1);border-radius:var(--r2);padding:8px 6px}
+.fcell[aria-selected=true]{background:var(--pc);outline:2px solid var(--p)}
+.fcell .ftick{position:absolute;top:2px;left:2px}
+.fcell .fname{flex-direction:column;gap:6px;text-align:center;width:100%;padding:14px 2px 2px}
+.fcell .fic{width:64px;height:56px}
+.fcell .fic .i{font-size:48px}
+.fcell .fname b{font-size:13px;max-width:100%}
+.fempty{display:grid;justify-items:center;gap:6px;padding:56px 16px;color:var(--mut)}
+.fempty .i{font-size:44px}
+/* the selection bar: at the bottom on phones, over the list on wider windows */
+.fsel{position:absolute;left:12px;right:12px;bottom:12px;z-index:3;display:flex;align-items:center;gap:8px;background:var(--s2);border-radius:var(--r1);padding:6px 8px;box-shadow:0 8px 24px rgba(0,0,0,.45);flex-wrap:wrap;animation:rise .2s ease-out}
+.fsel b{font-size:14px}
+.facts{display:flex;gap:2px;overflow-x:auto;scrollbar-width:none;max-width:100%}
+.fa{border:0;background:none;color:var(--ink);display:grid;justify-items:center;gap:2px;min-width:56px;min-height:48px;padding:4px 6px;border-radius:14px;font-size:12px;font-weight:600}
+.fa .i{font-size:22px}
+.fa.primary{background:var(--p);color:var(--on-p)}
+.fa:disabled{opacity:.35}
+.fsel~.fbody{padding-bottom:110px}
+/* details */
+.fdet h4{margin:6px 0 2px;font-size:17px;text-align:center;word-break:break-word}
+.fbig{display:grid;place-items:center;min-height:120px}
+.fbig .fic{width:110px;height:96px;border-radius:18px}
+.fbig .fic .i{font-size:84px}
+.fbig>.i{font-size:72px;color:var(--p)}
+.fdet .kv{display:grid;grid-template-columns:auto 1fr;gap:8px 12px;font-size:14px;margin:14px 0}
+.fdet .kv span:nth-child(odd){color:var(--mut)}
+.fdet .kv span:nth-child(even){text-align:right}
+.fdet .kv .i{font-size:16px;vertical-align:-3px;color:var(--mut)}
+.fqa{display:flex;justify-content:center;gap:4px;flex-wrap:wrap}
+.fqa button{border:0;background:none;color:var(--ink);display:grid;justify-items:center;gap:4px;width:68px;font-size:12px;font-weight:600}
+.fqa .i{width:44px;height:44px;border-radius:50%;background:var(--s2);display:grid;place-items:center;font-size:20px}
+.fdet.insheet{display:block;margin-bottom:12px}
+
+/* medium and up (the list has room): columns, the selection bar sits on top */
+@container fm (min-width:560px){
+  .fhead{display:flex;align-items:center;gap:0;padding:0 16px 6px 52px;font-size:13px;color:var(--mut);font-weight:600}
+  .fhead .h1{flex:1}
+  .fc.size{display:block;width:96px}
+  .fhead .fc.size{display:block}
+  .frow{min-height:52px}.fname{min-height:48px}.fname small{display:none}
+  .fic{width:30px;height:30px}.fic .i{font-size:24px}
+  .fsel{position:static;margin:0 12px 8px;box-shadow:none;flex-wrap:nowrap}
+  .fsel~.fbody{padding-bottom:16px}
+  .fsearch{width:180px}
+}
+@container fm (min-width:700px){ .fc.date{display:block;width:110px} }
+@container fm (min-width:960px){ .fc.kind{display:block;width:110px} }
+/* room for the Details pane beside the list when it's asked for (medium) */
+@container fm (min-width:760px) and (min-height:440px){
+  .fwrap.info{grid-template:"main det" minmax(0,1fr)/minmax(0,1fr) 280px}
+  .fwrap.info .fdet{display:block}
+}
+/* wide: places beside the list, Details pane always there */
+@container fm (min-width:980px) and (min-height:440px){
+  .fwrap{grid-template:"pl main det" minmax(0,1fr)/200px minmax(0,1fr) 280px}
+  .fwrap.info{grid-template:"pl main det" minmax(0,1fr)/200px minmax(0,1fr) 280px}
+  .fplaces{grid-area:pl;display:flex;flex-direction:column;gap:2px;padding:12px 8px;border-right:1px solid var(--line);overflow-y:auto}
+  .fplaces .fpl{border:0;background:none;display:flex;align-items:center;gap:10px;min-height:40px;padding:0 12px;border-radius:999px;color:var(--ink);font-size:14px;text-align:left}
+  .fplaces .fpl .i{font-size:20px;color:var(--mut)}
+  .fplaces .fpl[aria-current=true]{background:var(--pc)}
+  .fplaces .fpl[aria-current=true] .i{color:var(--p)}
+  .fchips{display:none}
+  .fdet{grid-area:det;display:block;padding:16px;border-left:1px solid var(--line);overflow-y:auto}
+  .ftop .finfo{display:none}
+}
+/* very wide: wider panes, the list kept to a readable width */
+@container fm (min-width:1800px){
+  .fwrap,.fwrap.info{grid-template:"pl main det" minmax(0,1fr)/240px minmax(0,1fr) 360px}
+  .fbody,.fhead,.fsel,.fcrumbs{max-width:1200px;width:100%;margin-left:auto;margin-right:auto}
+}
+/* short: the header shrinks, places stay a chip row, Details opens as a sheet */
+@container fm (max-height:439px){
+  .ftop{min-height:44px}
+  .ftop h2{font-size:18px}
+  .fcrumbs{display:none}
+  .fchips{padding-bottom:4px}
+  .fchips .fpl{height:30px}
+  .frow{min-height:44px}.fname{min-height:40px}
+}
+@container fm (max-height:300px){ .fchips{display:none} }

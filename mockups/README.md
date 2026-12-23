@@ -10,4 +10,4 @@ If the real UI changes later, update and republish the mockup or mark it `supers
 
 | Mockup | Status | Link |
 |---|---|---|
-| [app](app/) | draft 5 (adaptive layout, 2026-12-21) awaiting approval; draft 4.2 approved 2026-12-12 | https://claude.ai/artifact/ViAV1X6QpbqpFTtRmD7ayY |
+| [app](app/) | draft 7 (Files in the same adaptive app, 2026-12-23) awaiting approval; draft 4.2 approved 2026-12-12 | https://claude.ai/artifact/ViAV1X6QpbqpFTtRmD7ayY |
