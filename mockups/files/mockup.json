@@ -31,7 +31,7 @@
  "artifact": "https://claude.ai/artifact/Li2TzZp3vLoCrQdCR8vxNe",
  "draft": "14.6",
  "approved": "2026-12-23",
- "commit": "11b6188",
+ "commit": "9dd0fac",
  "sources": [
   "lib/ui/files",
   "lib/ui/look.dart",
