@@ -4,37 +4,32 @@
 [![Release](https://img.shields.io/github/v/release/Lin8x/FluidFiles)](https://github.com/Lin8x/FluidFiles/releases/latest)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
 
-Move and back up anything between phones and computers. Like Smart Switch or Migration
-Assistant, but it works between any phone and any computer, in any direction: Android to
-Windows, Mac to Android, Linux to Linux. No account, no cloud. Your files go straight from one
-device to the other, encrypted.
+A file manager for Linux, Windows, macOS and Android that also moves files between your devices,
+backs them up and keeps cloud folders in step. The same app everywhere; its layout follows the
+window. Files go straight from one device to the other, encrypted, with no account needed.
 
-**Status:** version 0.2.0, for Linux, Windows, macOS and Android. See
-[CHANGELOG.md](CHANGELOG.md). The design is the clickable mockup in [`mockups/app/`](mockups/app/)
-(draft 4.2 approved; draft 5, the adaptive layout, awaiting approval).
+**Status:** version 0.3.0. See [CHANGELOG.md](CHANGELOG.md). It was called FluidTransfer until
+0.3.0. The design is the clickable mockup in [`mockups/files/`](mockups/files/).
 
 ## What it does
 
-- **Send** finds FluidFiles on nearby devices by itself. The first time two devices meet,
-  both show the same 6-digit code, so you know you're talking to the right one. After that
-  it's one tap.
-- **Pick what to send**: photos, videos, music, documents and downloads by category, or any
-  folders and files by hand. Drag and drop works on computers.
-- **Choose how it travels** on each send: Wi-Fi, a USB cable (with adb), or USB tethering.
-  Or set one in Settings and never be asked.
-- **Every file is checked** after it arrives (SHA-256), and broken connections pick up where
-  they stopped.
-- **Duplicates**: asked each time by default (keep both, replace, or skip), or set a rule.
-- **Back up** a phone or computer to another device or to any folder or drive. Backups are
-  incremental, keep 7 daily, 4 weekly and 6 monthly copies, and restore whole dates or single
-  items, to this device or another.
-- **Received files are sorted** into Pictures, Videos, Music and Documents, or kept in one folder.
-- **Looks the same everywhere**: the phone and computer apps share every screen. Black by
-  default, with seven themes, your own colours, light and dark wallpapers.
-- **Fits any window**: the layout follows the size of the window, not the kind of device. A
-  narrow window gets a bottom bar, a medium one a side rail, a wide one a sidebar with lists and
-  pages side by side; short and very short windows keep the content and drop the decoration.
-  Resizing keeps the open screen, the selection, the scroll position and what you typed.
+- **Files**: tabs, split view, five views, search, tags, comments, undo and a Details pane.
+- **Archives** open like folders: zip, 7z, rar, tar, iso, deb, rpm and many more.
+- **Open with** the system's choice, or an app remembered per file, file type or kind.
+- **Properties** with permissions, photo details, checksums and earlier versions. The system's own
+  Properties and right-click menu are one click away.
+- **Organize** a folder by type, month, size or tag, with a preview and undo.
+- **Send** to nearby devices. The first time, both show the same 6-digit code; after that it's one
+  tap, over Wi-Fi, a USB cable (with adb) or USB tethering. Every file is checked (SHA-256), and
+  broken connections pick up where they stopped.
+- **Cloud and backup**: accounts at Nextcloud, WebDAV, S3-compatible storage and SFTP servers show
+  as folders whose files download when opened. Backups go to another device, a drive or a cloud
+  account, incrementally: 7 daily, 4 weekly and 6 monthly.
+- **Drives and network**: drives show up as you plug them in; shared folders on your network open
+  like any other.
+- **Space** shows what fills a drive.
+- **Yours**: ten themes, every colour, icons per file type, toolbar, sidebar and shortcuts.
+- **Fits any window**, from a phone to an ultrawide monitor.
 
 ## Install
 
@@ -70,12 +65,13 @@ sha256sum --check --ignore-missing SHA256SUMS
 
 The key's fingerprint is also in [`docs/release-signing-key.asc`](docs/release-signing-key.asc).
 
-## Not in 0.2.0 yet
+## Not in 0.3.0 yet
 
+- Google Drive, OneDrive and Dropbox show as Coming soon: the app has to be registered with them.
+- On Android, network folders and SFTP accounts aren't available, and syncing and automatic backup
+  run while the app is open.
 - Contacts, messages, call logs and apps aren't moved: only files.
-- Wi-Fi Direct and hotspot connections come in a later version.
-- Backups are encrypted while they travel, not at rest on the backup drive.
-- On a phone, automatic backup runs when you open the app (once a day), not in the background.
+- Backups to a drive or device aren't encrypted there; backups to a cloud account can be.
 - iPhone and iPad aren't supported.
 
 ## How it works

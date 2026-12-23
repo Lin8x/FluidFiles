@@ -10,5 +10,5 @@ If the real UI changes later, update and republish the mockup or mark it `supers
 
 | Mockup | Status | Link |
 |---|---|---|
-| [app](app/) | draft 5 (adaptive layout, 2026-12-21) awaiting approval; draft 4.2 approved 2026-12-12 | https://claude.ai/artifact/ViAV1X6QpbqpFTtRmD7ayY |
-| [files](files/) | draft 14.4 (one adaptive app, FluidFiles) approved 2026-12-23 | https://claude.ai/artifact/Li2TzZp3vLoCrQdCR8vxNe |
+| [app](app/) | superseded by [files](files/), which is the whole app since 0.3.0 | https://claude.ai/artifact/ViAV1X6QpbqpFTtRmD7ayY |
+| [files](files/) | draft 14.6 (one adaptive app, cloud and backup) approved 2026-12-23 | https://claude.ai/artifact/Li2TzZp3vLoCrQdCR8vxNe |

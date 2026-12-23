@@ -24,5 +24,14 @@ The **Release** workflow builds Linux (`.deb`, AppImage, `.tar.gz`), Windows (in
 To redo a release, run the workflow by hand with its tag. Run by hand with no tag, it only
 builds everything (Android with a throwaway key) and attaches the files to the run.
 
+## Google Drive, OneDrive and Dropbox
+
+Each needs the app registered with it. The IDs aren't secret; pass them to every `flutter build` with
+`--dart-define`: `FF_GOOGLE_CLIENT_ID` (and `FF_GOOGLE_CLIENT_SECRET`, which Google gives desktop apps
+too), `FF_MS_CLIENT_ID`, `FF_DROPBOX_APP_KEY`. Redirects to allow: `http://127.0.0.1` (Google),
+`http://localhost` (Microsoft), `http://localhost:53682/` (Dropbox), and
+`io.github.lin8x.fluidtransfer:/oauth2redirect` for Android. Without its ID a service shows as
+Coming soon. None of the three has been tried with a real account yet.
+
 The macOS app isn't notarized: that needs an Apple Developer ID. Once there is one, add
 `codesign` with it and `xcrun notarytool` to the macos job.
