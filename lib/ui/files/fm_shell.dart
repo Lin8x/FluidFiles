@@ -1120,19 +1120,25 @@ class FileManagerState extends State<FileManager> implements FmHost, SidebarHost
         border: Border(bottom: BorderSide(color: c.line)),
       ),
       // With many buttons on a narrow window the left ones scroll; More always shows.
-      child: Row(
-        children: [
-          Expanded(
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(mainAxisSize: MainAxisSize.min, spacing: 3, children: left),
+      child: LayoutBuilder(
+        builder: (context, box) => Row(
+          children: [
+            Expanded(
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(mainAxisSize: MainAxisSize.min, spacing: 3, children: left),
+                ),
               ),
             ),
-          ),
-          Row(mainAxisSize: MainAxisSize.min, children: right),
-        ],
+            // With very large text on a small phone they shrink a little instead of being cut off.
+            ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: box.maxWidth * .72),
+              child: FittedBox(fit: BoxFit.scaleDown, child: Row(mainAxisSize: MainAxisSize.min, children: right)),
+            ),
+          ],
+        ),
       ),
     );
   }
