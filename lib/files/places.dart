@@ -3,7 +3,6 @@ import 'dart:isolate';
 
 import 'package:path/path.dart' as p;
 
-import '../core/platform.dart';
 import 'apps.dart';
 
 /// Android's shared storage: what a person thinks of as the phone's files.
@@ -40,73 +39,6 @@ Map<String, String> userDirs({String? home}) {
     }
   } catch (_) {}
   return out;
-}
-
-/// A drive or volume to show under Drives.
-class Drive {
-  final String name;
-  final String path;
-  final int total; // bytes, -1 when unknown
-  final int free;
-  final bool removable;
-  const Drive(this.name, this.path, this.total, this.free, {this.removable = false});
-
-  double get usedFraction => total <= 0 ? 0 : ((total - free) / total).clamp(0, 1);
-}
-
-/// Mounted drives: the system drive plus removable and extra ones.
-Future<List<Drive>> listDrives() async {
-  try {
-    if (Platform.isWindows) {
-      final out = <Drive>[];
-      for (var c = 'C'.codeUnitAt(0); c <= 'Z'.codeUnitAt(0); c++) {
-        final root = '${String.fromCharCode(c)}:\\';
-        if (await Directory(root).exists()) out.add(Drive('Local Disk (${String.fromCharCode(c)}:)', root, -1, -1, removable: c > 'C'.codeUnitAt(0)));
-      }
-      return out;
-    }
-    if (Platform.isAndroid) {
-      final out = [Drive('Internal storage', androidRoot, -1, await Sys.freeSpace(androidRoot))];
-      // SD cards and USB drives are /storage/XXXX-XXXX.
-      try {
-        for (final d in Directory('/storage').listSync().whereType<Directory>()) {
-          if (RegExp(r'^[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}$').hasMatch(p.basename(d.path))) out.add(Drive('SD card', d.path, -1, await Sys.freeSpace(d.path), removable: true));
-        }
-      } catch (_) {}
-      return out;
-    }
-    final paths = <String>['/'];
-    if (Platform.isMacOS) {
-      await for (final e in Directory('/Volumes').list()) {
-        if (e is Directory || e is Link) paths.add(e.path);
-      }
-    } else {
-      for (final l in await File('/proc/mounts').readAsLines()) {
-        final cols = l.split(' ');
-        if (cols.length < 3) continue;
-        final m = cols[1].replaceAll(r'\040', ' ');
-        if (m.startsWith('/media/') || m.startsWith('/run/media/') || (m.startsWith('/mnt/') && m.split('/').length == 3)) paths.add(m);
-      }
-    }
-    final df = await Process.run('df', ['-Pk', ...paths]);
-    final rows = (df.stdout as String).trim().split('\n').skip(1).toList();
-    final out = <Drive>[];
-    for (final (i, path) in paths.indexed) {
-      var total = -1, free = -1;
-      if (i < rows.length) {
-        final c = rows[i].split(RegExp(r'\s+'));
-        if (c.length >= 4) {
-          total = (int.tryParse(c[1]) ?? -1) * 1024;
-          free = (int.tryParse(c[3]) ?? -1) * 1024;
-        }
-      }
-      final name = path == '/' ? (Platform.isMacOS ? 'Macintosh HD' : 'File system') : p.basename(path);
-      out.add(Drive(name, path, total, free, removable: path != '/'));
-    }
-    return out;
-  } catch (_) {
-    return [Drive(Platform.isWindows ? 'Local Disk (C:)' : 'File system', Platform.isWindows ? 'C:\\' : '/', -1, -1)];
-  }
 }
 
 /// The newest files in the usual folders, for systems without a list of recently used files.
