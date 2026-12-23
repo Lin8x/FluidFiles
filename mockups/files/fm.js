@@ -2148,9 +2148,9 @@ const PROV = {
 const ptile = (p, big) => `<span class="ptile ${big ? 'lg' : ''}" style="--pc:${PROV[p][1]}">${PROV[p][2]}</span>`;
 function cloudRoot(name, kids) { const n = D(name, kids, 1, {cloud: true}); index(n, null); return n; }
 const CLOUD = [
-  {id: 'gd', prov: 'gdrive', label: 'Personal', used: 61, total: 100, mode: 'ondemand', root: cloudRoot('Google Drive', [D('My Drive', [D('Taxes 2026', [F('W-2.pdf', 0.4, 9), F('receipts.xlsx', 0.2, 4)]), D('Photos backup', [F('IMG_2201.heic', 3.1, 2), F('IMG_2202.heic', 2.9, 2)]), F('Resume.docx', 0.1, 20), F('Trip plan.gdoc', 0.01, 1)]), D('Shared with me', [F('Wedding photos.zip', 840, 30), F('Band setlist.pdf', 0.3, 6)]), D('Computers', [D('This computer', [])])])},
-  {id: 'od', prov: 'onedrive', label: 'Work', used: 412, total: 1024, mode: 'mirror', root: cloudRoot('OneDrive', [D('Documents', [F('Q4 report.pptx', 18, 1), F('Budget.xlsx', 1.2, 2)]), D('Desktop', [F('notes.txt', 0.01, 0)]), D('Shared', [F('Team roadmap.docx', 0.6, 5)])])},
-  {id: 'db', prov: 'dropbox', label: 'Personal', used: 1.6, total: 2, mode: 'ondemand', root: cloudRoot('Dropbox', [D('Camera Uploads', [F('2026-12-20 18.04.jpg', 4.2, 3)]), D('Music projects', [F('mix-v3.wav', 92, 7)])])},
+  {id: 'gd', prov: 'gdrive', label: 'Personal', email: 'alex.rivera@gmail.com', used: 61, total: 100, mode: 'ondemand', root: cloudRoot('Google Drive', [D('My Drive', [D('Taxes 2026', [F('W-2.pdf', 0.4, 9), F('receipts.xlsx', 0.2, 4)]), D('Photos backup', [F('IMG_2201.heic', 3.1, 2), F('IMG_2202.heic', 2.9, 2)]), F('Resume.docx', 0.1, 20), F('Trip plan.gdoc', 0.01, 1)]), D('Shared with me', [F('Wedding photos.zip', 840, 30), F('Band setlist.pdf', 0.3, 6)]), D('Computers', [D('This computer', [])])])},
+  {id: 'od', prov: 'onedrive', label: 'Work', email: 'alex.rivera@northwind.com', used: 412, total: 1024, mode: 'mirror', root: cloudRoot('OneDrive', [D('Documents', [F('Q4 report.pptx', 18, 1), F('Budget.xlsx', 1.2, 2)]), D('Desktop', [F('notes.txt', 0.01, 0)]), D('Shared', [F('Team roadmap.docx', 0.6, 5)])])},
+  {id: 'db', prov: 'dropbox', label: 'Personal', email: 'alex.rivera@gmail.com', used: 1.6, total: 2, mode: 'ondemand', root: cloudRoot('Dropbox', [D('Camera Uploads', [F('2026-12-20 18.04.jpg', 4.2, 3)]), D('Music projects', [F('mix-v3.wav', 92, 7)])])},
 ];
 const cloudOf = id => { const top = pathTo(id)[0]; return CLOUD.find(c => c.root.id === top); };
 S.cOpen = {gd: true}; S.cTab = 'up'; S.cFilter = 'all'; S.upPaused = false; S.upLimit = 0; S.cAdv = {};
@@ -2164,7 +2164,7 @@ const UPQ = [
   {id: 'u7', file: 'Resume.docx', acct: 'gd', mb: 0.1, pct: 100, state: 'done', from: 'My Drive', when: NOW - 0.01 * DAY},
   {id: 'u8', file: 'Phone photos and videos', acct: 'nas', mb: 380, pct: 100, state: 'done', from: 'Backup plan', backup: true, when: NOW - 0.25 * DAY},
 ];
-const acctName = a => a === 'nas' ? 'Living-room NAS' : (c => `${PROV[c.prov][0]} · ${c.label}`)(CLOUD.find(c => c.id === a));
+const acctName = a => a === 'nas' ? 'Living-room NAS' : (c => `${PROV[c.prov][0]} · ${c.email}`)(CLOUD.find(c => c.id === a));
 const acctTile = a => a === 'nas' ? `<span class="ptile" style="--pc:#2fa36b">${ic('dns')}</span>` : ptile(CLOUD.find(c => c.id === a).prov);
 const upLive = () => UPQ.filter(u => u.state === 'run' || u.state === 'wait' || u.state === 'pause');
 const upLeft = () => upLive().reduce((s, u) => s + u.mb * (100 - u.pct) / 100, 0);
@@ -2207,7 +2207,7 @@ function cloudPop() {
   const head = live.length ? (S.upPaused ? `Paused · ${live.length} waiting` : `Uploading ${live.length} · ${sizeTxt(upLeft())} left · ${etaTxt(upLeft())}`) : fail.length ? `${fail.length} couldn’t upload` : 'Everything is up to date';
   return `<div class="scrim" data-act="closemenu"></div><div class="menu xfp cpop" style="left:${m.x}px;top:${m.y}px">
     <div class="xfh"><b>${head}</b><span class="grow"></span><button class="tb sm" data-x="uppauseall" title="${S.upPaused ? 'Resume all' : 'Pause all'}">${ic(S.upPaused ? 'play_arrow' : 'pause')}</button><button class="tb sm" data-x="cgo" data-arg="accts" title="Accounts and settings">${ic('settings')}</button></div>
-    <div class="cacc">${CLOUD.map(c => `<button class="cac" data-x="cgoacct" data-arg="${c.id}" title="${esc(PROV[c.prov][0])} · ${esc(c.label)}">${ptile(c.prov)}<span class="meter"><i style="width:${c.used / c.total * 100}%"></i></span></button>`).join('')}</div>
+    <div class="cacc">${CLOUD.map(c => `<button class="cac" data-x="cgoacct" data-arg="${c.id}" title="${esc(PROV[c.prov][0])} · ${esc(c.email)} · ${c.used} of ${c.total} GB">${ptile(c.prov)}<span class="meter"><i style="width:${c.used / c.total * 100}%"></i></span></button>`).join('')}</div>
     ${list.map(u => upRow(u, false)).join('')}
     <div class="xff"><button class="lnk" data-x="cgo" data-arg="up">See all uploads</button></div></div>`;
 }
@@ -2224,7 +2224,7 @@ function cloudHtml() {
       ${groups.length ? groups.map(([a, us]) => `<h5>${esc(acctName(a))}</h5><div class="card">${us.map(u => upRow(u, true)).join('')}</div>`).join('') : `<div class="card empty1">${ic('cloud_done')} Nothing here</div>`}`;
   } else if (tab === 'accts') {
     body = `<div class="cgrid">${CLOUD.map(c => { const a = S.cAdv[c.id]; return `<div class="card cacct">
-      <div class="bkh">${ptile(c.prov, true)}<div class="t"><b>${esc(PROV[c.prov][0])}</b><small>${esc(c.label)} account</small></div><button class="btn" data-go='${JSON.stringify({dir: c.root.id})}'>${ic('folder_open')} Open</button></div>
+      <div class="bkh">${ptile(c.prov, true)}<div class="t"><b>${esc(PROV[c.prov][0])} · ${esc(c.label)}</b><small>${esc(c.email)}</small></div><button class="btn" data-go='${JSON.stringify({dir: c.root.id})}'>${ic('folder_open')} Open</button></div>
       <div class="cuse"><span class="meter"><i style="width:${c.used / c.total * 100}%"></i></span><small>${c.used} GB of ${c.total >= 1024 ? c.total / 1024 + ' TB' : c.total + ' GB'} used</small></div>
       ${setRow('Keep files', c.mode === 'mirror' ? 'Every file is also on this computer' : 'Files download when you open them', `<select class="dd" data-x2="cmode" data-arg="${c.id}"><option value="ondemand" ${c.mode === 'ondemand' ? 'selected' : ''}>When opened</option><option value="mirror" ${c.mode === 'mirror' ? 'selected' : ''}>Always on this computer</option><option value="up" ${c.mode === 'up' ? 'selected' : ''}>Upload only</option></select>`)}
       <button class="adv" data-x="cadv" data-arg="${c.id}" aria-expanded="${!!a}">${ic(a ? 'expand_less' : 'expand_more')} Advanced</button>
@@ -2239,7 +2239,7 @@ function addAcctDlg() {
   const d = S.dlg;
   if (d.step === 'sign') return `<div class="scrim dim" data-act="closedlg"><div class="dlg" data-stop><h3>${ptile(d.prov)} ${esc(PROV[d.prov][0])}</h3><p>${['s3', 'webdav', 'sftp'].includes(d.prov) ? 'Enter the server details.' : 'Your browser opens so you can sign in. FluidFiles never sees your password.'}</p>
     ${['s3', 'webdav', 'sftp'].includes(d.prov) ? `<input class="inp" placeholder="${d.prov === 's3' ? 'Endpoint, e.g. s3.us-west-004.backblazeb2.com' : d.prov === 'sftp' ? 'sftp://me@server' : 'https://cloud.example.com/remote.php/dav'}"><input class="inp" placeholder="${d.prov === 's3' ? 'Access key ID' : 'User name'}"><input class="inp" type="password" placeholder="${d.prov === 's3' ? 'Secret key' : 'Password'}">` : ''}
-    <input class="inp" placeholder="Name in the sidebar (e.g. Work)" id="caname">
+    ${['s3', 'webdav', 'sftp'].includes(d.prov) ? '' : `<div class="cpick"><small>Signed in as</small>${(d.prov === 'gdrive' || d.prov === 'dropbox' ? ['alex.rivera@gmail.com', 'alex.school@gmail.com'] : ['alex.rivera@northwind.com', 'alex.rivera@outlook.com']).map((m, i) => `<label class="pchk"><input type="radio" name="cem" value="${m}" ${i === 0 ? 'checked' : ''}> ${m}</label>`).join('')}<label class="pchk"><input type="radio" name="cem" value=""> Use another account…</label></div>`}<input class="inp" placeholder="Nickname in the sidebar (optional, e.g. School)" id="caname">
     <div class="row2"><button class="btn" data-x="caddacct">Back</button><button class="btn primary" data-x="caddgo" data-arg="${d.prov}">${['s3', 'webdav', 'sftp'].includes(d.prov) ? 'Connect' : 'Sign in'}</button></div></div></div>`;
   return `<div class="scrim dim" data-act="closedlg"><div class="dlg wide" data-stop><h3>Add an account</h3><p>Each account gets its own place in the sidebar. You can add the same service more than once.</p>
     <div class="pgrid">${Object.keys(PROV).map(p => `<button class="pcard" data-x="cprov" data-arg="${p}">${ptile(p, true)}<span>${esc(PROV[p][0])}</span></button>`).join('')}</div>
@@ -2261,7 +2261,7 @@ sidebar = function () {
   const sec = `<div class="sh shx">Cloud and backup<button class="shbtn on" data-act="cloudpop" title="Uploads">${ic(live ? 'cloud_sync' : 'cloud_done')}</button></div>`
     + sideItem({app: 'cloud'}, 'Uploads and backup', ic('cloud_upload'), live ? `<span class="badge">${live}</span>` : PLANS.some(b => b.state === 'warn') ? '<span class="dot warn" title="A backup needs attention"></span>' : '')
     + CLOUD.map(c => { const o = S.cOpen[c.id], cur = P().loc.dir && cloudOf(P().loc.dir) === c;
-      return `<div class="cgrp ${o ? 'open' : ''}"><button class="si cacc1 ${cur && !o ? 'curp' : ''}" aria-current="${P().loc.dir === c.root.id}" data-go='${JSON.stringify({dir: c.root.id})}' data-drop="dir:${c.root.id}" title="${esc(PROV[c.prov][0])} · ${esc(c.label)}">${ptile(c.prov)}<span class="n">${esc(PROV[c.prov][0])}<small> ${esc(c.label)}</small></span><span class="chev" data-x="cfold" data-arg="${c.id}" title="${o ? 'Fold' : 'Unfold'}">${ic('chevron_right')}</span></button>${o ? `<div class="ckids">${c.root.kids.filter(k => k.dir).map(k => sideItem({dir: k.id}, k.name, ic(k.name === 'Shared with me' || k.name === 'Shared' ? 'folder_shared' : k.name === 'Computers' ? 'devices' : 'folder'), '', 'dir:' + k.id, 'ck')).join('')}</div>` : ''}</div>`; }).join('')
+      return `<div class="cgrp ${o ? 'open' : ''}"><button class="si cacc1 ${cur && !o ? 'curp' : ''}" aria-current="${P().loc.dir === c.root.id}" data-go='${JSON.stringify({dir: c.root.id})}' data-drop="dir:${c.root.id}" title="${esc(PROV[c.prov][0])} · ${esc(c.label)} · ${esc(c.email)}">${ptile(c.prov)}<span class="n">${esc(c.label === 'Personal' || c.label === 'Work' || !c.label ? PROV[c.prov][0].split(' (')[0] : c.label)}<small>${esc(c.email)}</small></span><span class="chev" data-x="cfold" data-arg="${c.id}" title="${o ? 'Fold' : 'Unfold'}">${ic('chevron_right')}</span></button>${o ? `<div class="ckids">${c.root.kids.filter(k => k.dir).map(k => sideItem({dir: k.id}, k.name, ic(k.name === 'Shared with me' || k.name === 'Shared' ? 'folder_shared' : k.name === 'Computers' ? 'devices' : 'folder'), '', 'dir:' + k.id, 'ck')).join('')}</div>` : ''}</div>`; }).join('')
     + `<button class="si" data-x="caddacct">${ic('add')}<span class="n">Add account</span></button>`;
   return h.replace(/<div class="sh[^"]*">Drives/, m => sec + m);
 };
@@ -2284,9 +2284,9 @@ x = (x145 => function (action, arg, el, e) {
     case 'upshow': S.menu = null; if (arg === 'nas') go({dir: nas.id}); else go({dir: CLOUD.find(c => c.id === arg).root.id}); return;
     case 'caddacct': S.menu = null; S.dlg = {kind: 'cacct'}; return;
     case 'cprov': if (arg === 'rclone') { S.dlg = null; toast('Found 3 remotes in rclone.conf: added b2-photos, gdrive-work and nextcloud'); return; } S.dlg = {kind: 'cacct', step: 'sign', prov: arg}; return;
-    case 'caddgo': { const label = (document.getElementById('caname')?.value || '').trim() || 'Personal'; const id = 'c' + Date.now(); CLOUD.push({id, prov: arg, label, used: 0.2, total: 15, mode: 'ondemand', root: cloudRoot(PROV[arg][0].split(' (')[0], [D('Files', [])])}); S.cOpen[id] = true; S.dlg = null; toast(`${PROV[arg][0]} (${label}) added`); return; }
+    case 'caddgo': { const label = (document.getElementById('caname')?.value || '').trim() || 'Personal', email = desk.querySelector('input[name=cem]:checked')?.value || (document.querySelector('.dlg .inp[placeholder*="User"],.dlg .inp[placeholder*="Access"]')?.value) || 'alex.new@gmail.com'; const id = 'c' + Date.now(); CLOUD.push({id, prov: arg, label, email, used: 0.2, total: 15, mode: 'ondemand', root: cloudRoot(PROV[arg][0].split(' (')[0], [D('Files', [])])}); S.cOpen[id] = true; S.dlg = null; toast(`${PROV[arg][0]} · ${email} added`); return; }
     case 'cverify': toast('Checking every file against the cloud… all 1,284 match'); return;
-    case 'csignout': { const i = CLOUD.findIndex(c => c.id === arg); const c = CLOUD[i]; CLOUD.splice(i, 1); toast(`Signed out of ${PROV[c.prov][0]} · files stay in the cloud`); return; }
+    case 'csignout': { const i = CLOUD.findIndex(c => c.id === arg); const c = CLOUD[i]; CLOUD.splice(i, 1); toast(`Signed out of ${c.email} on ${PROV[c.prov][0]} · files stay in the cloud`); return; }
     case 'csel': toast('Choose folders: pick which cloud folders sync to this computer'); return;
   }
   return x145(action, arg, el, e);
