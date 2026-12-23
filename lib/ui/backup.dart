@@ -3,10 +3,12 @@ import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 
 import '../app.dart';
+import '../cloud/service.dart' show CloudAccount;
 import '../core/backup.dart';
 import '../core/categories.dart';
 import '../core/store.dart';
 import '../core/util.dart';
+import 'files/fm_cloud.dart' show CloudTile;
 import 'layout.dart';
 import 'send.dart';
 import 'theme.dart';
@@ -173,6 +175,14 @@ class _PlacesSheetState extends State<_PlacesSheet> {
             sub: has(peer.id) ? 'In use · encrypted on the way' : 'A linked ${peer.kind}',
             trail: Icon(has(peer.id) ? Icons.check_circle_rounded : Icons.add_rounded, color: has(peer.id) ? pal.aq : pal.mut),
             onTap: () => toggle(BackupPlace('device', peer.id, peer.name)),
+          ),
+        for (final a in engine.settings.feature('cloud') ? cloud.accounts : const <CloudAccount>[])
+          Row1(
+            lead: CloudTile(a.kind, size: 26),
+            title: '${a.name} · ${a.email}',
+            sub: has(a.id) ? 'In use${a.encrypt ? ' · encrypted' : ''}' : 'A folder of its own there, “FluidFiles Backups”',
+            trail: Icon(has(a.id) ? Icons.check_circle_rounded : Icons.add_rounded, color: has(a.id) ? pal.aq : pal.mut),
+            onTap: () => toggle(BackupPlace('cloud', a.id, '${a.name} · ${a.email}')),
           ),
         for (final f in folders)
           Row1(icon: Icons.folder_rounded, title: f.name, sub: 'In use · ${f.id}', trail: Icon(Icons.check_circle_rounded, color: pal.aq), onTap: () => toggle(f)),

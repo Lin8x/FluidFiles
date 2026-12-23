@@ -130,6 +130,7 @@ extension FmMenus on FileManagerState {
         MenuSpec('Copy path', icon: Icons.link_rounded, onTap: copyPath),
       ]);
     }
+    if (it.online && cloud.find(it.path) != null) return _onlineMenu(it, at);
     final apps = one ? await _appsSoon(it) : const <AppRef>[];
     if (!mounted) return;
     final arc = one && !it.isDir && isArchiveName(it.name);
@@ -171,6 +172,7 @@ extension FmMenus on FileManagerState {
           MenuSpec('See what takes space', icon: Icons.donut_large_rounded, onTap: () => openSpace(it.path)),
           if (!Platform.isAndroid) MenuSpec('Open terminal here', icon: Icons.terminal_rounded, shortcut: _k('terminal'), onTap: terminal),
         ],
+        ..._cloudItems(it),
         ..._tail(at),
       ],
     );

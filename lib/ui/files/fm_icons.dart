@@ -74,7 +74,7 @@ class FileIcon extends StatelessWidget {
     // An icon picked for this file type wins over everything, thumbnails too.
     if (!FmLook.system || !item.isDir && look.ext.containsKey(item.ext)) return fallback;
     final Widget sys = look.icons != 'auto' ? fallback : _SystemIcon(item: item, size: size, fallback: fallback);
-    if (item.isDir || item.archive != null || !look.thumbs) return sys;
+    if (item.isDir || item.online || item.archive != null || !look.thumbs) return sys;
     final k = item.kind;
     if (k == Kind.image && drawable.contains(item.ext) && item.size > 0 && item.size < maxThumbSource) {
       return _fileImage(item.path, size, sys, video: false);

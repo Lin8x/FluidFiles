@@ -35,6 +35,7 @@ void main() {
     for (final e in [a, b]) {
       e.settings.save = 'one';
       e.settings.saveFolder = p.join(tmp.path, 'recv-${e.settings.deviceName}');
+      e.backupHomeForTest = p.join(tmp.path, 'backups-${e.settings.deviceName}');
     }
     // Bravo says yes to pairing when asked.
     b.addListener(() {

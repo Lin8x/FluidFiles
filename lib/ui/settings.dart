@@ -17,7 +17,7 @@ import '../files/kinds.dart';
 import '../files/organize.dart';
 import '../files/places.dart';
 import '../files/system.dart';
-import 'backup.dart';
+import 'files/fm_cloud.dart' show BackupMoved;
 import 'layout.dart';
 import 'look.dart';
 import 'onboarding.dart';
@@ -44,7 +44,7 @@ class SettingsSection {
 
 final settingsSections = <SettingsSection>[
   SettingsSection('features', 'Features', Icons.toggle_on_outlined, () => const FeaturesScreen()),
-  SettingsSection('backup', 'Backup', Icons.backup_outlined, () => const BackupScreen(), feature: 'backup'),
+  SettingsSection('backup', 'Backup', Icons.backup_outlined, () => const BackupMoved(), feature: 'backup'),
   SettingsSection('devices', 'Your devices', Icons.devices_rounded, () => const DevicesScreen()),
   SettingsSection('auto', 'Automations', Icons.bolt_rounded, () => const AutomationsScreen(), feature: 'auto'),
   SettingsSection('receive', 'Receiving', Icons.download_rounded, () => const ReceivingScreen()),
@@ -590,6 +590,7 @@ class FeaturesScreen extends StatelessWidget {
   static const features = [
     ('send', 'Send and receive', 'Nearby, Share and dropping files on a device', Icons.cell_tower_rounded),
     ('backup', 'Backup', 'Back up folders and phones, and see earlier versions', Icons.backup_rounded),
+    ('cloud', 'Cloud accounts', 'Nextcloud, S3, SFTP and others, synced with a folder here', Icons.cloud_rounded),
     ('auto', 'Automations', 'Folders that keep themselves organized', Icons.bolt_rounded),
     ('osmenu', 'System menus', '“Show more options” opens the system’s own menu', Icons.ads_click_rounded),
   ];

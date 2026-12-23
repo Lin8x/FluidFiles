@@ -21,6 +21,7 @@ IconData locIcon(Loc l) => switch (l.kind) {
     'network' => Icons.lan_rounded,
     'pc' => Icons.computer_rounded,
     'space' => Icons.donut_large_rounded,
+    'cloud' => Icons.cloud_rounded,
     _ => Icons.devices_other_rounded,
   },
   _ => Icons.folder_rounded,
@@ -664,8 +665,11 @@ String fileSizeShort(int b) {
 class BottomNav extends StatelessWidget {
   final FmController ctl;
   final bool nearby, placesOpen;
+
+  /// Null hides the Cloud tab; true puts a dot on it, while something uploads.
+  final bool? cloudBusy;
   final VoidCallback onPlaces;
-  const BottomNav({super.key, required this.ctl, required this.nearby, required this.placesOpen, required this.onPlaces});
+  const BottomNav({super.key, required this.ctl, required this.nearby, required this.placesOpen, required this.onPlaces, this.cloudBusy});
 
   @override
   Widget build(BuildContext context) {
@@ -673,7 +677,7 @@ class BottomNav extends StatelessWidget {
     final l = ctl.pane.loc;
     final tiny = context.fit.tiny;
     final files = l.isDir || l.isArc || l.kind == 'trash' || const {'network', 'pc', 'space', 'activity'}.contains(l.app) || (l.app?.startsWith('device:') ?? false);
-    Widget item(IconData off, IconData on, String label, bool here, VoidCallback tap) => Expanded(
+    Widget item(IconData off, IconData on, String label, bool here, VoidCallback tap, {bool dot = false}) => Expanded(
       child: Semantics(
         button: true,
         selected: here,
@@ -689,7 +693,7 @@ class BottomNav extends StatelessWidget {
                 duration: context.layoutAnim,
                 padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 3),
                 decoration: BoxDecoration(color: here ? c.sel : Colors.transparent, borderRadius: BorderRadius.circular(14)),
-                child: Icon(here ? on : off, size: 22, color: here ? c.acc : c.mut),
+                child: Badge(isLabelVisible: dot, smallSize: 7, backgroundColor: c.acc, child: Icon(here ? on : off, size: 22, color: here ? c.acc : c.mut)),
               ),
               if (!tiny) ...[
                 const SizedBox(height: 2),
@@ -720,6 +724,7 @@ class BottomNav extends StatelessWidget {
             item(Icons.folder_outlined, Icons.folder_rounded, 'Files', files && !placesOpen, onPlaces),
             item(Icons.schedule_rounded, Icons.schedule_rounded, 'Recent', l == const Loc.recent(), () => ctl.go(const Loc.recent())),
             if (nearby) item(Icons.cell_tower_rounded, Icons.cell_tower_rounded, 'Nearby', l == const Loc.app('nearby'), () => ctl.go(const Loc.app('nearby'))),
+            if (cloudBusy case final busy?) item(Icons.cloud_outlined, Icons.cloud_rounded, 'Cloud', l == const Loc.app('cloud'), () => ctl.go(const Loc.app('cloud')), dot: busy),
             item(Icons.settings_outlined, Icons.settings_rounded, 'Settings', l == const Loc.app('settings'), () => ctl.go(const Loc.app('settings'))),
           ],
         ),

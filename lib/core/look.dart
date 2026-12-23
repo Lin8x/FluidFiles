@@ -67,6 +67,7 @@ const toolbarButtons = <String, String>{
   'new': 'New',
   'share': 'Share',
   'transfers': 'Transfers',
+  'cloud': 'Cloud and backup',
   'sort': 'Sort',
   'view': 'View',
   'details': 'Details pane',
@@ -78,8 +79,8 @@ const toolbarButtons = <String, String>{
   'organize': 'Organize',
   'split': 'Split view',
 };
-const defaultToolbar = {'new', 'share', 'transfers', 'sort', 'view', 'details'};
-const sidebarSections = {'fav': 'Favourites', 'devices': 'Devices', 'drives': 'Drives', 'network': 'Network'};
+const defaultToolbar = {'new', 'share', 'transfers', 'cloud', 'sort', 'view', 'details'};
+const sidebarSections = {'fav': 'Favourites', 'devices': 'Devices', 'cloud': 'Cloud and backup', 'drives': 'Drives', 'network': 'Network'};
 const detailColumns = {'date': 'Date modified', 'size': 'Size', 'kind': 'Kind', 'status': 'Status'};
 
 /// How the app looks: a preset, what was changed on top of it, and which parts show.

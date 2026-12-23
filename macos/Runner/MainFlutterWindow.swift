@@ -1,5 +1,8 @@
 import Cocoa
 import FlutterMacOS
+import NetFS
+import Security
+import UniformTypeIdentifiers
 
 class MainFlutterWindow: NSWindow {
   private var shell: ShellIntegration?
@@ -45,6 +48,12 @@ class ShellIntegration: NSObject {
       case "openWith":
         self.openWith(
           args["path"] as? String ?? "", app: args["app"] as? String ?? "", result: result)
+      case "netMount":
+        self.netMount(args, result: result)
+      case "keySave":
+        result(self.keySave(args))
+      case "keyFind":
+        result(self.keyFind(args))
       default:
         result(FlutterMethodNotImplemented)
       }
@@ -113,15 +122,83 @@ class ShellIntegration: NSObject {
   }
 
   private func defaultApp(_ path: String) -> [[String: String]] {
-    guard let app = NSWorkspace.shared.urlForApplication(toOpen: URL(fileURLWithPath: path))
-    else { return [] }
-    return [entry(app)]
+    let url = URL(fileURLWithPath: path)
+    if let app = NSWorkspace.shared.urlForApplication(toOpen: url) { return [entry(app)] }
+    // No such file (Settings asks about a file type): go by its ending.
+    if #available(macOS 12.0, *), let type = UTType(filenameExtension: url.pathExtension),
+      let app = NSWorkspace.shared.urlForApplication(toOpen: type)
+    {
+      return [entry(app)]
+    }
+    return []
+  }
+
+  /// Connects to a server's shared folder, like Finder's "Connect to Server".
+  private func netMount(_ args: [String: Any], result: @escaping FlutterResult) {
+    guard let text = args["url"] as? String, let url = URL(string: text) else {
+      result(nil)
+      return
+    }
+    let user = args["user"] as? String
+    let password = args["password"] as? String
+    let open = NSMutableDictionary()
+    // Never a window of the system's own: ours asks for the name and password.
+    open[kNAUIOptionKey] = kNAUIOptionNoUI
+    if user == nil { open[kNetFSUseGuestKey] = true }
+    DispatchQueue.global().async {
+      var mounted: Unmanaged<CFArray>?
+      let code = NetFSMountURLSync(
+        url as CFURL, nil, user as CFString?, password as CFString?, open as CFMutableDictionary,
+        nil, &mounted)
+      let at = (mounted?.takeRetainedValue() as? [String])?.first
+      DispatchQueue.main.async {
+        if code == 0, let at = at {
+          result(at)
+        } else {
+          result(FlutterError(code: "failed", message: "code \(code)", details: nil))
+        }
+      }
+    }
+  }
+
+  private func keyQuery(_ args: [String: Any]) -> [String: Any] {
+    [
+      kSecClass as String: kSecClassGenericPassword,
+      kSecAttrService as String: "FluidFiles: " + (args["url"] as? String ?? ""),
+      kSecAttrAccount as String: args["user"] as? String ?? "",
+    ]
+  }
+
+  private func keySave(_ args: [String: Any]) -> Bool {
+    let query = keyQuery(args)
+    let data = (args["password"] as? String ?? "").data(using: .utf8) ?? Data()
+    let change = [kSecValueData as String: data] as CFDictionary
+    let status = SecItemUpdate(query as CFDictionary, change)
+    if status == errSecSuccess { return true }
+    var item = query
+    item[kSecValueData as String] = data
+    return SecItemAdd(item as CFDictionary, nil) == errSecSuccess
+  }
+
+  private func keyFind(_ args: [String: Any]) -> String? {
+    var query = keyQuery(args)
+    query[kSecReturnData as String] = true
+    var found: CFTypeRef?
+    guard SecItemCopyMatching(query as CFDictionary, &found) == errSecSuccess,
+      let data = found as? Data
+    else { return nil }
+    return String(data: data, encoding: .utf8)
   }
 
   /// The apps that open this file, or every installed app when there's no file.
   private func apps(_ path: String) -> [[String: String]] {
     if !path.isEmpty {
-      return NSWorkspace.shared.urlsForApplications(toOpen: URL(fileURLWithPath: path)).map(entry)
+      let url = URL(fileURLWithPath: path)
+      let found = NSWorkspace.shared.urlsForApplications(toOpen: url)
+      if found.isEmpty, let type = UTType(filenameExtension: url.pathExtension) {
+        return NSWorkspace.shared.urlsForApplications(toOpen: type).map(entry)
+      }
+      return found.map(entry)
     }
     var out: [[String: String]] = []
     for folder in ["/Applications", "/System/Applications", NSHomeDirectory() + "/Applications"] {

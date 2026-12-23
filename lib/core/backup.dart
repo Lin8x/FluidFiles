@@ -102,9 +102,8 @@ class BackupRepo {
     return [for (final i in j['items'] as List) BackupItem.fromJson(i)];
   }
 
-  /// Keeps 7 daily, 4 weekly and 6 monthly backups, then removes files no backup needs.
-  Future<void> prune() async {
-    final all = await snapshots();
+  /// Which backups stay: 7 daily, 4 weekly and 6 monthly. [all] is newest first.
+  static Set<String> keepers(List<Snapshot> all) {
     final keep = <String>{};
     final days = <String>{}, weeks = <String>{}, months = <String>{};
     for (final s in all) {
@@ -116,6 +115,13 @@ class BackupRepo {
       if (weeks.length < 4 && weeks.add(w)) keep.add(s.name);
       if (months.length < 6 && months.add(m)) keep.add(s.name);
     }
+    return keep;
+  }
+
+  /// Removes the backups that don't stay, then the files no backup needs.
+  Future<void> prune() async {
+    final all = await snapshots();
+    final keep = keepers(all);
     for (final s in all) {
       if (!keep.contains(s.name)) {
         try {

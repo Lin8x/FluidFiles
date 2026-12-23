@@ -1,6 +1,9 @@
 #include "shell_integration.h"
 
 #include <flutter/standard_method_codec.h>
+#include <windows.h>
+
+#include <dbt.h>
 #include <shellapi.h>
 #include <shlwapi.h>
 #include <shobjidl.h>
@@ -336,6 +339,12 @@ std::optional<LRESULT> ShellIntegration::HandleMessage(UINT message,
     return 0;
   }
   switch (message) {
+    case WM_DEVICECHANGE:
+      // A drive came or went; the app looks which.
+      if (wparam == DBT_DEVICEARRIVAL || wparam == DBT_DEVICEREMOVECOMPLETE) {
+        channel_->InvokeMethod("devicesChanged", nullptr);
+      }
+      break;
     case WM_INITMENUPOPUP:
     case WM_DRAWITEM:
     case WM_MEASUREITEM:

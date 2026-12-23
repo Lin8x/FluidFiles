@@ -18,9 +18,11 @@ class FsItem {
   /// Set when this is inside an archive: the archive, and the path inside it.
   final String? archive;
   final String? inner;
+  /// In a cloud folder, and not on this device.
+  final bool online;
   final bool _hiddenAttr; // the Hidden attribute on Windows
 
-  FsItem({required this.path, required this.name, required this.isDir, this.isLink = false, required this.size, required this.modified, this.archive, this.inner, this._hiddenAttr = false});
+  FsItem({required this.path, required this.name, required this.isDir, this.isLink = false, required this.size, required this.modified, this.archive, this.inner, this.online = false, this._hiddenAttr = false});
 
   bool get hidden => name.startsWith('.') || (name.endsWith('~') && !isDir) || _hiddenAttr;
   Kind get kind => kindOfName(name, dir: isDir);
@@ -41,7 +43,7 @@ class FsItem {
   }
 
   @override
-  bool operator ==(Object other) => other is FsItem && other.path == path && other.modified == modified && other.size == size;
+  bool operator ==(Object other) => other is FsItem && other.path == path && other.modified == modified && other.size == size && other.online == online;
   @override
   int get hashCode => path.hashCode;
   @override

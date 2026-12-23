@@ -50,7 +50,7 @@ void main() {
 
     testWidgets('${shape.name} pages', (t) async {
       await openFiles(t, h, size: size);
-      for (final page in ['nearby', 'activity', 'pc', 'network']) {
+      for (final page in ['nearby', 'activity', 'cloud', 'pc', 'network']) {
         await goTo(t, Loc.app(page));
         await shot(t, '${shape.name}_$page');
       }

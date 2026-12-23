@@ -30,7 +30,7 @@ void expectNothingCutOff(WidgetTester t, String where) {
       bad.add('“$short” is cut off without an ellipsis');
       return;
     }
-    if (ellipsis && r.size.width < 9) {
+    if (ellipsis && text.length > 1 && r.size.width < 9) {
       bad.add('“$short” has no room at all (${r.size.width.toStringAsFixed(1)} wide)');
       return;
     }

@@ -1,17 +1,25 @@
 package io.github.lin8x.fluidtransfer
 
 import android.content.ActivityNotFoundException
+import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.media.MediaScannerConnection
+import android.net.ConnectivityManager
 import android.net.Uri
 import android.net.wifi.WifiManager
+import android.os.BatteryManager
 import android.os.Build
 import android.os.Environment
 import android.os.StatFs
+import android.os.storage.StorageManager
 import android.provider.DocumentsContract
 import android.provider.Settings
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.Base64
 import android.webkit.MimeTypeMap
 import androidx.core.content.FileProvider
 import io.flutter.embedding.android.FlutterActivity
@@ -19,14 +27,37 @@ import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
+import java.security.KeyStore
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
 
 /** The few Android things Flutter can't do by itself: free space, media scan, multicast, settings screens. */
 class MainActivity : FlutterActivity() {
     private var multicast: WifiManager.MulticastLock? = null
+    private var shell: MethodChannel? = null
+
+    /** An SD card or USB stick came or went. */
+    private val media = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            shell?.invokeMethod("devicesChanged", null)
+        }
+    }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "fluidtransfer/shell").setMethodCallHandler(::onShell)
+        shell = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "fluidtransfer/shell").apply { setMethodCallHandler(::onShell) }
+        val filter = IntentFilter().apply {
+            addAction(Intent.ACTION_MEDIA_MOUNTED)
+            addAction(Intent.ACTION_MEDIA_UNMOUNTED)
+            addAction(Intent.ACTION_MEDIA_EJECT)
+            addAction(Intent.ACTION_MEDIA_BAD_REMOVAL)
+            addAction(Intent.ACTION_MEDIA_REMOVED)
+            addDataScheme("file")
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) registerReceiver(media, filter, Context.RECEIVER_EXPORTED)
+        else registerReceiver(media, filter)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "fluidtransfer/system").setMethodCallHandler { call, result ->
             try {
                 when (call.method) {
@@ -120,6 +151,28 @@ class MainActivity : FlutterActivity() {
                     startActivity(Intent.createChooser(i, null))
                     result.success(true)
                 }
+                "volumes" -> result.success(volumes())
+                "onBattery" -> {
+                    val b = applicationContext.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+                    result.success((b?.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) ?: 0) == 0)
+                }
+                "metered" -> result.success((getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager).isActiveNetworkMetered)
+                "keySave" -> {
+                    val c = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, secretKey()) }
+                    val sealed = c.iv + c.doFinal(call.argument<String>("password")!!.toByteArray())
+                    val kept = getSharedPreferences("secrets", MODE_PRIVATE).edit()
+                        .putString(call.argument<String>("url"), Base64.encodeToString(sealed, Base64.NO_WRAP)).commit()
+                    result.success(kept)
+                }
+                "keyFind" -> {
+                    val sealed = getSharedPreferences("secrets", MODE_PRIVATE).getString(call.argument<String>("url"), null)
+                    if (sealed == null) result.success(null)
+                    else {
+                        val b = Base64.decode(sealed, Base64.NO_WRAP)
+                        val c = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.DECRYPT_MODE, secretKey(), GCMParameterSpec(128, b, 0, 12)) }
+                        result.success(String(c.doFinal(b, 12, b.size - 12)))
+                    }
+                }
                 else -> result.notImplemented()
             }
         } catch (e: ActivityNotFoundException) {
@@ -127,6 +180,45 @@ class MainActivity : FlutterActivity() {
         } catch (e: Exception) {
             result.error("failed", e.message, null)
         }
+    }
+
+    /** Passwords are encrypted with a key that never leaves the phone's key store. */
+    private fun secretKey(): SecretKey {
+        val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        (store.getKey("fluidfiles", null) as? SecretKey)?.let { return it }
+        return KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore").apply {
+            init(
+                KeyGenParameterSpec.Builder("fluidfiles", KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+                    .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                    .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                    .setKeySize(256)
+                    .build()
+            )
+        }.generateKey()
+    }
+
+    /** The phone's storage, SD cards and USB sticks. */
+    private fun volumes(): List<Map<String, Any?>> {
+        val storage = getSystemService(Context.STORAGE_SERVICE) as StorageManager
+        return storage.storageVolumes.mapNotNull { v ->
+            val dir = when {
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.R -> v.directory
+                v.isPrimary -> Environment.getExternalStorageDirectory()
+                v.uuid != null -> File("/storage/${v.uuid}")
+                else -> null
+            }
+            if (dir == null || (v.state != Environment.MEDIA_MOUNTED && v.state != Environment.MEDIA_MOUNTED_READ_ONLY)) null
+            else {
+                val total = try { StatFs(dir.path).totalBytes } catch (e: Exception) { -1L }
+                mapOf("path" to dir.path, "name" to v.getDescription(this), "removable" to v.isRemovable, "total" to total)
+            }
+        }
+    }
+
+    /** The browser comes back here at the end of a sign-in. */
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        intent.data?.takeIf { it.scheme == packageName }?.let { shell?.invokeMethod("link", it.toString()) }
     }
 
     private fun entry(pkg: String, cls: String, name: String) = mapOf("id" to "$pkg/$cls", "name" to name)
@@ -141,6 +233,8 @@ class MainActivity : FlutterActivity() {
         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
 
     override fun onDestroy() {
+        try { unregisterReceiver(media) } catch (e: IllegalArgumentException) { }
+        shell = null
         multicast?.release()
         multicast = null
         super.onDestroy()

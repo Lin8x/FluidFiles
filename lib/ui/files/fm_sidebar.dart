@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 
 import '../../app.dart';
+import '../../cloud/service.dart';
 import '../../core/names.dart';
 import '../../core/store.dart';
 import '../../files/drives.dart';
@@ -11,6 +12,7 @@ import '../../files/netplaces.dart';
 import '../layout.dart';
 import '../widgets.dart' show deviceIcon;
 import 'controller.dart';
+import 'fm_cloud.dart';
 import 'fm_theme.dart';
 import 'fm_widgets.dart';
 
@@ -30,6 +32,8 @@ abstract class SidebarHost {
   Future<void> ejectDrive(Drive d);
   Future<void> openPlace(NetPlace pl);
   void networkMenu(NetPlace pl, Offset at);
+  void cloudMenu(CloudAccount a, Offset at);
+  void openCloud([String? view]);
 }
 
 IconData driveIcon(DriveKind k) => switch (k) {
@@ -72,6 +76,7 @@ class FmSidebar extends StatelessWidget {
     final drives = host.drives;
     final send = engine.settings.feature('send');
     final hide = engine.settings.theme.hidden;
+    final accounts = engine.settings.feature('cloud'), backup = engine.settings.feature('backup');
     return Container(
       width: drawer
           ? null
@@ -135,6 +140,7 @@ class FmSidebar extends StatelessWidget {
                     onDrop: send ? (paths) => host.dropOnDevice(paths, peer) : null,
                   ),
                 ],
+                if (!hide.contains('cloud') && (accounts || backup)) ..._cloud(context, head, cur),
                 if (!hide.contains('drives')) ...[
                 head('Drives', trail: _Refresh(busy: drives.scanning, onTap: () => drives.refresh())),
                 place(const Loc.app('pc'), 'This ${engine.kind}', Platform.isAndroid ? Icons.phone_android_rounded : Icons.computer_rounded),
@@ -205,6 +211,81 @@ class FmSidebar extends StatelessWidget {
         ],
       ),
     );
+  }
+
+  /// Cloud and backup: the page, then each account with its top folders.
+  List<Widget> _cloud(BuildContext context, Widget Function(String t, {Widget? trail}) head, Loc cur) {
+    final c = context.fm, ctl = host.ctl, u = UploadSum.now();
+    final accounts = engine.settings.feature('cloud') ? cloud.accounts : const <CloudAccount>[];
+    return [
+      head('Cloud and backup'),
+      _Item(
+        label: 'Uploads and backup',
+        icon: Icons.cloud_upload_outlined,
+        rail: rail,
+        big: drawer,
+        current: cur == const Loc.app('cloud'),
+        trail: u.live > 0
+            ? _Count(u.live)
+            : u.stuck > 0 || engine.settings.lastBackupError != null && engine.settings.backupPlaces.isNotEmpty
+            ? _Dot(c.warn)
+            : null,
+        tooltip: u.title,
+        onTap: () => host.openCloud(),
+      ),
+      for (final a in accounts) ...[
+        _Item(
+          label: a.name,
+          icon: Icons.cloud_rounded,
+          lead: CloudTile(a.kind, size: drawer ? 22 : 18),
+          rail: rail,
+          big: drawer,
+          current: cur == Loc.dir(a.root),
+          tooltip: '${a.kind.label} · ${a.email}${cloud.syncOf(a.id)?.problem == null ? '' : '\n${cloud.syncOf(a.id)!.problem!.message}'}',
+          below: rail ? null : Text(a.email, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11, height: 1.2, color: c.faint)),
+          lines: 2,
+          trail: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (cloud.syncOf(a.id)?.problem != null) Padding(padding: const EdgeInsets.only(right: 4), child: _Dot(c.warn)),
+              _Small(a.unfolded ? Icons.expand_more_rounded : Icons.chevron_right_rounded, a.unfolded ? 'Fold ${a.name}' : 'Unfold ${a.name}', () {
+                a.unfolded = !a.unfolded;
+                cloud.save();
+              }),
+            ],
+          ),
+          onTap: () => ctl.go(Loc.dir(a.root)),
+          onMenu: (at) => host.cloudMenu(a, at),
+          onDrop: (paths) => host.dropPaths(paths, a.root),
+          dropKey: a.root,
+        ),
+        if (a.unfolded && !rail)
+          for (final f in _tops(a))
+            Padding(
+              padding: EdgeInsets.only(left: drawer ? 22 : 16),
+              child: _Item(
+                label: p.basename(f),
+                icon: Icons.folder_outlined,
+                rail: false,
+                big: drawer,
+                current: cur == Loc.dir(f),
+                onTap: () => ctl.go(Loc.dir(f)),
+                onMenu: (at) => host.placeMenu(Loc.dir(f), at),
+                onDrop: (paths) => host.dropPaths(paths, f),
+                dropKey: f,
+              ),
+            ),
+      ],
+      if (engine.settings.feature('cloud')) _Item(label: 'Add account', icon: Icons.add_rounded, rail: rail, big: drawer, current: false, onTap: () => showAddAccount(context, say: ctl.say)),
+    ];
+  }
+
+  /// An account's top folders, the first dozen of them.
+  static List<String> _tops(CloudAccount a) {
+    final s = cloud.syncOf(a.id);
+    if (s == null) return const [];
+    final l = [for (final e in s.index.entries) if (e.value.dir && !e.key.contains('/') && !e.key.startsWith('.') && !a.ignores(e.key, dir: true)) e.key]..sort((x, y) => x.toLowerCase().compareTo(y.toLowerCase()));
+    return [for (final n in l.take(12)) s.abs(n)];
   }
 
   String? _receivedFolder(Map<String, String> d) {
@@ -285,7 +366,8 @@ class _Item extends StatelessWidget {
   final String label;
   final IconData icon;
   final bool rail, current, dim, big;
-  final Widget? trail, below;
+  final Widget? trail, below, lead;
+  final int lines;
   final String? tooltip;
   final VoidCallback onTap;
   final Future<void> Function(List<String> paths)? onDrop;
@@ -302,6 +384,8 @@ class _Item extends StatelessWidget {
     this.onMenu,
     this.trail,
     this.below,
+    this.lead,
+    this.lines = 1,
     this.tooltip,
     this.onDrop,
     this.dropKey,
@@ -331,13 +415,13 @@ class _Item extends StatelessWidget {
           hoverColor: c.hover,
           splashFactory: NoSplash.splashFactory,
           child: Container(
-            height: context.tall(big ? Breakpoints.finger : context.fit.short ? 26 : below == null ? 28 : 34),
+            height: context.tall(big ? Breakpoints.finger : lines == 2 && !rail ? 40 : context.fit.short ? 26 : below == null ? 28 : 34),
             padding: EdgeInsets.symmetric(horizontal: rail ? 0 : 8),
             child: rail
-                ? Center(child: Icon(icon, size: 18, color: current ? c.acc : c.mut))
+                ? Center(child: lead ?? Icon(icon, size: 18, color: current ? c.acc : c.mut))
                 : Row(
                     children: [
-                      Icon(icon, size: big ? 20 : 17, color: current ? c.acc : c.mut),
+                      lead ?? Icon(icon, size: big ? 20 : 17, color: current ? c.acc : c.mut),
                       SizedBox(width: big ? 13 : 9),
                       Expanded(
                         child: Column(
@@ -350,7 +434,7 @@ class _Item extends StatelessWidget {
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(fontSize: big ? 14 : 13, color: c.ink),
                             ),
-                            if (below != null) Padding(padding: const EdgeInsets.only(top: 3), child: below!),
+                            if (below != null) Padding(padding: EdgeInsets.only(top: lines == 2 ? 1 : 3), child: below!),
                           ],
                         ),
                       ),
@@ -374,6 +458,17 @@ class _Item extends StatelessWidget {
       child: rail || tooltip != null ? Tooltip(message: tooltip ?? label, waitDuration: const Duration(milliseconds: 400), child: w) : w,
     );
   }
+}
+
+class _Count extends StatelessWidget {
+  final int n;
+  const _Count(this.n);
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+    decoration: BoxDecoration(color: context.fm.sel, borderRadius: BorderRadius.circular(9)),
+    child: Text(n > 999 ? '999+' : '$n', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: context.fm.ink)),
+  );
 }
 
 class _Dot extends StatelessWidget {

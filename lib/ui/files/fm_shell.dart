@@ -7,8 +7,10 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
+import 'package:url_launcher/url_launcher.dart' show launchUrl;
 
 import '../../app.dart';
+import '../../cloud/service.dart';
 import '../../core/platform.dart';
 import '../../core/store.dart';
 import '../../core/transfer.dart';
@@ -39,6 +41,7 @@ import 'controller.dart';
 import 'fm_apps.dart';
 import 'fm_bars.dart';
 import 'fm_details.dart';
+import 'fm_cloud.dart';
 import 'fm_dialogs.dart';
 import 'fm_icons.dart';
 import 'fm_keys.dart';
@@ -52,6 +55,7 @@ import 'fm_views.dart';
 import 'fm_widgets.dart';
 
 part 'fm_menus.dart';
+part 'fm_shell_cloud.dart';
 
 /// The app's window: one file manager on every system, phones included, built from the
 /// approved mockup (`mockups/files/`, draft 14.4). Sending, transfers, backups, devices,
@@ -116,6 +120,11 @@ class FileManagerState extends State<FileManager> implements FmHost, SidebarHost
   final connector = NetConnector();
   SpaceScan? scan;
 
+  /// What the Cloud and backup page shows: null is all of it.
+  final cloudView = ValueNotifier<String?>(null);
+  final _cloudKey = GlobalKey(), _visited = <String, DateTime>{}, _cloudSeen = Expando<int>();
+  int _cloudTick = 0;
+
   /// The open section of Settings.
   final settingsSection = ValueNotifier<String?>(null);
 
@@ -144,7 +153,10 @@ class FileManagerState extends State<FileManager> implements FmHost, SidebarHost
     final appData = p.dirname(engine.store.dir.path);
     notes = FileNotes(engine.store.dir.path);
     late FmController c;
-    ops = FileOps(widget.trash ?? Trash.forThisDevice(appData: appData), onChanged: (dirs) => c.reloadAll(dirs: dirs), notes: notes);
+    ops = FileOps(widget.trash ?? Trash.forThisDevice(appData: appData), onChanged: (dirs) {
+      c.reloadAll(dirs: dirs);
+      cloud.touched(dirs.isEmpty ? [for (final a in cloud.accounts) a.root] : dirs);
+    }, notes: notes);
     c = ctl = FmController(ops: ops, prefs: engine.settings.fm, onPrefs: () => unawaited(engine.store.saveSettings()), dirs: widget.dirs, home: widget.home, start: widget.start == null ? null : Loc.dir(widget.start!));
     ctl
       ..asker = _askConflict
@@ -185,6 +197,7 @@ class FileManagerState extends State<FileManager> implements FmHost, SidebarHost
     if (widget.systemLook && SystemIcons.instance == null) {
       SystemIcons.load().then((_) => _redraw());
     }
+    _initCloud();
     ctl.addListener(_redraw);
     engine.addListener(_onEngine);
   }
@@ -230,6 +243,8 @@ class FileManagerState extends State<FileManager> implements FmHost, SidebarHost
   void dispose() {
     ctl.removeListener(_redraw);
     engine.removeListener(_onEngine);
+    cloud.removeListener(_onCloud);
+    cloudView.dispose();
     engine.onReceived = null;
     drives.removeListener(_onDrives);
     if (widget.drives == null) drives.dispose();
@@ -258,7 +273,7 @@ class FileManagerState extends State<FileManager> implements FmHost, SidebarHost
   bool get _showLock => widget.encryption.available;
 
   @override
-  bool get statusColumn => (_showBackup || _showLock) && !look.columnsOff.contains('status') && (ctl.statusCol || context.fit.large);
+  bool get statusColumn => (_showBackup || _showLock || cloud.accounts.isNotEmpty) && !look.columnsOff.contains('status') && (ctl.statusCol || context.fit.large);
 
   @override
   Set<String> get columnsOff => look.columnsOff;
@@ -269,7 +284,13 @@ class FileManagerState extends State<FileManager> implements FmHost, SidebarHost
   List<(String, Widget)> _statusRows(BuildContext ctx, FsItem it) => statusRows(ctx, it, lastBackup: engine.settings.lastBackup);
 
   @override
-  int? folderCount(FsItem it) => ctl.counts[it.path];
+  int? folderCount(FsItem it) {
+    // Nobody asked the cloud yet: better no number than "0 items".
+    if (cloud.accounts.isNotEmpty && ctl.counts[it.path] == 0) {
+      if (cloud.find(it.path) case (final s, final rel)? when !s.knows(rel)) return null;
+    }
+    return ctl.counts[it.path];
+  }
 
   final _tags = <String, (DateTime, Color?)>{};
   @override
@@ -334,6 +355,9 @@ class FileManagerState extends State<FileManager> implements FmHost, SidebarHost
   @override
   Future<void> dropOnTrash(List<String> paths) async {
     if (ctl.fixed) return;
+    final left = await _deleteOnline(paths);
+    if (left == null || left.isEmpty) return;
+    paths = left;
     final recs = await ops.moveToTrash(paths).catchError((_) => <TrashRecord>[]);
     if (recs.isNotEmpty) ctl.say(recs.length == 1 ? 'Moved “${recs.first.name}” to the Trash' : 'Moved ${recs.length} items to the Trash', undo: true);
   }
@@ -357,6 +381,7 @@ class FileManagerState extends State<FileManager> implements FmHost, SidebarHost
   /// Files inside an archive are unpacked first, so they can be sent or shared.
   Future<List<String>> _realFiles(List<String> paths) async {
     final out = <String>[];
+    if (!await _fetchFirst([for (final x in paths) if (ctl.inArchive(x) == null) x])) return out;
     for (final x in paths) {
       final a = ctl.inArchive(x);
       if (a == null) {
@@ -585,10 +610,10 @@ class FileManagerState extends State<FileManager> implements FmHost, SidebarHost
 
   Future<void> extractAll(String archive) => ctl.extractAll(archive, after: engine.settings.arcAfter);
 
-  void compress() {
+  Future<void> compress() async {
     final s = ctl.selection;
     final dir = ctl.here ?? (s.isEmpty ? null : p.dirname(s.first));
-    if (s.isNotEmpty && dir != null && !ctl.fixed) showCompress(context, ctl, s, dir);
+    if (s.isNotEmpty && dir != null && !ctl.fixed && await _fetchFirst(s) && mounted) await showCompress(context, ctl, s, dir);
   }
 
   Future<void> organize([String? dir]) async {
@@ -607,6 +632,12 @@ class FileManagerState extends State<FileManager> implements FmHost, SidebarHost
     var l = items ?? _sel;
     if (l.isEmpty && ctl.here != null) l = [?await FsItem.stat(ctl.here!)];
     if (l.isEmpty || !mounted) return;
+    if (l.first.online) {
+      final at = cloud.find(l.first.path);
+      if (at != null) await _onlineProps(l.first, at.$1, at.$2);
+      return;
+    }
+    l = [for (final x in l) if (!x.online) x];
     if (engine.settings.propsOpens == 'system' && Desk.here.properties.isNotEmpty) return systemProperties(l);
     await showProperties(context, ctl, notes, l);
     _tags.clear();
@@ -705,6 +736,14 @@ class FileManagerState extends State<FileManager> implements FmHost, SidebarHost
 
   @override
   void networkMenu(NetPlace pl, Offset at) => _netMenu(pl, at);
+  @override
+  void openCloud([String? view]) {
+    cloudView.value = view;
+    ctl.go(const Loc.app('cloud'));
+  }
+
+  @override
+  void cloudMenu(CloudAccount a, Offset at) => _accountMenu(a, at);
 
   // ------------------------------------------------------------ keys
 
@@ -784,6 +823,8 @@ class FileManagerState extends State<FileManager> implements FmHost, SidebarHost
       nav.pop();
     } else if (l == const Loc.app('settings') && settingsSection.value != null && !context.fit.detailsBeside) {
       settingsSection.value = null;
+    } else if (l == const Loc.app('cloud') && cloudView.value != null) {
+      cloudView.value = null;
     } else if (ctl.pane.query.isNotEmpty) {
       ctl.clearSearch();
     } else if (ctl.pane.sel.isNotEmpty) {
@@ -821,7 +862,7 @@ class FileManagerState extends State<FileManager> implements FmHost, SidebarHost
                   child: SafeArea(
                     child: ColoredBox(
                       color: c.bg,
-                      child: FmStatus(backup: _showBackup ? _backupScope() : null, encryption: widget.encryption, showBackup: _showBackup, showLock: _showLock, child: _frame(context, c)),
+                      child: FmStatus(backup: _showBackup ? _backupScope() : null, encryption: widget.encryption, showBackup: _showBackup, showLock: _showLock, cloud: cloud.accounts.isEmpty ? null : cloud.stateOf, cloudTick: _cloudTick, child: _frame(context, c)),
                     ),
                   ),
                 ),
@@ -914,6 +955,7 @@ class FileManagerState extends State<FileManager> implements FmHost, SidebarHost
           BottomNav(
             ctl: ctl,
             nearby: engine.settings.feature('send'),
+            cloudBusy: _cloudPage ? UploadSum.now().live > 0 : null,
             placesOpen: placesOpen,
             onPlaces: () {
               // On another page, Files goes back to the files; then it opens the places.
@@ -952,7 +994,7 @@ class FileManagerState extends State<FileManager> implements FmHost, SidebarHost
                       : !whole
                       ? 'Included with “${p.basename(root)}”'
                       : where == null
-                      ? 'Choose where backups go in Settings'
+                      ? 'Choose where backups go'
                       : 'To $where${s.autoBackup ? ' · every day' : ''}',
                   style: TextStyle(fontSize: 11, color: c.mut),
                 ),
@@ -1061,6 +1103,7 @@ class FileManagerState extends State<FileManager> implements FmHost, SidebarHost
     ];
     final right = <Widget>[
       if (on.contains('transfers') && _transfersShown) _transfersButton(c),
+      if (on.contains('cloud') && _cloudPage && !picking) KeyedSubtree(key: _cloudKey, child: CloudButton(onTap: _cloudFlyout)),
       if (!picking) ...[
         if (on.contains('sort')) TbButton(buttonKey: _sortKey, icon: Icons.sort_rounded, label: lab('Sort'), menu: fit.mainLabels, tooltip: 'Sort', onTap: () => showMenuUnder(context, _sortKey, _sortItems())),
         if (on.contains('view')) TbButton(buttonKey: _viewKey, icon: _viewIcon(ctl.view), label: lab(_viewName(ctl.view)), menu: fit.mainLabels, tooltip: 'View', onTap: () => showMenuUnder(context, _viewKey, _viewItems())),
@@ -1251,6 +1294,7 @@ class FileManagerState extends State<FileManager> implements FmHost, SidebarHost
       'nearby' => NearbyView(sendList: sendList, onChange: (x) => setState(() => sendList = x), navKey: _nav('nearby')),
       'activity' => ActivityView(ops: ops, navKey: _nav('activity')),
       'settings' => HostedScreen(navKey: _nav('settings'), root: SettingsScreen(section: settingsSection)),
+      'cloud' => CloudPage(view: cloudView, navKey: _nav('cloud'), onOpen: (dir) => ctl.go(Loc.dir(dir)), onShow: _showJob, say: ctl.say),
       'pc' => ComputerPage(host: this, onSpace: openSpace),
       'network' => NetworkPage(finder: finder, places: places, onOpen: openShare, onConnect: connectToServer),
       'space' => SpacePage(

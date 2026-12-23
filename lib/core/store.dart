@@ -138,13 +138,16 @@ class Settings {
   /// Network places kept in the sidebar (see `NetPlace`); passwords are in the keychain.
   List<Map<String, dynamic>> places = [];
 
+  /// Cloud accounts and upload settings (see `CloudService`); passwords are in the keychain.
+  Map<String, dynamic> cloud = {};
+
   /// Remembered "Open with" choices, by file, extension and kind (see `OpenChoices`).
   Map<String, dynamic> openWith = {};
 
   /// Folders that keep themselves organized (see `OrganizeRule`).
   List<Map<String, dynamic>> organize = [];
 
-  /// Features turned off in Settings › Features: send, backup, auto, osmenu.
+  /// Features turned off in Settings › Features: send, backup, cloud, auto, osmenu.
   Set<String> featuresOff = {};
 
   /// The file manager's view choices: view, sort, hidden files, details pane, icon size.
@@ -161,7 +164,7 @@ class Settings {
         'lastUpdateCheck': lastUpdateCheck?.toIso8601String(), 'checklist': checklist.toList(),
         'featuresOff': featuresOff.toList(), 'fm': fm, 'backupFolders': backupFolders, 'rightClick': rightClick, 'winMenu': winMenu,
         'propsOpens': propsOpens, 'arcFolders': arcFolders, 'arcAfter': arcAfter, 'openWith': openWith, 'organize': organize,
-        'driveAuto': driveAuto, 'driveOpen': driveOpen, 'netAuto': netAuto, 'netReconnect': netReconnect, 'places': places,
+        'driveAuto': driveAuto, 'driveOpen': driveOpen, 'netAuto': netAuto, 'netReconnect': netReconnect, 'places': places, 'cloud': cloud,
       };
 
   static Settings fromJson(Map j) {
@@ -202,6 +205,7 @@ class Settings {
     s.netAuto = j['netAuto'] ?? true;
     s.netReconnect = j['netReconnect'] ?? true;
     s.places = [for (final r in j['places'] as List? ?? const []) Map<String, dynamic>.from(r as Map)];
+    s.cloud = Map<String, dynamic>.from(j['cloud'] ?? const {});
     s.organize = [for (final r in j['organize'] as List? ?? const []) Map<String, dynamic>.from(r as Map)];
     return s;
   }

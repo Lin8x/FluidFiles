@@ -152,6 +152,20 @@ class FmController extends ChangeNotifier {
   /// Set by the window: opens a file with the app chosen for it, else the system's.
   Future<void> Function(String path) opener = openWithSystem;
 
+  /// Set by the window: the files of a cloud folder that aren't on this device.
+  List<FsItem> Function(String dir)? onlineIn;
+
+  /// Set by the window: fetches such files before something is done with them. False when
+  /// that didn't work (the person has been told).
+  Future<bool> Function(List<String> paths)? fetchFirst;
+
+  /// Set by the window: deletes in the cloud what isn't here. Returns what's left to put in
+  /// the Trash, or null when the person changed their mind.
+  Future<List<String>?> Function(List<String> paths)? deleteOnline;
+
+  /// Set by the window: renames in the cloud, after ([local]) or instead of doing it here.
+  Future<void> Function(String from, String to, {required bool local})? renameOnline;
+
   /// Whether this file opens like a folder.
   bool Function(FsItem it) opensAsFolder = (it) => isArchiveName(it.name);
 
@@ -240,7 +254,7 @@ class FmController extends ChangeNotifier {
       case 'trash':
         return 'Trash';
       case 'app':
-        return {'nearby': 'Nearby', 'activity': 'Transfers', 'settings': 'Settings', 'network': 'Network', 'pc': 'This ${Platform.isAndroid ? 'phone' : 'computer'}', 'space': 'Space'}[l.app] ??
+        return {'nearby': 'Nearby', 'activity': 'Transfers', 'settings': 'Settings', 'network': 'Network', 'pc': 'This ${Platform.isAndroid ? 'phone' : 'computer'}', 'space': 'Space', 'cloud': 'Cloud and backup'}[l.app] ??
             (l.app!.startsWith('device:') ? 'Device' : l.app!);
     }
     final path = l.path!;
@@ -248,6 +262,7 @@ class FmController extends ChangeNotifier {
     if (p.equals(path, home)) return Platform.isAndroid ? 'Internal storage' : 'Home';
     final d = drives.where((d) => p.equals(d.path, path)).firstOrNull;
     if (d != null) return d.name;
+    if (nameOf?.call(path) case final n?) return n;
     final b = p.basename(path);
     return b.isEmpty ? path : b;
   }
@@ -267,7 +282,7 @@ class FmController extends ChangeNotifier {
     var cur = p.normalize(l.path!);
     while (true) {
       out.insert(0, (locName(Loc.dir(cur)), Loc.dir(cur)));
-      if (p.equals(cur, home) || drives.any((d) => d.path != '/' && p.equals(d.path, cur))) break;
+      if (p.equals(cur, home) || drives.any((d) => d.path != '/' && p.equals(d.path, cur)) || nameOf?.call(cur) != null) break;
       final up = p.dirname(cur);
       if (up == cur) break;
       cur = up;
@@ -311,6 +326,10 @@ class FmController extends ChangeNotifier {
         _watchDir(pn, p.dirname(l.path!));
       } else {
         items = await listFolder(l.path!);
+        if (onlineIn?.call(l.path!) case final more? when more.isNotEmpty) {
+          final here = {for (final i in items) i.name};
+          items.addAll(more.where((i) => !here.contains(i.name)));
+        }
         _watchDir(pn, l.path!);
       }
       if (gen != pn._gen) return;
@@ -374,6 +393,9 @@ class FmController extends ChangeNotifier {
     }
   }
 
+  /// Names for folders that have one of their own, like a cloud account's.
+  String? Function(String path)? nameOf;
+
   void _watchDir(PaneState pn, String dir) {
     try {
       pn._watch = Directory(dir).watch().listen((_) {
@@ -392,7 +414,7 @@ class FmController extends ChangeNotifier {
       if (counts.containsKey(i.path)) continue;
       counts[i.path] = null;
       countItems(i.path).then((n) {
-        counts[i.path] = n;
+        counts[i.path] = n == null ? null : n + (onlineIn?.call(i.path).length ?? 0);
         _notifySoon();
       });
     }
@@ -944,6 +966,7 @@ class FmController extends ChangeNotifier {
     final ask = asker ?? (c, _) async => const ConflictAnswer(ConflictChoice.keepBoth);
     final from = paths.isEmpty ? null : inArchive(paths.first);
     if (from != null) move = false;
+    if (from == null && !await (fetchFirst?.call(paths) ?? Future.value(true))) return null;
     final r = from != null
         ? await _takeOut(from.$1, {for (final x in paths) ?inArchive(x)?.$2}, dest)
         : await _guard(() => ops.transfer(paths, dest, move: move, ask: ask));
@@ -967,11 +990,20 @@ class FmController extends ChangeNotifier {
 
   Future<void> trashSel() async {
     final pn = pane;
-    final s = selection;
+    var s = selection;
     if (s.isEmpty) return;
     if (fixed) {
       if (pn.loc.isArc) say('Files inside an archive can’t be deleted here. Extract it first.');
       return;
+    }
+    if (deleteOnline case final f?) {
+      final left = await f(s);
+      if (left == null) return;
+      s = left;
+      if (s.isEmpty) {
+        await load(pn);
+        return;
+      }
     }
     final recs = await _guard(() => ops.moveToTrash(s));
     if (recs == null || recs.isEmpty) return;
@@ -1025,14 +1057,22 @@ class FmController extends ChangeNotifier {
       notifyListeners();
       return;
     }
-    final to = await _guard(() => ops.rename(path, name));
+    final online = pane.all.where((i) => i.path == path).firstOrNull?.online ?? false;
+    final to = await _guard(() async {
+      if (!online) return ops.rename(path, name);
+      final bad = FileOps.checkName(name), at = p.join(p.dirname(path), name.trim());
+      if (bad != null) throw FileOpError(bad);
+      if (pane.all.any((i) => i.path == at)) throw FileOpError('“${name.trim()}” is already here.');
+      return at;
+    });
+    if (to != null) await _guard(() async => renameOnline?.call(path, to, local: !online));
     if (to == null) {
       notifyListeners();
       return;
     }
     await load(pane, keepSel: true);
     selectPaths([to]);
-    say('Renamed to “${p.basename(to)}”', undo: true);
+    say('Renamed to “${p.basename(to)}”', undo: !online);
   }
 
   Future<void> newFolder() async {
@@ -1073,7 +1113,9 @@ class FmController extends ChangeNotifier {
       say('Put it back to open it.');
       return;
     }
-    if (it.archive != null) {
+    if (it.online) {
+      unawaited(_openOnline(it, on));
+    } else if (it.archive != null) {
       it.isDir ? go(Loc.archive(it.archive!, it.inner!), on: on) : _openInside(it, on);
     } else if (it.isDir) {
       go(Loc.dir(it.path), on: on);
@@ -1082,6 +1124,12 @@ class FmController extends ChangeNotifier {
     } else {
       opener(it.path);
     }
+  }
+
+  Future<void> _openOnline(FsItem it, PaneState? on) async {
+    if (!await (fetchFirst?.call([it.path]) ?? Future.value(false))) return;
+    final now = await FsItem.stat(it.path);
+    if (now != null) open(now, on: on);
   }
 
   /// A file inside an archive is unpacked to a temporary place first.
@@ -1100,7 +1148,7 @@ class FmController extends ChangeNotifier {
     if (s.length == 1) return open(s.first);
     // A folder or archive among several would leave this place, so only files open.
     for (final it in s.where((i) => !i.isDir)) {
-      it.archive != null ? _openInside(it, null) : opener(it.path);
+      it.online ? _openOnline(it, null) : it.archive != null ? _openInside(it, null) : opener(it.path);
     }
   }
 }

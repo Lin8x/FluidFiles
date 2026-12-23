@@ -675,6 +675,7 @@ class _DetailsListState extends State<_DetailsList> {
                                                     ),
                                             ),
                                             if (host.tagOf(it) case final t?) TagDot(t),
+                                            if (cols.status == 0) CloudMark(it, onSelection: onSel),
                                             if (it.isLink) Icon(Icons.link_rounded, size: 14, color: mut),
                                           ],
                                         ),

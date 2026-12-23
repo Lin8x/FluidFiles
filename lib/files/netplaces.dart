@@ -404,10 +404,10 @@ class Keychain {
   }
 
   bool _winWrite(String host, String user, String password) => using((a) {
-    final write = DynamicLibrary.open('advapi32.dll').lookupFunction<Int32 Function(Pointer<_Credential>, Uint32), int Function(Pointer<_Credential>, int)>('CredWriteW');
+    final write = DynamicLibrary.open('advapi32.dll').lookupFunction<Int32 Function(Pointer<WinCredential>, Uint32), int Function(Pointer<WinCredential>, int)>('CredWriteW');
     final units = password.codeUnits, blob = a<Uint16>(units.length + 1);
     blob.asTypedList(units.length).setAll(0, units);
-    final c = a<_Credential>();
+    final c = a<WinCredential>();
     c.ref
       ..type = 2 // a domain password: Windows uses it for this server
       ..target = host.toNativeUtf16(allocator: a)
@@ -419,7 +419,8 @@ class Keychain {
   });
 }
 
-final class _Credential extends Struct {
+/// CREDENTIALW
+final class WinCredential extends Struct {
   @Uint32()
   external int flags;
   @Uint32()

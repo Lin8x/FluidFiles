@@ -2,8 +2,12 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import 'package:path/path.dart' as p;
+
+import 'cloud/service.dart';
 import 'core/engine.dart';
 import 'core/util.dart';
+import 'files/trash.dart';
 import 'ui/files/controller.dart';
 import 'ui/files/fm_shell.dart';
 import 'ui/files/fm_theme.dart';
@@ -14,6 +18,18 @@ import 'ui/theme.dart';
 import 'ui/widgets.dart';
 
 final engine = Engine();
+final cloud = CloudService();
+
+/// Starts syncing the cloud accounts, if there are any.
+Future<void> startCloud({bool run = true}) async {
+  final trash = Trash.forThisDevice(appData: p.dirname(engine.store.dir.path));
+  cloud
+    ..deviceName = engine.settings.deviceName
+    ..toTrash = trash.trash;
+  engine.cloud = cloud;
+  await cloud.start(stateDir: engine.store.dir.path, store: engine.settings.cloud, save: engine.save, run: run);
+}
+
 final navKey = GlobalKey<NavigatorState>();
 
 Route<T> fade<T>(Widget page) => PageRouteBuilder<T>(
