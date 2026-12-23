@@ -2314,6 +2314,55 @@ render = function () {
   const bn = desk.querySelector('.bnav'); if (bn && !bn.querySelector('[data-cl]')) { const st = bn.querySelector('[data-go*="settings"]'); const cur = P().loc.app === 'cloud'; st?.insertAdjacentHTML('beforebegin', `<button data-cl data-go='{"app":"cloud"}' aria-current="${cur}">${ic('cloud', cur ? 'f' : '')}<span>Cloud</span>${upLive().length ? '<span class="pdot"></span>' : ''}</button>`); }
 };
 
+/* ---- draft 14.6: Cloud and backup is one simple list; details open on their own page ---- */
+S.cView = null; S.cShowDone = false;
+function cloudHub() {
+  const live = upLive(), fail = UPQ.filter(u => u.state === 'fail'), done = UPQ.filter(u => u.state === 'done');
+  const rows = UPQ.filter(u => u.state !== 'done' || S.cShowDone).sort((a, b) => ({run: 0, pause: 1, fail: 2, wait: 3, done: 4})[a.state] - ({run: 0, pause: 1, fail: 2, wait: 3, done: 4})[b.state]);
+  const gb = c => c.total >= 1024 ? c.total / 1024 + ' TB' : c.total + ' GB';
+  return `<div class="card cstat"><span class="cring" style="--p:${live.length ? Math.round(live.reduce((a, u) => a + u.pct, 0) / live.length) : 100}">${ic(live.length ? 'cloud_upload' : 'cloud_done')}</span><span class="t"><b>${live.length ? (S.upPaused ? 'Uploads paused' : `${live.length} uploading · ${sizeTxt(upLeft())} left`) : 'Everything is up to date'}</b><small>${live.length && !S.upPaused ? `${upSpeed().toFixed(1)} MB/s · done in ${etaTxt(upLeft())}` : 'New and changed files upload on their own'}${fail.length ? ` · <span class="warnc">${fail.length} need${fail.length > 1 ? '' : 's'} you</span>` : ''}</small></span>${live.length ? `<button class="btn" data-x="uppauseall">${ic(S.upPaused ? 'play_arrow' : 'pause')} ${S.upPaused ? 'Resume' : 'Pause'}</button>` : ''}</div>
+    <div class="h5r"><h5>Accounts</h5></div>
+    <div class="card">${CLOUD.map(c => `<button class="lrow" data-x="copen" data-arg="${c.id}">${ptile(c.prov, true)}<span class="t"><b>${esc(PROV[c.prov][0].split(' (')[0])}${c.label && !['Personal', 'Work'].includes(c.label) ? ' · ' + esc(c.label) : ''}</b><small>${esc(c.email)}</small></span><span class="lmeta"><span class="meter"><i style="width:${c.used / c.total * 100}%"></i></span><small>${c.used} GB of ${gb(c)}</small></span>${ic('chevron_right')}</button>`).join('')}<button class="lrow add" data-x="caddacct"><span class="ptile lg addt">${ic('add')}</span><span class="t"><b>Add account</b><small>Google Drive, OneDrive, Dropbox, iCloud, S3, WebDAV…</small></span></button></div>
+    <div class="h5r"><h5>Uploads</h5><span class="grow"></span>${fail.length ? `<button class="lnk" data-x="upretryall">Retry failed</button>` : ''}${done.length ? `<button class="lnk" data-x="cdone">${S.cShowDone ? 'Hide finished' : `Show finished (${done.length})`}</button>` : ''}</div>
+    <div class="card">${rows.length ? rows.map(u => upRow(u, true)).join('') : `<div class="empty1">${ic('cloud_done')} Nothing uploading</div>`}</div>
+    <div class="h5r"><h5>Backup plans</h5></div>
+    <div class="card">${PLANS.map(b => { const r = S.bk.running[b.id]; return `<button class="lrow" data-x="cplan" data-arg="${b.id}"><span class="xav" style="background:${b.state === 'warn' ? '#d38b1f' : '#2fa36b'}">${ic(b.fromIcon)}</span><span class="t"><b>${esc(b.name)}</b><small>${r ? 'Backing up… ' + Math.floor(r.pct) + '%' : `${b.state === 'warn' ? '<span class="warnc">Last backup ' + ago(b.last) + '</span>' : 'Backed up ' + ago(b.last)} · to ${esc(b.to)}`}</small></span>${ic('chevron_right')}</button>`; }).join('')}<button class="lrow add" data-x="newplan"><span class="xav addt">${ic('add')}</span><span class="t"><b>New backup</b><small>Pick what, where and when</small></span></button></div>
+    <div class="card" style="margin-top:14px"><button class="lrow" data-x="cview" data-arg="set">${ic('tune', 'li')}<span class="t"><b>Upload settings</b><small>Speed limit, files at once, battery, free up space</small></span>${ic('chevron_right')}</button></div>`;
+}
+function cloudAcct(c) {
+  return `<div class="card cacct">
+      <div class="bkh">${ptile(c.prov, true)}<div class="t"><b>${esc(PROV[c.prov][0])}</b><small>${esc(c.email)}</small></div><button class="btn" data-go='${JSON.stringify({dir: c.root.id})}'>${ic('folder_open')} Open</button></div>
+      <div class="cuse"><span class="meter"><i style="width:${c.used / c.total * 100}%"></i></span><small>${c.used} GB of ${c.total >= 1024 ? c.total / 1024 + ' TB' : c.total + ' GB'} used</small></div></div>
+    <div class="card set">${setRow('Nickname', 'Shown in the sidebar', `<input class="inp" style="max-width:180px" value="${esc(c.label || '')}" data-x2="cnick" data-arg="${c.id}">`)}${setRow('Keep files', c.mode === 'mirror' ? 'Every file is also on this computer' : c.mode === 'up' ? 'Only sends files up, never downloads' : 'Files download when you open them', `<select class="dd" data-x2="cmode" data-arg="${c.id}"><option value="ondemand" ${c.mode === 'ondemand' ? 'selected' : ''}>When opened</option><option value="mirror" ${c.mode === 'mirror' ? 'selected' : ''}>Always on this computer</option><option value="up" ${c.mode === 'up' ? 'selected' : ''}>Upload only</option></select>`)}${setRow('Folders to sync', 'Pick which cloud folders come to this computer', `<button class="btn" data-x="csel" data-arg="${c.id}">Choose…</button>`)}</div>
+    <button class="adv" data-x="cadv" data-arg="${c.id}" aria-expanded="${!!S.cAdv[c.id]}">${ic(S.cAdv[c.id] ? 'expand_less' : 'expand_more')} Advanced</button>
+    ${S.cAdv[c.id] ? `<div class="card set">${setRow('Upload limit', '', `<select class="dd"><option>No limit</option><option>5 MB/s</option><option>1 MB/s</option><option>Only at night</option></select>`)}${setRow('Download limit', '', `<select class="dd"><option>No limit</option><option>10 MB/s</option></select>`)}${setRow('Skip files matching', 'One pattern per line', `<textarea class="inp mono" rows="2">node_modules/\n*.tmp\n~$*</textarea>`)}${setRow('When both sides changed', '', `<select class="dd"><option>Keep both copies</option><option>Newest wins</option><option>This computer wins</option><option>Cloud wins</option><option>Ask me</option></select>`)}${setRow('Encrypt before upload', 'Only FluidFiles can read the files in the cloud', sw('cenc.' + c.id, false))}${setRow('On metered networks', '', `<select class="dd"><option>Pause</option><option>Small files only</option><option>Keep going</option></select>`)}${setRow('Keep old versions', '', `<select class="dd"><option>Use the service’s setting</option><option>30 days</option><option>Forever</option></select>`)}${setRow('Command line', 'Use this account in scripts', `<code class="cli">fluidfiles cloud sync ${c.id}</code>`)}</div>` : ''}
+    <div class="row2" style="justify-content:flex-start;margin-top:12px"><button class="btn" data-x="cverify" data-arg="${c.id}">${ic('fact_check')} Check all files</button><button class="btn" data-x="csignout" data-arg="${c.id}">${ic('logout')} Sign out</button></div>`;
+}
+function cloudSet() {
+  return `<div class="card set">${setRow('Show cloud accounts in the sidebar', '', sw('set.cside', S.set.cside ?? true))}${setRow('Upload at most', 'Files at the same time', `<select class="dd"><option>3</option><option>1</option><option>6</option><option>12</option></select>`)}${setRow('Speed limit', S.upLimit ? `${S.upLimit} MB/s` : 'No limit', `<select class="dd" data-x2="uplimit"><option value="0">No limit</option><option value="5" ${S.upLimit === 5 ? 'selected' : ''}>5 MB/s</option><option value="1" ${S.upLimit === 1 ? 'selected' : ''}>1 MB/s</option></select>`)}${setRow('Pause uploads on battery', '', sw('set.cbatt', S.set.cbatt ?? false))}${setRow('Free up space', 'Make files you haven’t opened in 30 days online-only', sw('set.cfree', S.set.cfree ?? false))}</div>`;
+}
+cloudHtml = function () {
+  const v = S.cView, back = `<button class="setback" data-x="cview" data-arg="">${ic('arrow_back')} Cloud and backup</button>`;
+  if (v && v.acct) { const c = CLOUD.find(q => q.id === v.acct); if (c) return `<div class="apw cloudp">${back}<h2 class="ch2">${esc(PROV[c.prov][0].split(' (')[0])}${c.label ? ' · ' + esc(c.label) : ''}</h2>${cloudAcct(c)}</div>`; }
+  if (v === 'set') return `<div class="apw cloudp">${back}<h2 class="ch2">Upload settings</h2>${cloudSet()}</div>`;
+  if (v === 'plan') return `<div class="apw cloudp">${back}<div class="cbk">${backupHtml()}</div></div>`;
+  return `<div class="apw cloudp"><div class="aph"><h2>Cloud and backup</h2></div>${cloudHub()}</div>`;
+};
+x = (x146 => function (action, arg, el, e) {
+  switch (action) {
+    case 'copen': S.cView = {acct: arg}; return;
+    case 'cview': S.cView = arg || null; return;
+    case 'cplan': S.bk.sel = arg; S.bk.restore = null; S.cView = 'plan'; return;
+    case 'cdone': S.cShowDone = !S.cShowDone; return;
+    case 'cgo': S.menu = null; S.cView = arg === 'accts' ? 'set' : null; go({app: 'cloud'}); return;
+    case 'csignout': { const r = x146(action, arg, el, e); S.cView = null; return r; }
+  }
+  return x146(action, arg, el, e);
+})(x);
+desk.addEventListener('change', e => { const t = e.target; if (t.dataset?.x2 === 'cnick') { CLOUD.find(c => c.id === t.dataset.arg).label = t.value.trim(); render(); } });
+const go146 = go;
+go = function (loc, pi) { if (loc && loc.app === 'cloud' && !sameLoc(P(pi ?? T().active).loc, loc)) S.cView = S.cView && S.cView.keep ? S.cView : null; return go146(loc, pi); };
+
 render();
 window.ftDebug = {S, render};
 }
