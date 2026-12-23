@@ -663,7 +663,7 @@ let locIcon = loc => loc.nearby ? 'cell_tower' : loc.app ? APPS[loc.app][1] : lo
 Object.assign(S, {
   tray: [], incoming: null, ql: null, pal: null, accent: null, density: 'compact',
   feat: {send: true, convert: true, backup: true, auto: true, web: true, bt: true, osmenu: true, deflt: false},
-  set: {saveTo: 'Downloads › FluidFiles', sortRecv: false, autoMine: true, dup: 'ask', verify: true, conn: 'auto', askEach: false, internet: true, stripLoc: true, notif: true, notifDone: true, updates: 'auto'},
+  set: {saveTo: 'Downloads › FluidFiles', sortRecv: false, autoMine: true, dup: 'ask', verify: true, conn: 'auto', askEach: false, internet: true, stripLoc: true, notif: true, notifDone: true, updates: 'ask'},
   bk: {sel: 'b1', restore: null, running: {}},
   linking: null,
 });
@@ -842,7 +842,7 @@ function settingsHtml() {
   if (sec === 'look') body = `<div class="card set">${setRow('Theme', '', `<div class="seg2">${['dark', 'light'].map(t => `<button aria-pressed="${S.theme === t}" data-x="theme" data-arg="${t}">${t[0].toUpperCase() + t.slice(1)}</button>`).join('')}<button data-x="theme" data-arg="dark" title="Follows your system">System</button></div>`)}${setRow('Accent colour', '', `<div class="swatches">${['#0a84ff', '#7a5af8', '#2fa36b', '#ff375f', '#d38b1f', '#8e8e93'].map(c => `<button style="background:${c}" aria-pressed="${(S.accent || '#0a84ff') === c}" data-x="accent" data-arg="${c}" aria-label="${c}"></button>`).join('')}</div>`)}${setRow('Density', 'Compact fits more rows', `<div class="seg2">${['compact', 'comfy'].map(t => `<button aria-pressed="${S.density === t}" data-x="density" data-arg="${t}">${t === 'compact' ? 'Compact' : 'Comfortable'}</button>`).join('')}</div>`)}${setRow('Show file extensions', '', sw('set.ext', S.set.ext ?? true))}${setRow('Folders first', '', sw('set.ff', S.set.ff ?? true))}${setRow('Thumbnails', 'For photos, videos, PDFs and documents', sw('set.thumbs', S.set.thumbs ?? true))}</div>`;
   if (sec === 'integr') body = `<div class="card set">${setRow('Use as the default file manager', 'Folders you open anywhere open here', sw('feat.deflt', S.feat.deflt))}${setRow('Add to the system right-click menu', 'Send to device and Convert in Explorer, Finder and Dolphin', sw('feat.osmenu', S.feat.osmenu))}${setRow('Show in the share menu', 'Android share sheet and macOS Share', sw('set.sharemenu', S.set.sharemenu ?? true))}${setRow('Start when I sign in', 'Stay ready to receive in the tray or menu bar', sw('set.login', S.set.login ?? true))}${setRow('Global shortcut', 'Open Nearby from anywhere', `<kbd class="key">Ctrl+Alt+S</kbd>`)}</div>`;
   if (sec === 'notif') body = `<div class="card set">${setRow('Incoming requests', '', sw('set.notif', S.set.notif))}${setRow('Transfer finished', '', sw('set.notifDone', S.set.notifDone))}${setRow('Backup problems', '', sw('set.nbk', S.set.nbk ?? true))}${setRow('Progress in the taskbar and status bar', '', sw('set.nprog', S.set.nprog ?? true))}</div>`;
-  if (sec === 'about') body = `<div class="card set">${setRow('FluidFiles 0.3.0', 'Up to date · checked today', `<button class="btn" data-x="toastx" data-arg="You’re on the latest version">Check for updates</button>`)}${setRow('Updates', '', selSet('updates', [['auto', 'Install automatically'], ['ask', 'Ask first'], ['off', 'Off']]))}${setRow('Source code', 'Open source on GitHub', `<button class="btn" data-x="toastx" data-arg="Opens github.com/Lin8x/FluidFiles">Open</button>`)}${setRow('Help', '', `<button class="btn" data-x="shortcuts">Keyboard shortcuts</button>`)}</div>`;
+  if (sec === 'about') body = `<div class="card set">${setRow('FluidFiles 0.3.0', 'Checked today', `<button class="btn" data-x="upd" data-arg="found">Check for updates</button>`)}${setRow('Updates', S.set.updates === 'off' ? 'Only when you press Check for updates' : 'Looks once a day', selSet('updates', [['ask', 'Ask first'], ['auto', 'Download, then ask'], ['off', 'Off']]))}${setRow('Source code', 'Open source on GitHub', `<button class="btn" data-x="toastx" data-arg="Opens github.com/Lin8x/FluidFiles">Open</button>`)}${setRow('Help', '', `<button class="btn" data-x="shortcuts">Keyboard shortcuts</button>`)}</div>`;
   return `<div class="setw"><nav class="setnav">${secs.map(([k, i, l]) => `<button aria-current="${k === sec}" data-x="setsec" data-arg="${k}">${ic(i)}${l}</button>`).join('')}</nav><div class="apw"><div class="aph"><h2>${(secs.find(s => s[0] === sec) || ['', '', ''])[2]}</h2></div>${body}</div></div>`;
 }
 function setupDlg() {
@@ -2362,6 +2362,37 @@ x = (x146 => function (action, arg, el, e) {
 desk.addEventListener('change', e => { const t = e.target; if (t.dataset?.x2 === 'cnick') { CLOUD.find(c => c.id === t.dataset.arg).label = t.value.trim(); render(); } });
 const go146 = go;
 go = function (loc, pi) { if (loc && loc.app === 'cloud' && !sameLoc(P(pi ?? T().active).loc, loc)) S.cView = S.cView && S.cView.keep ? S.cView : null; return go146(loc, pi); };
+
+/* ---- Draft 14.7: updates from inside the app, like Fluid Music and Fluid Library ---- */
+let updTimer;
+function updDlg() {
+  const d = S.dlg, bar = `<div style="height:6px;border-radius:4px;background:var(--line, #8884);overflow:hidden;margin:12px 0"><div style="height:100%;width:${d.pct || 0}%;background:var(--acc, #0a84ff)"></div></div>`;
+  const [title, body, foot] = {
+    found: ['Update available', `<p>FluidFiles 0.4.0 is out. You have 0.3.0.</p><b>What’s new</b><ul><li>Updates install from inside the app</li><li>Faster copies between drives</li></ul><p>It’s downloaded and checked first. Then FluidFiles closes and opens again by itself.</p>`,
+      `<button class="btn" data-x="updclose">Later</button><button class="btn primary" data-x="upd" data-arg="busy">Update</button>`],
+    busy: ['Updating to 0.4.0', `<p>Downloading… ${d.pct || 0}%</p>${bar}`, `<button class="btn" data-x="updclose">Cancel</button>`],
+    install: ['Installing 0.4.0', `<p>FluidFiles closes and opens again by itself.</p>${bar}`, ''],
+  }[d.step];
+  return `<div class="scrim dim" data-x="updclose"><div class="dlg" data-stop><h3>${title}</h3>${body}<div class="row2">${foot}</div></div></div>`;
+}
+const dlgHtml147 = dlgHtml;
+dlgHtml = function () { return S.dlg?.kind === 'upd' ? updDlg() : dlgHtml147(); };
+x = (x147 => function (action, arg, el, e) {
+  if (action === 'updclose') { clearInterval(updTimer); S.dlg = null; render(); return; }
+  if (action !== 'upd') return x147(action, arg, el, e);
+  clearInterval(updTimer);
+  S.dlg = {kind: 'upd', step: arg, pct: 0};
+  if (arg === 'busy') updTimer = setInterval(() => {
+    if (S.dlg?.kind !== 'upd') return clearInterval(updTimer);
+    S.dlg.pct = Math.min(100, S.dlg.pct + 10);
+    if (S.dlg.pct === 100) {
+      if (S.dlg.step === 'install') { clearInterval(updTimer); S.dlg = null; toast('Updated to 0.4.0'); render(); return; }
+      S.dlg.step = 'install'; S.dlg.pct = 40;
+    }
+    render();
+  }, 250);
+  render();
+})(x);
 
 render();
 window.ftDebug = {S, render};

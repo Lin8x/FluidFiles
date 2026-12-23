@@ -6,7 +6,9 @@ import 'package:path/path.dart' as p;
 
 import 'cloud/service.dart';
 import 'core/engine.dart';
+import 'core/updates.dart';
 import 'core/util.dart';
+import 'cloud/power.dart' show onMetered;
 import 'files/trash.dart';
 import 'ui/files/controller.dart';
 import 'ui/files/fm_shell.dart';
@@ -15,10 +17,25 @@ import 'ui/layout.dart';
 import 'ui/look.dart';
 import 'ui/onboarding.dart';
 import 'ui/theme.dart';
+import 'ui/update.dart';
 import 'ui/widgets.dart';
 
 final engine = Engine();
 final cloud = CloudService();
+final updates = Updates(version: kVersion);
+
+/// Looks for new versions once a day (see `Updates`).
+Future<void> startUpdates() {
+  updates
+    ..metered = onMetered
+    ..busy = () {
+      if (engine.current?.active ?? false) return 'Something is still being sent or received. Try again when it’s done.';
+      if (engine.backingUp) return 'A backup is still running. Try again when it’s done.';
+      if (_files.currentState?.ops.jobs.isNotEmpty ?? false) return 'Files are still being copied. Try again when it’s done.';
+      return null;
+    };
+  return updates.start(settings: engine.settings, save: engine.save);
+}
 
 /// Starts syncing the cloud accounts, if there are any.
 Future<void> startCloud({bool run = true}) async {
@@ -58,6 +75,7 @@ class _FluidAppState extends State<FluidApp> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     engine.addListener(_onEngine);
     engine.notifier.onTap = _openCurrent;
+    updates.addListener(_onUpdates);
   }
 
   @override
@@ -68,7 +86,24 @@ class _FluidAppState extends State<FluidApp> with WidgetsBindingObserver {
     if (s == AppLifecycleState.resumed) {
       engine.discovery.search();
       engine.maybeAutoBackup();
+      unawaitedSafe(updates.checkIfDue());
+      _onUpdates();
     }
+  }
+
+  bool _asking = false;
+
+  /// Asks about a new version once, when nothing else is open.
+  void _onUpdates() {
+    final ctx = navKey.currentContext, nav = navKey.currentState;
+    if (ctx == null || nav == null || !engine.settings.onboarded) return;
+    if (updates.updated case final v?) {
+      updates.updated = null;
+      snack(ctx, 'Updated to $v', icon: Icons.verified_rounded);
+    }
+    if (_asking || nav.canPop() || !updates.shouldAsk) return;
+    _asking = true;
+    showUpdate(ctx).whenComplete(() => _asking = false);
   }
 
   /// A tap on a notification shows the transfers.

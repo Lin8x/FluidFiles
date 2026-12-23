@@ -22,7 +22,7 @@ import 'usb.dart';
 import 'util.dart';
 import 'worker.dart';
 
-const kVersion = String.fromEnvironment('FT_VERSION', defaultValue: '0.3.0');
+const kVersion = String.fromEnvironment('FT_VERSION', defaultValue: '0.4.0');
 
 /// Someone wants to link with this device; shown as "Connect X?" with the code.
 class PairPrompt {

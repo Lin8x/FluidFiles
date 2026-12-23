@@ -161,6 +161,19 @@ class MainActivity : FlutterActivity() {
                     startActivity(Intent.createChooser(i, null))
                     result.success(true)
                 }
+                "installApk" -> {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !packageManager.canRequestPackageInstalls()) {
+                        startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")))
+                        result.success("permission")
+                    } else {
+                        startActivity(
+                            Intent(Intent.ACTION_VIEW)
+                                .setDataAndType(uriOf(call.argument<String>("path")!!), "application/vnd.android.package-archive")
+                                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        )
+                        result.success("ok")
+                    }
+                }
                 "volumes" -> result.success(volumes())
                 "onBattery" -> {
                     val b = applicationContext.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))

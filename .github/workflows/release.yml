@@ -85,6 +85,11 @@ jobs:
           & $iscc "/DVersion=$v" windows\packaging\installer.iss
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Get-ChildItem out
+      - name: Updating an installed copy works
+        shell: pwsh
+        run: |
+          $env:FF_TEST_SETUP = (Get-Item out\*-setup.exe).FullName
+          flutter test test/updates_test.dart
       - uses: actions/upload-artifact@v4
         with:
           name: windows
@@ -116,6 +121,8 @@ jobs:
           ln -s /Applications "$d/Applications"
           mkdir -p out
           hdiutil create -volname FluidFiles -srcfolder "$d" -ov -format UDZO "out/FluidFiles_${v}_macos.dmg"
+      - name: Updating an installed copy works
+        run: FF_TEST_DMG=$(ls "$PWD"/out/*.dmg) flutter test test/updates_test.dart
       - uses: actions/upload-artifact@v4
         with:
           name: macos

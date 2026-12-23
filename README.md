@@ -8,7 +8,7 @@ A file manager for Linux, Windows, macOS and Android that also moves files betwe
 backs them up and keeps cloud folders in step. The same app everywhere; its layout follows the
 window. Files go straight from one device to the other, encrypted, with no account needed.
 
-**Status:** version 0.3.0. See [CHANGELOG.md](CHANGELOG.md). It was called FluidTransfer until
+**Status:** version 0.4.0. See [CHANGELOG.md](CHANGELOG.md). It was called FluidTransfer until
 0.3.0. The design is the clickable mockup in [`mockups/files/`](mockups/files/).
 
 ## What it does
@@ -25,9 +25,11 @@ window. Files go straight from one device to the other, encrypted, with no accou
 - **Cloud and backup**: accounts at Nextcloud, WebDAV, S3-compatible storage and SFTP servers show
   as folders whose files download when opened. Backups go to another device, a drive or a cloud
   account, incrementally: 7 daily, 4 weekly and 6 monthly.
-- **Drives and network**: drives show up as you plug them in; shared folders on your network open
+- **Drives and network**: every partition is listed, mounted or not, and drives show up as you plug
+  them in; add any folder as a drive; shared folders on your network open
   like any other.
 - **Space** shows what fills a drive.
+- **Updates** install from inside the app, after checking their signature.
 - **Yours**: ten themes, every colour, icons per file type, toolbar, sidebar and shortcuts.
 - **Fits any window**, from a phone to an ultrawide monitor.
 
@@ -65,7 +67,7 @@ sha256sum --check --ignore-missing SHA256SUMS
 
 The key's fingerprint is also in [`docs/release-signing-key.asc`](docs/release-signing-key.asc).
 
-## Not in 0.3.0 yet
+## Not in 0.4.0 yet
 
 - Google Drive, OneDrive and Dropbox show as Coming soon: the app has to be registered with them.
 - On Android, network folders and SFTP accounts aren't available, and syncing and automatic backup

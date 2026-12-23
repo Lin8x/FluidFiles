@@ -5,11 +5,18 @@ downloads are on each [release page](https://github.com/Lin8x/FluidFiles/release
 
 ## Unreleased
 
+## 0.4.0 (2026-12-23)
+
 - **Every drive shows**: built-in partitions that aren't mounted yet are listed like in Dolphin,
   Explorer and Finder, dimmed until you click them. Encrypted ones ask for their password, and
   mapped network drives stay in the list when their server is away.
 - **Add drive** mounts a partition where you choose, at startup too if you like (Linux), or keeps any
   folder in the list with its own name and icon.
+- **Updates install from inside the app.** FluidFiles looks for a new version once a day and asks.
+  Press Update and it downloads the file for your device, checks its signature, installs it and
+  opens again. On Android, the system asks you to confirm. Settings › About and updates can
+  download it first, or turn this off.
+- 0.3.0 and older can't do this yet, so moving to this version is one last manual download.
 
 ## 0.3.0 (2026-12-23)
 
