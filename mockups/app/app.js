@@ -467,8 +467,8 @@ const SHAPE_NAME = {narrowTall: 'Narrow tall', medium: 'Medium', wide: 'Wide', v
 const shapeOf = (w, h) => h < BP.veryShort ? 'veryShort' : w < BP.medium ? 'narrowTall' : h < BP.short ? 'shortWide'
   : w < BP.wide && w / h <= BP.tallAspect ? 'narrowTall' : w < BP.wide ? 'medium' : w < BP.veryWide ? 'wide' : 'veryWide';
 let FRAME = 'free';
-const TABS = [['home', 'swap_horiz', 'Home'], ['files', 'folder', 'Files'], ['backup', 'cloud_done', 'Backup'], ['settings', 'settings', 'Settings']];
-const tabOf = c => c.stack.includes('files') ? 'files' : c.stack.some(v => ['settings', 'look', 'notif', 'devices', 'history', 'about'].includes(v)) ? 'settings' : c.stack.some(v => ['backup', 'restore'].includes(v)) ? 'backup' : 'home';
+const TABS = [['home', 'swap_horiz', 'Home'], ['backup', 'cloud_done', 'Backup'], ['settings', 'settings', 'Settings']];
+const tabOf = c => c.stack.some(v => ['settings', 'look', 'notif', 'devices', 'history', 'about'].includes(v)) ? 'settings' : c.stack.some(v => ['backup', 'restore'].includes(v)) ? 'backup' : 'home';
 // The app's navigation: a bottom bar, a rail or a sidebar, picked by CSS container queries on the window.
 const shell = (c, body) => {
   const bare = c.stack[0] === 'welcome';
@@ -585,7 +585,7 @@ function scan(ms = 1800) { S.searching = true; clearTimeout(scanT); scanT = setT
 const A = {
   back: c => { if (c.shade) { c.shade = false; return; } if (c.sheet) { if (c.sheet === 'approve') return A.decline(c); c.sheet = null; return; } if (c.stack.length > 1) { if (cur(c) === 'match') { S.pairing = null; otherC(c).sheet = null; } c.stack.pop(); } },
   home: c => home(c),
-  tab: (c, v) => { c.sheet = null; c.stack = v === 'home' ? ['home'] : ['home', v]; },  // draft 7: 'files' is one more place
+  tab: (c, v) => { c.sheet = null; c.stack = v === 'home' ? ['home'] : ['home', v]; },
   go: (c, v) => { if (v === 'other') c.otherTab = c.kind === 'phone' ? 'qr' : 'qr'; go(c, v); },
   sheet: (c, v) => { c.sheet = v; },
   closeSheet: c => { if (c.sheet === 'dup' && S.tx) S.tx.paused = false; c.sheet = null; },
@@ -716,151 +716,6 @@ document.addEventListener('click', e => { const b = e.target.closest('[data-logo
 // #shape=wide (or narrowTall, medium, veryWide, shortWide, veryShort, free) opens the window-shapes view.
 const hashShape = (location.hash.match(/shape=(\w+)/) || [])[1];
 if (hashShape && (hashShape in SHAPES || hashShape === 'free')) { S.view = 'shape'; FRAME = hashShape; }
-/* FluidTransfer mockup, draft 7: Files is one more place in the same app.
-   Same navigation, same colours, same screens in every window shape; only the arrangement changes.
-   Loaded after app.js and uses its helpers (S, P, A, ic, esc, size, go, snack, sheet, TABS). */
-
-/* ---------- made-up files ---------- */
-const F = (name, mb, when) => ({name, mb, when});
-const D = (name, kids, when = 'Dec 12') => ({name, dir: true, kids, when});
-const FILES = {
-  computer: D('Home', [
-    D('Desktop', [F('Screenshot 2026-12-14.png', 1.2, 'Yesterday'), F('todo.txt', 0.004, 'Today')]),
-    D('Documents', [D('Taxes 2025', [F('Return.pdf', 2.4, 'Apr 2'), F('Receipts.xlsx', 0.3, 'Mar 28')], 'Apr 2'), F('Budget 2026.xlsx', 0.14, 'Dec 10'), F('Holiday plan.docx', 0.15, 'Dec 9'), F('Lease.pdf', 1.1, 'Nov 2')]),
-    D('Downloads', [D('FluidTransfer', [F('IMG_4410.jpg', 3.1, 'Today'), F('IMG_4411.jpg', 2.9, 'Today')], 'Today'), F('installer.deb', 88, 'Dec 1')]),
-    D('Music', [F('Podcast 142.mp3', 64, 'Dec 3')]),
-    D('Pictures', [D('Lisbon', [F('Tram.jpg', 4.1, 'Oct 9'), F('Alfama.jpg', 3.8, 'Oct 9'), F('Sunset.jpg', 3.2, 'Oct 10')], 'Oct 10'), F('Beach.png', 2.2, 'Aug 20')]),
-    D('Videos', [F('Talk.mp4', 420, 'Nov 30')]),
-    F('Notes.txt', 0.01, 'Today'),
-  ], 'Today'),
-  phone: D('Internal storage', [
-    D('DCIM', [D('Camera', [F('PXL_20261213_181204.jpg', 4.1, 'Yesterday'), F('PXL_20261213_181155.jpg', 3.8, 'Yesterday'), F('PXL_20261212_093010.mp4', 120, 'Dec 12')], 'Yesterday')], 'Yesterday'),
-    D('Download', [D('FluidTransfer', [F('Budget 2026.xlsx', 0.14, 'Today')], 'Today'), F('Boarding pass.pdf', 0.4, 'Dec 11')]),
-    D('Documents', [F('Lease.pdf', 1.1, 'Nov 2')]),
-    D('Music', [F('Running mix.m4a', 48, 'Nov 20')]),
-    D('Pictures', [D('Screenshots', [F('Screenshot_20261214.png', 0.9, 'Yesterday')], 'Yesterday')]),
-  ], 'Today'),
-};
-const PLACES = {
-  computer: [['recent', 'schedule', 'Recent'], ['', 'home', 'Home'], ['Desktop', 'desktop_windows', 'Desktop'], ['Documents', 'description', 'Documents'], ['Downloads', 'download', 'Downloads'], ['Pictures', 'image', 'Pictures'], ['Music', 'music_note', 'Music'], ['Videos', 'movie', 'Videos'], ['Downloads/FluidTransfer', 'download_done', 'Received'], ['trash', 'delete', 'Trash']],
-  phone: [['recent', 'schedule', 'Recent'], ['', 'smartphone', 'Internal storage'], ['DCIM/Camera', 'photo_camera', 'Camera'], ['Download', 'download', 'Downloads'], ['Documents', 'description', 'Documents'], ['Pictures', 'image', 'Pictures'], ['Download/FluidTransfer', 'download_done', 'Received'], ['trash', 'delete', 'Trash']],
-};
-const KINDS = {image: ['image', '#30b0c7', 'jpg png'], video: ['movie', '#bf5af2', 'mp4'], audio: ['music_note', '#ff375f', 'mp3 m4a'], pdf: ['picture_as_pdf', '#ff453a', 'pdf'],
-  doc: ['description', '#0a84ff', 'docx txt'], sheet: ['table_chart', '#30d158', 'xlsx'], app: ['deployed_code', '#8e8e93', 'deb apk']};
-const kindOf = n => Object.keys(KINDS).find(k => KINDS[k][2].split(' ').includes((n.match(/\.(\w+)$/) || [])[1]?.toLowerCase())) || 'other';
-const KNAME = {image: 'Image', video: 'Video', audio: 'Audio', pdf: 'PDF', doc: 'Document', sheet: 'Spreadsheet', app: 'App', other: 'File'};
-const mb = m => m >= 1024 ? (m / 1024).toFixed(1) + ' GB' : m >= 1 ? (m >= 100 ? Math.round(m) : m.toFixed(1)) + ' MB' : Math.max(1, Math.round(m * 1024)) + ' KB';
-const fIcon = (n, big) => n.dir ? `<span class="fic dir">${ic('folder', 'f')}</span>`
-  : kindOf(n.name) === 'image' || kindOf(n.name) === 'video' ? `<span class="fic th" style="--h:${[205, 28, 150, 195, 15][n.name.length % 5]}">${kindOf(n.name) === 'video' ? ic('play_arrow', 'f') : ''}</span>`
-  : `<span class="fic" style="color:${(KINDS[kindOf(n.name)] || ['', '#9a9dab'])[1]}">${ic((KINDS[kindOf(n.name)] || ['draft'])[0], 'f')}</span>`;
-const dirMb = n => n.dir ? n.kids.reduce((a, k) => a + dirMb(k), 0) : n.mb;
-
-/* ---------- state per screen (phone and computer each have their own) ---------- */
-const fs = c => c.fs || (c.fs = {path: '', sel: new Set(), info: false, view: 'list', trash: [], q: ''});
-const nodeAt = (c, path) => { let n = FILES[c.kind]; for (const part of path.split('/').filter(Boolean)) n = n.kids.find(k => k.name === part && k.dir) || n; return n; };
-function itemsOf(c) {
-  const f = fs(c);
-  if (f.path === 'trash') return f.trash;
-  if (f.path === 'recent') { const out = []; const walk = n => n.kids.forEach(k => k.dir ? walk(k) : (['Today', 'Yesterday'].includes(k.when) && out.push(k))); walk(FILES[c.kind]); return out; }
-  let l = [...nodeAt(c, f.path).kids].sort((a, b) => (b.dir - a.dir) || a.name.localeCompare(b.name));
-  if (f.q) l = l.filter(k => k.name.toLowerCase().includes(f.q.toLowerCase()));
-  return l;
-}
-const placeName = (c, path) => (PLACES[c.kind].find(p => p[0] === path) || [0, 0, path.split('/').pop()])[2];
-
-/* ---------- the Files screen ---------- */
-P.files = function (c) {
-  const f = fs(c), items = itemsOf(c), sel = items.filter(i => f.sel.has(i.name)), virt = f.path === 'recent' || f.path === 'trash';
-  const crumbs = virt ? [[f.path, placeName(c, f.path)]] : [['', placeName(c, '')], ...f.path.split('/').filter(Boolean).map((p, i, a) => [a.slice(0, i + 1).join('/'), p])];
-  const places = PLACES[c.kind].map(([p, i, l]) => `<button class="fpl" data-a="fPlace" data-v="${p}" ${f.path === p ? 'aria-current="true"' : ''}>${ic(i)}<span>${l}</span></button>`).join('');
-  const row = n => `<div class="frow" ${f.sel.has(n.name) ? 'aria-selected="true"' : ''}>
-      <button class="ftick" data-a="fTick" data-v="${esc(n.name)}" aria-label="Select ${esc(n.name)}" aria-pressed="${f.sel.has(n.name)}">${ic('check')}</button>
-      <button class="fname" data-a="fOpen" data-v="${esc(n.name)}">${fIcon(n)}<span class="t"><b>${esc(n.name)}</b><small>${n.dir ? n.kids.length + ' items' : mb(n.mb)} · ${n.when}</small></span></button>
-      <span class="fc date">${n.when}</span><span class="fc size">${n.dir ? n.kids.length + ' items' : mb(n.mb)}</span><span class="fc kind">${n.dir ? 'Folder' : KNAME[kindOf(n.name)]}</span></div>`;
-  const cell = n => `<div class="fcell" ${f.sel.has(n.name) ? 'aria-selected="true"' : ''}><button class="ftick" data-a="fTick" data-v="${esc(n.name)}" aria-label="Select ${esc(n.name)}" aria-pressed="${f.sel.has(n.name)}">${ic('check')}</button><button class="fname" data-a="fOpen" data-v="${esc(n.name)}">${fIcon(n, true)}<b>${esc(n.name)}</b><small>${n.dir ? n.kids.length + ' items' : mb(n.mb)}</small></button></div>`;
-  const empty = `<div class="fempty">${ic(f.path === 'trash' ? 'delete' : f.q ? 'search_off' : 'folder_open')}<b>${f.path === 'trash' ? 'The Trash is empty' : f.q ? 'No matches' : 'Nothing here yet'}</b></div>`;
-  const list = !items.length ? empty : f.view === 'grid' ? `<div class="fgrid">${items.map(cell).join('')}</div>`
-    : `<div class="fhead"><span class="h1">Name</span><span class="fc date">Modified</span><span class="fc size">Size</span><span class="fc kind">Kind</span></div><div class="flist">${items.map(row).join('')}</div>`;
-  const trash = f.path === 'trash';
-  // The same actions everywhere; they sit in one bar that moves (top on wide windows, bottom on phones).
-  const acts = trash
-    ? `<button class="fa" data-a="fRestore">${ic('restore_from_trash')}<span>Put back</span></button><button class="fa" data-a="fEmpty">${ic('delete_forever')}<span>Delete for good</span></button>`
-    : `<button class="fa primary" data-a="fSend">${ic('arrow_upward')}<span>Send</span></button><button class="fa" data-a="fCopy">${ic('content_copy')}<span>Copy</span></button><button class="fa" data-a="fMove">${ic('drive_file_move')}<span>Move</span></button><button class="fa" data-a="fRename" ${sel.length === 1 ? '' : 'disabled'}>${ic('edit')}<span>Rename</span></button><button class="fa" data-a="fDelete">${ic('delete')}<span>Delete</span></button><button class="fa" data-a="fInfo">${ic('info')}<span>Info</span></button>`;
-  const selbar = sel.length ? `<div class="fsel"><button class="ib sm" data-a="fClear" aria-label="Clear selection">${ic('close')}</button><b>${sel.length} selected</b><span class="grow"></span><div class="facts">${acts}</div></div>` : '';
-  const one = sel.length === 1 ? sel[0] : null;
-  const info = `<aside class="fdet">${one ? `<div class="fbig">${fIcon(one, true)}</div><h4>${esc(one.name)}</h4><p class="sub center">${one.dir ? 'Folder · ' + mb(dirMb(one)) : KNAME[kindOf(one.name)] + ' · ' + mb(one.mb)}</p>
-      <div class="kv"><span>Modified</span><span>${one.when}</span><span>Where</span><span>${esc(crumbs.map(x => x[1]).join(' › '))}</span><span>Backup</span><span>${ic('cloud_done')} Backed up</span></div>
-      <div class="fqa"><button data-a="fSend">${ic('arrow_upward')}<span>Send</span></button><button data-a="fOpen" data-v="${esc(one.name)}">${ic('open_in_new')}<span>Open</span></button><button data-a="fRename">${ic('edit')}<span>Rename</span></button><button data-a="fDelete">${ic('delete')}<span>Delete</span></button></div>`
-    : sel.length ? `<div class="fbig">${ic('select_all')}</div><h4>${sel.length} items</h4><p class="sub center">${mb(sel.reduce((a, n) => a + dirMb(n), 0))}</p><div class="fqa"><button data-a="fSend">${ic('arrow_upward')}<span>Send</span></button><button data-a="fDelete">${ic('delete')}<span>Delete</span></button></div>`
-      : `<div class="fbig">${ic(trash ? 'delete' : 'folder', 'f')}</div><h4>${esc(crumbs[crumbs.length - 1][1])}</h4><p class="sub center">${items.length} items</p>${trash ? '' : `<div class="kv"><span>Backup</span><span>${ic('cloud_done')} Backed up yesterday</span></div><div class="fqa"><button data-a="fBackup">${ic('backup')}<span>Back up now</span></button><button data-a="fNew">${ic('create_new_folder')}<span>New folder</span></button></div>`}`}</aside>`;
-  const head = `<div class="top ftop">${f.path && !virt ? `<button class="ib" data-a="fUp" aria-label="Up one folder">${ic('arrow_upward')}</button>` : ''}
-      <h2>${esc(crumbs[crumbs.length - 1][1])}</h2>
-      <label class="fsearch">${ic('search')}<input id="fq-${c.id}" placeholder="Search" value="${esc(f.q)}" aria-label="Search this folder"></label>
-      <button class="ib" data-a="fView" aria-label="${f.view === 'grid' ? 'Show as a list' : 'Show as icons'}">${ic(f.view === 'grid' ? 'view_list' : 'grid_view')}</button>
-      <button class="ib finfo" data-a="fInfo" aria-label="Details" aria-pressed="${f.info}">${ic('info')}</button>
-      ${trash ? '' : `<button class="ib" data-a="fNew" aria-label="New folder">${ic('create_new_folder')}</button>`}</div>`;
-  const bread = `<div class="fcrumbs">${crumbs.map(([p, n], i) => `${i ? ic('chevron_right') : ''}<button data-a="fPlace" data-v="${p}">${esc(n)}</button>`).join('')}</div>`;
-  return `<div class="files"><div class="fwrap ${f.info ? 'info' : ''}">
-      <nav class="fplaces" aria-label="Places">${places}</nav>
-      <section class="fmain">${head}<div class="fchips">${places}</div>${bread}${selbar}<div class="body fbody">${list}</div></section>${info}</div></div>`;
-};
-
-/* ---------- actions (the same on the phone and the computer) ---------- */
-const findIn = (c, name) => itemsOf(c).find(i => i.name === name);
-Object.assign(A, {
-  fPlace: (c, v) => { const f = fs(c); f.path = v; f.sel.clear(); f.q = ''; },
-  fOpen: (c, v) => { const f = fs(c), n = findIn(c, v); if (!n) return; if (f.path === 'trash') return snack(c, 'Put it back to open it'); if (n.dir) { f.path = f.path && f.path !== 'recent' ? f.path + '/' + n.name : n.name; f.sel.clear(); } else snack(c, `Opening ${n.name} in its app`, 'open_in_new'); },
-  fUp: c => { const f = fs(c); f.path = f.path.split('/').slice(0, -1).join('/'); f.sel.clear(); },
-  fTick: (c, v) => { const s = fs(c).sel; s.has(v) ? s.delete(v) : s.add(v); },
-  fClear: c => fs(c).sel.clear(),
-  fView: c => { const f = fs(c); f.view = f.view === 'grid' ? 'list' : 'grid'; },
-  fInfo: c => { const f = fs(c); f.info = !f.info; if (f.info && narrowFiles(c)) c.sheet = 'finfo'; },
-  fSend: c => {
-    const f = fs(c), sel = itemsOf(c).filter(i => f.sel.has(i.name));
-    if (!sel.length) return;
-    // Straight into the app's own send flow, with these files already picked.
-    c.custom = sel.map(n => ({key: 'files:' + n.name, name: n.name, gb: dirMb(n) / 1024}));
-    c.on = new Set(); c.sheet = null; f.sel.clear();
-    go(c, 'dest'); if (S.near !== 'wifioff') scan(1500);
-  },
-  fCopy: c => { const n = fs(c).sel.size; fs(c).sel.clear(); snack(c, `Copied ${n} item${n === 1 ? '' : 's'}. Open a folder and choose Paste.`, 'content_copy'); },
-  fMove: c => { c.sheet = 'fmove'; },
-  fMoveTo: (c, v) => { const n = fs(c).sel.size; fs(c).sel.clear(); c.sheet = null; snack(c, `Moved ${n} item${n === 1 ? '' : 's'} to ${placeName(c, v)}`, 'drive_file_move'); },
-  fRename: c => snack(c, 'Rename: the name becomes a text field in the real app', 'edit'),
-  fDelete: c => {
-    const f = fs(c), parent = f.path === 'recent' ? null : nodeAt(c, f.path);
-    const gone = itemsOf(c).filter(i => f.sel.has(i.name)); if (!gone.length) return;
-    if (parent) parent.kids = parent.kids.filter(k => !f.sel.has(k.name));
-    f.trash.push(...gone); f.sel.clear(); c.sheet = null;
-    snack(c, `Moved ${gone.length} item${gone.length === 1 ? '' : 's'} to the Trash`, 'delete');
-  },
-  fRestore: c => { const f = fs(c); const back = f.trash.filter(i => f.sel.has(i.name)); f.trash = f.trash.filter(i => !f.sel.has(i.name)); FILES[c.kind].kids.push(...back); f.sel.clear(); snack(c, `Put back ${back.length} item${back.length === 1 ? '' : 's'}`, 'restore_from_trash'); },
-  fEmpty: c => { const f = fs(c); f.trash = f.trash.filter(i => !f.sel.has(i.name)); f.sel.clear(); snack(c, 'Deleted for good'); },
-  fNew: c => { const n = nodeAt(c, fs(c).path); if (n.kids.some(k => k.name === 'New folder')) return snack(c, 'There’s already a New folder here'); n.kids.push(D('New folder', [], 'Today')); snack(c, 'Made “New folder”', 'create_new_folder'); },
-  fBackup: c => { go(c, 'backup'); },
-});
-const narrowFiles = c => { const el = $(c.id === 'phone' ? '#phone .files' : '#desk .files'); return !el || el.clientWidth < 760 || el.clientHeight < 440; };
-
-/* the move picker and the details sheet, for windows without room for the Details pane */
-const sheetBase = sheet;
-sheet = function (c) {
-  const wrap = h => `<div class="scrim" data-a="closeSheet"><div class="sheet" data-a="stay"><div class="hd"></div>${h}</div></div>`;
-  if (c.sheet === 'fmove') return wrap(`<h4>Move to</h4><div class="list" style="margin-top:10px">${PLACES[c.kind].filter(p => !['recent', 'trash', fs(c).path].includes(p[0])).map(([p, i, l]) => `<button class="li" data-a="fMoveTo" data-v="${p}">${ic(i)}<span class="t"><b>${l}</b></span></button>`).join('')}</div>`);
-  if (c.sheet === 'finfo') { const h = P.files(c).match(/<aside class="fdet">([\s\S]*?)<\/aside>/); return wrap(`<div class="fdet insheet">${h ? h[1] : ''}</div><button class="btn fill big" data-a="closeSheet">Done</button>`); }
-  return sheetBase(c);
-};
-const closeBase = A.closeSheet;
-A.closeSheet = c => { if (c.sheet === 'finfo') fs(c).info = false; closeBase(c); };
-
-/* Files is in the navigation (TABS in app.js): Home, Files, Backup, Settings, as a bar, rail or sidebar. */
-
-/* search as you type */
-document.addEventListener('input', e => {
-  const m = e.target.id?.match(/^fq-(phone|pc)$/); if (!m) return;
-  const c = S.C[m[1]]; fs(c).q = e.target.value; const pos = e.target.selectionStart; render();
-  const el = document.getElementById(e.target.id); if (el) { el.focus(); el.setSelectionRange(pos, pos); }
-});
-
 renderBrand();
 render();
 }
