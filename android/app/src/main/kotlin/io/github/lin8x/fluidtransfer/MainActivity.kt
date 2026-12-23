@@ -1,5 +1,7 @@
 package io.github.lin8x.fluidtransfer
 
+import android.content.ActivityNotFoundException
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.media.MediaScannerConnection
@@ -10,9 +12,13 @@ import android.os.Environment
 import android.os.StatFs
 import android.provider.DocumentsContract
 import android.provider.Settings
+import android.webkit.MimeTypeMap
+import androidx.core.content.FileProvider
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
+import java.io.File
 
 /** The few Android things Flutter can't do by itself: free space, media scan, multicast, settings screens. */
 class MainActivity : FlutterActivity() {
@@ -20,6 +26,7 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "fluidtransfer/shell").setMethodCallHandler(::onShell)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "fluidtransfer/system").setMethodCallHandler { call, result ->
             try {
                 when (call.method) {
@@ -75,6 +82,63 @@ class MainActivity : FlutterActivity() {
             }
         }
     }
+
+    /** Opening files in other apps, and sharing them: the "fluidtransfer/shell" channel. */
+    private fun onShell(call: MethodCall, result: MethodChannel.Result) {
+        try {
+            when (call.method) {
+                "defaultApp" -> {
+                    val r = packageManager.resolveActivity(viewIntent(call.argument<String>("path")!!), 0)
+                    // "android" is the system's own chooser: there is no default.
+                    val a = r?.activityInfo?.takeIf { it.packageName != "android" }
+                    result.success(if (a == null) emptyList<Any>() else listOf(entry(a.packageName, a.name, r.loadLabel(packageManager).toString())))
+                }
+                "apps" -> result.success(
+                    packageManager.queryIntentActivities(viewIntent(call.argument<String>("path")!!), 0)
+                        .filter { it.activityInfo.exported && it.activityInfo.packageName != packageName }
+                        .map { entry(it.activityInfo.packageName, it.activityInfo.name, it.loadLabel(packageManager).toString()) }
+                )
+                "open" -> {
+                    startActivity(viewIntent(call.argument<String>("path")!!))
+                    result.success(true)
+                }
+                "openWith" -> {
+                    val parts = call.argument<String>("app")!!.split("/")
+                    startActivity(viewIntent(call.argument<String>("path")!!).setComponent(ComponentName(parts[0], parts[1])))
+                    result.success(true)
+                }
+                "chooser" -> {
+                    startActivity(Intent.createChooser(viewIntent(call.argument<String>("path")!!), null))
+                    result.success(true)
+                }
+                "share" -> {
+                    val uris = ArrayList(call.argument<List<String>>("paths")!!.map { uriOf(it) })
+                    val i = if (uris.size == 1) Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_STREAM, uris[0])
+                    else Intent(Intent.ACTION_SEND_MULTIPLE).putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
+                    i.type = if (uris.size == 1) mimeOf(call.argument<List<String>>("paths")!![0]) else "*/*"
+                    i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    startActivity(Intent.createChooser(i, null))
+                    result.success(true)
+                }
+                else -> result.notImplemented()
+            }
+        } catch (e: ActivityNotFoundException) {
+            result.success(false)
+        } catch (e: Exception) {
+            result.error("failed", e.message, null)
+        }
+    }
+
+    private fun entry(pkg: String, cls: String, name: String) = mapOf("id" to "$pkg/$cls", "name" to name)
+
+    private fun uriOf(path: String): Uri = FileProvider.getUriForFile(this, "$packageName.files", File(path))
+
+    private fun mimeOf(path: String): String =
+        MimeTypeMap.getSingleton().getMimeTypeFromExtension(path.substringAfterLast('.', "").lowercase()) ?: "application/octet-stream"
+
+    private fun viewIntent(path: String): Intent = Intent(Intent.ACTION_VIEW)
+        .setDataAndType(uriOf(path), mimeOf(path))
+        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
 
     override fun onDestroy() {
         multicast?.release()

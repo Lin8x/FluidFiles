@@ -1,13 +1,23 @@
 import 'dart:io';
+import 'dart:isolate';
 
 import 'package:path/path.dart' as p;
 
-String get homePath => Platform.environment['HOME'] ?? Platform.environment['USERPROFILE'] ?? Directory.current.path;
+import '../core/platform.dart';
+import 'apps.dart';
+
+/// Android's shared storage: what a person thinks of as the phone's files.
+const androidRoot = '/storage/emulated/0';
+
+String get homePath => Platform.isAndroid ? androidRoot : Platform.environment['HOME'] ?? Platform.environment['USERPROFILE'] ?? Directory.current.path;
 
 /// The usual folders (Desktop, Documents...), from `~/.config/user-dirs.dirs` on Linux so
 /// renamed or translated folders are found, and the standard names elsewhere.
 Map<String, String> userDirs({String? home}) {
   final h = home ?? homePath;
+  if (Platform.isAndroid) {
+    return {for (final (k, d) in const [('camera', 'DCIM'), ('documents', 'Documents'), ('downloads', 'Download'), ('pictures', 'Pictures'), ('music', 'Music'), ('videos', 'Movies')]) k: p.join(h, d)};
+  }
   final out = <String, String>{
     'desktop': p.join(h, 'Desktop'),
     'documents': p.join(h, 'Documents'),
@@ -55,6 +65,16 @@ Future<List<Drive>> listDrives() async {
       }
       return out;
     }
+    if (Platform.isAndroid) {
+      final out = [Drive('Internal storage', androidRoot, -1, await Sys.freeSpace(androidRoot))];
+      // SD cards and USB drives are /storage/XXXX-XXXX.
+      try {
+        for (final d in Directory('/storage').listSync().whereType<Directory>()) {
+          if (RegExp(r'^[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}$').hasMatch(p.basename(d.path))) out.add(Drive('SD card', d.path, -1, await Sys.freeSpace(d.path), removable: true));
+        }
+      } catch (_) {}
+      return out;
+    }
     final paths = <String>['/'];
     if (Platform.isMacOS) {
       await for (final e in Directory('/Volumes').list()) {
@@ -89,9 +109,38 @@ Future<List<Drive>> listDrives() async {
   }
 }
 
-/// Recently used files from the desktop's own list (`recently-used.xbel` on Linux), newest first.
-Future<List<String>> recentFiles({int max = 60}) async {
-  if (!Platform.isLinux) return const [];
+/// The newest files in the usual folders, for systems without a list of recently used files.
+Future<List<String>> newestFiles(Iterable<String> dirs, {int max = 60, Duration within = const Duration(days: 60)}) {
+  final roots = dirs.toList();
+  return Isolate.run(() {
+    final after = DateTime.now().subtract(within);
+    final found = <(String, DateTime)>[];
+    void walk(String dir, int depth) {
+      try {
+        for (final e in Directory(dir).listSync(followLinks: false)) {
+          if (p.basename(e.path).startsWith('.')) continue;
+          if (e is Directory && depth > 0) {
+            walk(e.path, depth - 1);
+          } else if (e is File) {
+            final t = e.statSync().modified;
+            if (t.isAfter(after)) found.add((e.path, t));
+          }
+        }
+      } catch (_) {}
+    }
+
+    for (final r in roots) {
+      walk(r, 2);
+    }
+    found.sort((a, b) => b.$2.compareTo(a.$2));
+    return found.take(max).map((f) => f.$1).toList();
+  });
+}
+
+/// Recently used files, newest first: the desktop's own list on Linux (`recently-used.xbel`),
+/// the newest files in the usual folders elsewhere.
+Future<List<String>> recentFiles({int max = 60, Iterable<String>? dirs}) async {
+  if (!Platform.isLinux) return newestFiles((dirs ?? userDirs().values).toSet(), max: max);
   try {
     final f = File(p.join(homePath, '.local', 'share', 'recently-used.xbel'));
     if (!await f.exists()) return const [];
@@ -116,8 +165,11 @@ Future<List<String>> recentFiles({int max = 60}) async {
 /// Opens a file with the system's default app.
 Future<void> openWithSystem(String path) async {
   try {
-    if (Platform.isWindows) {
-      await Process.start('cmd', ['/c', 'start', '', path], mode: ProcessStartMode.detached);
+    if (Platform.isAndroid) {
+      // No app set for this kind: let the person pick one.
+      if (await shellChannel.invokeMethod<bool>('open', {'path': path}) != true) await SystemApps.instance.chooser(path);
+    } else if (Platform.isWindows) {
+      await Process.start('explorer', [path], mode: ProcessStartMode.detached);
     } else if (Platform.isMacOS) {
       await Process.start('open', [path], mode: ProcessStartMode.detached);
     } else {
