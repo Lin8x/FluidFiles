@@ -30,7 +30,7 @@ import 'fm_views.dart';
 import 'fm_widgets.dart';
 
 /// The file manager: the app's home on computers. Built from the approved mockup
-/// (`mockups/files/`, draft 12). Every FluidTransfer place (Nearby, Activity, Backup, devices,
+/// (`mockups/files/`, draft 12). Every FluidFiles place (Nearby, Activity, Backup, devices,
 /// Settings) opens inside it.
 class FileManager extends StatefulWidget {
   /// Where the first tab opens (Home by default). Tests pass a temporary folder.
@@ -187,7 +187,7 @@ class FileManagerState extends State<FileManager> implements FmHost, SidebarHost
   Future<void> dropOnDevice(List<String> paths, Peer peer) async {
     if (!engine.settings.feature('send')) return;
     if (!engine.isOnline(peer.id)) {
-      ctl.say('${peer.name} is offline. Open FluidTransfer on it, then try again.', error: true);
+      ctl.say('${peer.name} is offline. Open FluidFiles on it, then try again.', error: true);
       return;
     }
     await startSendPaths(context, peer, paths);

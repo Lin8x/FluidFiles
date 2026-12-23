@@ -10,6 +10,7 @@ import '../app.dart';
 import '../core/categories.dart';
 import '../core/discovery.dart';
 import '../core/engine.dart';
+import '../core/names.dart';
 import '../core/platform.dart';
 import '../core/store.dart';
 import '../core/transfer.dart';
@@ -102,7 +103,7 @@ class _SendToScreenState extends State<SendToScreen> {
         wide: cols > 1,
         top: const TopBar(title: 'Send to'),
         body: [
-          if (widget.paths != null) Lede('${widget.paths!.length == 1 ? p.basename(widget.paths!.first) : '${widget.paths!.length} items'}. Pick where it goes.') else const Lede('Open FluidTransfer on the other phone or computer and it shows up here.'),
+          if (widget.paths != null) Lede('${widget.paths!.length == 1 ? p.basename(widget.paths!.first) : '${widget.paths!.length} items'}. Pick where it goes.') else const Lede('Open FluidFiles on the other phone or computer and it shows up here.'),
           if (noNetwork)
             Note(icon: Icons.wifi_off_rounded, kind: NoteKind.warn, title: 'Not on a network', text: Platform.isAndroid ? 'Turn on Wi-Fi in your phone’s settings, or plug in a USB cable.' : 'Connect to Wi-Fi or a cable network, or plug in your phone by USB.', action: Platform.isAndroid ? 'Open Wi-Fi settings' : 'Look again', onAction: () async {
               if (Platform.isAndroid) await Sys.openWifiSettings();
@@ -114,7 +115,7 @@ class _SendToScreenState extends State<SendToScreen> {
             const Pill('Looking nearby…', live: true),
           ] else if (cards.isEmpty) ...[
             if (shape.decorations) Padding(padding: const EdgeInsets.fromLTRB(0, 6, 0, 10), child: Center(child: DevicesHero(state: HeroState.idle, mePhone: isPhone, otherPhone: !isPhone))),
-            Note(icon: Icons.travel_explore_rounded, title: 'Nothing found yet', text: 'Is FluidTransfer open on the other device, on the same Wi-Fi? A USB cable works too.', action: 'Look again', onAction: d.search),
+            Note(icon: Icons.travel_explore_rounded, title: 'Nothing found yet', text: 'Is FluidFiles open on the other device, on the same Wi-Fi? A USB cable works too.', action: 'Look again', onAction: d.search),
           ] else ...[
             const H3('Nearby'),
             ...grid(cards),
@@ -790,7 +791,7 @@ class _ProgressScreenState extends State<ProgressScreen> {
                 Text(s, style: TextStyle(fontSize: 14, color: pal.mut)),
             ]),
             const Spacer(),
-            Sub(isPhone ? 'You can leave the app. Progress shows in your notifications.' : 'You can keep using your computer. FluidTransfer tells you when it’s done.', center: true),
+            Sub(isPhone ? 'You can leave the app. Progress shows in your notifications.' : 'You can keep using your computer. FluidFiles tells you when it’s done.', center: true),
           ],
           foot: t.outgoing
               ? [
@@ -814,7 +815,7 @@ class DoneScreen extends StatelessWidget {
     if (t.savedTo != null) return t.savedTo!;
     if (Platform.isAndroid) return '$androidStorage/Download';
     final pics = categoriesForThisDevice().first.roots.first;
-    return p.join(pics, 'FluidTransfer');
+    return receivedFolder(pics);
   }
 
   @override

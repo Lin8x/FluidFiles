@@ -131,7 +131,7 @@ class _FluidAppState extends State<FluidApp> with WidgetsBindingObserver {
     return PalScope(
       pal: pal,
       child: MaterialApp(
-        title: 'FluidTransfer',
+        title: 'FluidFiles',
         debugShowCheckedModeBanner: false,
         navigatorKey: navKey,
         theme: pal.theme(),

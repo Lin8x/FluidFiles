@@ -18,7 +18,7 @@
 set -euo pipefail
 
 tag=${1:-}
-repo=${FT_REPO:-Lin8x/FluidTransfer}
+repo=${FT_REPO:-Lin8x/FluidFiles}
 uid="FluidTransfer release signing <lin8x.github@gmail.com>"
 pass_file="$HOME/.config/lin8x/signing-passphrase"
 backup="$HOME/Lin8x-signing-backup/fluidtransfer"

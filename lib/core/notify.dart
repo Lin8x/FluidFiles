@@ -5,7 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
 /// Progress and "done" notifications. On Android the progress notification also keeps
-/// FluidTransfer running while you use other apps (a foreground service).
+/// FluidFiles running while you use other apps (a foreground service).
 class Notifier {
   final _n = FlutterLocalNotificationsPlugin();
   bool _ok = false;
@@ -22,7 +22,7 @@ class Notifier {
               android: AndroidInitializationSettings('@drawable/ic_stat_ft'),
               macOS: DarwinInitializationSettings(requestAlertPermission: false, requestBadgePermission: false, requestSoundPermission: false),
               linux: LinuxInitializationSettings(defaultActionName: 'Open'),
-              windows: WindowsInitializationSettings(appName: 'FluidTransfer', appUserModelId: 'Lin8x.FluidTransfer', guid: '5b1d1c8e-8f3a-4f0e-9a51-3f6c2a7e1d47'),
+              windows: WindowsInitializationSettings(appName: 'FluidFiles', appUserModelId: 'Lin8x.FluidTransfer', guid: '5b1d1c8e-8f3a-4f0e-9a51-3f6c2a7e1d47'),
             ),
             onDidReceiveNotificationResponse: (_) => onTap?.call(),
           ) ??

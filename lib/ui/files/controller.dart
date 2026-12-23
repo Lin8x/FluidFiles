@@ -10,7 +10,7 @@ import '../../files/ops.dart';
 import '../../files/places.dart';
 import '../../files/trash.dart';
 
-/// Where a pane is: a folder, Recent, the Trash, or one of the FluidTransfer places.
+/// Where a pane is: a folder, Recent, the Trash, or one of the FluidFiles places.
 @immutable
 class Loc {
   final String kind; // dir | recent | trash | app

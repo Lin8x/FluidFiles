@@ -119,7 +119,7 @@ void main() {
 
   testWidgets('opens the folder with the sidebar, command bar and details', (t) async {
     await open(t);
-    for (final s in ['FluidTransfer', 'Favourites', 'Nearby', 'Activity', 'Backup', 'Your devices', 'Automations', 'Trash', 'Settings', 'Documents', 'Pictures']) {
+    for (final s in ['FluidFiles', 'Favourites', 'Nearby', 'Activity', 'Backup', 'Your devices', 'Automations', 'Trash', 'Settings', 'Documents', 'Pictures']) {
       expect(find.text(s), findsWidgets, reason: s);
     }
     for (final s in ['New', 'Cut', 'Copy', 'Paste', 'Rename', 'Delete', 'Share', 'Convert', 'Encrypt', 'Sort', 'View', 'Split', 'Details pane']) {
@@ -310,7 +310,7 @@ void main() {
     await finish(t);
   });
 
-  testWidgets('FluidTransfer places open inside the window', (t) async {
+  testWidgets('FluidFiles places open inside the window', (t) async {
     await open(t);
     final ctl = fm(t).ctl;
     for (final (place, shows) in [('Activity', 'History'), ('Backup', 'Backup'), ('Your devices', 'Pixel Demo'), ('Automations', 'Every night at 2 AM'), ('Settings', 'Settings')]) {

@@ -12,7 +12,7 @@ class PeerError implements Exception {
   String toString() => message;
 }
 
-/// Talks to another FluidTransfer over HTTPS. The other device's certificate is self-signed,
+/// Talks to another FluidFiles over HTTPS. The other device's certificate is self-signed,
 /// so instead of a certificate authority it is checked against the fingerprint pinned at pairing.
 class PeerClient {
   final String host;

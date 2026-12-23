@@ -1,6 +1,6 @@
 [Desktop Entry]
 Type=Application
-Name=FluidTransfer
+Name=FluidFiles
 GenericName=File transfer and backup
 Comment=Move and back up anything between phones and computers
 Exec=fluidtransfer %F

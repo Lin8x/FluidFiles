@@ -18,7 +18,7 @@ class TrashRecord {
 /// so on Linux it is the same trash the desktop's own file manager and `gio trash` use.
 ///
 /// Linux: `$XDG_DATA_HOME/Trash` for the home drive, and `<mount>/.Trash-<uid>` for other
-/// drives. Windows and macOS: a FluidTransfer trash folder in the app's data for now (the
+/// drives. Windows and macOS: a FluidFiles trash folder in the app's data for now (the
 /// Recycle Bin and the Finder trash need system calls that aren't wired up yet).
 class Trash {
   /// The trash for files on the home drive.

@@ -186,7 +186,7 @@ class Settings {
   }
 }
 
-/// Everything FluidTransfer keeps on disk, as small JSON files in the app's own folder.
+/// Everything FluidFiles keeps on disk, as small JSON files in the app's own folder.
 class Store {
   late final Directory dir;
   late Identity identity;

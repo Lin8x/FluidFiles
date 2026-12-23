@@ -133,7 +133,7 @@ class _HomeScreenState extends State<HomeScreen> {
             const SizedBox(width: 20),
             Logo(size: shape.short ? 24 : 30),
             const SizedBox(width: 10),
-            Expanded(child: Text('FluidTransfer', style: TextStyle(fontSize: shape.short ? 18 : 21, fontWeight: FontWeight.w600, color: pal.ink))),
+            Expanded(child: Text('FluidFiles', style: TextStyle(fontSize: shape.short ? 18 : 21, fontWeight: FontWeight.w600, color: pal.ink))),
             const SizedBox(width: 8),
           ]),
         ),

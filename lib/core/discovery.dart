@@ -4,7 +4,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 
-/// The port FluidTransfer listens on for transfers (TCP) and to find devices (UDP).
+/// The port FluidFiles listens on for transfers (TCP) and to find devices (UDP).
 const kPort = 47821;
 final kGroup = InternetAddress('239.255.47.21');
 
@@ -21,7 +21,7 @@ class Nearby {
   Nearby({required this.id, required this.name, required this.kind, required this.os, required this.port, required this.fingerprint, required this.address, required this.seen});
 }
 
-/// Finds other FluidTransfer devices with small UDP messages (multicast and broadcast) on
+/// Finds other FluidFiles devices with small UDP messages (multicast and broadcast) on
 /// private networks. Nothing leaves the local network.
 class Discovery extends ChangeNotifier {
   final Map<String, dynamic> Function() hello;

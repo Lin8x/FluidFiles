@@ -115,7 +115,7 @@ void main() {
 
   testWidgets('sheets slide up when narrow and are centred cards otherwise', (tester) async {
     await pumpApp(tester, shapeSizes[WindowShape.narrowTall]!);
-    final ctx = tester.element(find.text('FluidTransfer').first);
+    final ctx = tester.element(find.text('FluidFiles').first);
     showSheet(ctx, (c) => const Text('A sheet'));
     await settle(tester);
     expect(find.byType(BottomSheet), findsOneWidget);
@@ -124,7 +124,7 @@ void main() {
 
     setWindow(tester, shapeSizes[WindowShape.wide]!);
     await settle(tester);
-    showSheet(tester.element(find.text('FluidTransfer').first), (c) => const Text('A sheet'));
+    showSheet(tester.element(find.text('FluidFiles').first), (c) => const Text('A sheet'));
     await settle(tester);
     expect(find.byType(Dialog), findsOneWidget);
     Navigator.of(tester.element(find.text('A sheet'))).pop();

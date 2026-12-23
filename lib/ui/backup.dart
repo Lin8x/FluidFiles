@@ -73,7 +73,7 @@ class _BackupScreenState extends State<BackupScreen> {
       ];
       final options = <Widget>[
           Group(children: [
-            Row1(icon: Icons.schedule_rounded, title: 'Back up automatically', sub: s.autoBackup ? (isPhone ? 'Once a day, when FluidTransfer is open' : 'Every day; missed runs catch up when the app opens') : 'Off', trail: Toggle(s.autoBackup, (v) {
+            Row1(icon: Icons.schedule_rounded, title: 'Back up automatically', sub: s.autoBackup ? (isPhone ? 'Once a day, when FluidFiles is open' : 'Every day; missed runs catch up when the app opens') : 'Off', trail: Toggle(s.autoBackup, (v) {
               s.autoBackup = v;
               engine.save();
             })),

@@ -1,7 +1,7 @@
 # Changelog
 
-Every release of FluidTransfer, newest first. Versions follow [semantic versioning](https://semver.org);
-downloads are on each [release page](https://github.com/Lin8x/FluidTransfer/releases).
+Every release of FluidFiles, newest first. Versions follow [semantic versioning](https://semver.org);
+downloads are on each [release page](https://github.com/Lin8x/FluidFiles/releases).
 
 ## Unreleased
 

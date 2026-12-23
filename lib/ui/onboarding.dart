@@ -79,7 +79,7 @@ class _PermsScreenState extends State<PermsScreen> with WidgetsBindingObserver {
     }
     if (Platform.isWindows) {
       return [
-        _Perm('fw', Icons.shield_rounded, 'Private networks', 'If Windows Firewall asks, allow FluidTransfer on private networks so your devices can connect', 'Got it'),
+        _Perm('fw', Icons.shield_rounded, 'Private networks', 'If Windows Firewall asks, allow FluidFiles on private networks so your devices can connect', 'Got it'),
       ];
     }
     return [
@@ -158,7 +158,7 @@ class _PermsScreenState extends State<PermsScreen> with WidgetsBindingObserver {
     return Screen(
       top: TopBar(title: 'A few permissions', back: widget.fromSettings || Navigator.of(context).canPop()),
       body: [
-        const Lede('So FluidTransfer can find your devices and copy your files. You can change these anytime.'),
+        const Lede('So FluidFiles can find your devices and copy your files. You can change these anytime.'),
         Group(children: [
           for (final p in perms)
             Row1(

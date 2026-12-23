@@ -9,5 +9,5 @@ Future<void> main() async {
     WidgetsFlutterBinding.ensureInitialized();
     await engine.init();
     runApp(const FluidApp());
-  }, (e, st) => debugPrint('FluidTransfer: $e'));
+  }, (e, st) => debugPrint('FluidFiles: $e'));
 }

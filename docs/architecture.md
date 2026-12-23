@@ -1,4 +1,4 @@
-# How FluidTransfer works
+# How FluidFiles works
 
 One Flutter app for Android, Linux, Windows and macOS. Every screen is shared; only a few
 system calls differ (`lib/core/platform.dart`, and `MainActivity.kt` on Android).
@@ -57,7 +57,7 @@ and the Material icons) and compared with a 0.5 % tolerance. After a deliberate 
 ## The file manager
 
 On Linux, Windows and macOS the app opens as a file manager (`FileManager`, switchable in
-Settings › Features); phones keep the tabbed `AppShell`. Its sidebar holds the FluidTransfer
+Settings › Features); phones keep the tabbed `AppShell`. Its sidebar holds the FluidFiles
 places, which open the existing screens inside the window in their own navigators.
 
 Every change to files goes through `FileOps`, which records an undo step for it. Copies run on
@@ -105,7 +105,7 @@ the first that answers as the right device wins.
 ## Backups
 
 A backup place is a linked device or a folder. Files are stored by SHA-256 under
-`FluidTransfer Backups/<device id>/objects/`, with one JSON snapshot per backup listing paths,
+`FluidFiles Backups/<device id>/objects/`, with one JSON snapshot per backup listing paths,
 sizes, dates and hashes. Only files whose hash isn't stored yet are sent. Old snapshots are
 pruned to 7 daily, 4 weekly and 6 monthly; objects no snapshot uses are removed. A restore
 never overwrites a newer file, and only writes inside the home folder (computers) or shared

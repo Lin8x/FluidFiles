@@ -167,7 +167,7 @@ class _SettingsList extends StatelessWidget {
           const H3('Notifications and permissions'),
           Group(children: [
             Row1(lead: const Bub(Icons.notifications_rounded), title: 'Notifications', sub: 'Progress while sending, and when done', chevron: true, selected: sel == 'notif', onTap: () => open('notif')),
-            Row1(lead: const Bub(Icons.verified_user_rounded), title: 'Permissions', sub: 'What FluidTransfer is allowed to do', chevron: true, selected: sel == 'perms', onTap: () => open('perms')),
+            Row1(lead: const Bub(Icons.verified_user_rounded), title: 'Permissions', sub: 'What FluidFiles is allowed to do', chevron: true, selected: sel == 'perms', onTap: () => open('perms')),
           ]),
           const H3('Privacy and security'),
           Group(children: [
@@ -176,7 +176,7 @@ class _SettingsList extends StatelessWidget {
           const H3('About'),
           Group(children: [
             Row1(lead: const Bub(Icons.info_rounded), title: 'About and updates', sub: 'Version $kVersion', chevron: true, selected: sel == 'about', onTap: () => open('about')),
-            Row1(lead: const Bub(Icons.help_rounded), title: 'Help and feedback', chevron: true, onTap: () => launchUrl(Uri.parse('https://github.com/Lin8x/FluidTransfer#readme'))),
+            Row1(lead: const Bub(Icons.help_rounded), title: 'Help and feedback', chevron: true, onTap: () => launchUrl(Uri.parse('https://github.com/Lin8x/FluidFiles#readme'))),
           ]),
         ],
       );
@@ -214,7 +214,7 @@ class _MethodSheetState extends State<_MethodSheet> {
     final s = engine.settings;
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       const SheetTitle('Connection type'),
-      const Sub('How FluidTransfer reaches your other devices. It doesn’t change your Wi-Fi. Every way is encrypted.'),
+      const Sub('How FluidFiles reaches your other devices. It doesn’t change your Wi-Fi. Every way is encrypted.'),
       const SizedBox(height: 10),
       Group(color: pal.bg, children: [
         for (final (v, l, sub, i) in _methods)
@@ -250,7 +250,7 @@ class _SaveSheetState extends State<_SaveSheet> {
       Group(color: pal.bg, children: [
         Opt(
           title: 'Sort them for me',
-          sub: isPhone ? 'Photos to Pictures, videos to Movies, music to Music, everything else to Download (each in a FluidTransfer folder)' : 'Photos to Pictures, videos to Videos, music to Music, everything else to Documents (each in a FluidTransfer folder)',
+          sub: isPhone ? 'Photos to Pictures, videos to Movies, music to Music, everything else to Download (each in a FluidFiles folder)' : 'Photos to Pictures, videos to Videos, music to Music, everything else to Documents (each in a FluidFiles folder)',
           selected: s.save == 'sort',
           onTap: () {
             setState(() => s.save = 'sort');
@@ -259,7 +259,7 @@ class _SaveSheetState extends State<_SaveSheet> {
         ),
         Opt(
           title: 'Keep everything in one folder',
-          sub: s.saveFolder ?? 'Downloads${sep}FluidTransfer · you can pick another',
+          sub: s.saveFolder ?? 'Downloads${sep}FluidFiles · you can pick another',
           selected: s.save == 'one',
           onTap: () {
             setState(() => s.save = 'one');
@@ -521,7 +521,7 @@ class DevicesScreen extends StatelessWidget {
                     ),
                 ]),
               ],
-        foot: const [Sub('New devices show up by themselves when you tap Send and FluidTransfer is open on them.', center: true)],
+        foot: const [Sub('New devices show up by themselves when you tap Send and FluidFiles is open on them.', center: true)],
       );
     });
   }
@@ -670,8 +670,8 @@ class _AboutScreenState extends State<AboutScreen> {
   Future<void> _check() async {
     setState(() => state = 'checking');
     try {
-      final c = HttpClient()..userAgent = 'FluidTransfer/$kVersion';
-      final rq = await c.getUrl(Uri.parse('https://api.github.com/repos/Lin8x/FluidTransfer/releases/latest'));
+      final c = HttpClient()..userAgent = 'FluidFiles/$kVersion';
+      final rq = await c.getUrl(Uri.parse('https://api.github.com/repos/Lin8x/FluidFiles/releases/latest'));
       rq.headers.set('accept', 'application/vnd.github+json');
       final rs = await rq.close().timeout(const Duration(seconds: 10));
       final j = jsonDecode(await rs.transform(utf8.decoder).join()) as Map;
@@ -718,7 +718,7 @@ class _AboutScreenState extends State<AboutScreen> {
       body: [
         Padding(
           padding: const EdgeInsets.fromLTRB(0, 8, 0, 18),
-          child: Column(children: [const Logo(size: 84), const SizedBox(height: 8), Text('FluidTransfer', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: pal.ink))]),
+          child: Column(children: [const Logo(size: 84), const SizedBox(height: 8), Text('FluidFiles', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: pal.ink))]),
         ),
         Group(children: [
           Row1(title: 'Version', trail: Text(kVersion, style: TextStyle(color: pal.mut))),
@@ -728,7 +728,7 @@ class _AboutScreenState extends State<AboutScreen> {
         u,
         const SizedBox(height: 14),
         Group(children: [
-          Row1(title: 'Source code', sub: 'github.com/Lin8x/FluidTransfer · Apache-2.0', chevron: true, onTap: () => launchUrl(Uri.parse('https://github.com/Lin8x/FluidTransfer'))),
+          Row1(title: 'Source code', sub: 'github.com/Lin8x/FluidFiles · Apache-2.0', chevron: true, onTap: () => launchUrl(Uri.parse('https://github.com/Lin8x/FluidFiles'))),
         ]),
         const Sub('Checking for updates asks GitHub for the latest release. It sends nothing about you.', center: true),
       ],

@@ -48,6 +48,9 @@ dependencies:
   path: ^1.9.1
   ffi: ^2.2.0
   flutter_svg: ^2.6.0
+  archive: ^4.7.1
+  dbus: ^0.8.1
+  image: ^4.14.0
 
 dev_dependencies:
   flutter_test:

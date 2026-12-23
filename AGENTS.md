@@ -1,4 +1,4 @@
-# FluidTransfer agent guide
+# FluidFiles agent guide
 
 Read [CONTRIBUTING.md](CONTRIBUTING.md) and [docs/architecture.md](docs/architecture.md)
 before changing the app. Treat the current request as the task.

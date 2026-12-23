@@ -16,7 +16,7 @@ file safe: phones only install an update signed with the same key as the app the
 
 1. Update `VERSION`, `version` in `pubspec.yaml` (`0.2.0+2`), and add the version's section
    to `CHANGELOG.md` (its text becomes the release notes). Commit and push.
-2. Tag and push: `git tag -s v0.2.0 -m "FluidTransfer 0.2.0" && git push origin v0.2.0`.
+2. Tag and push: `git tag -s v0.2.0 -m "FluidFiles 0.2.0" && git push origin v0.2.0`.
 
 The **Release** workflow builds Linux (`.deb`, AppImage, `.tar.gz`), Windows (installer and
 `.zip`), macOS (`.dmg`, universal, ad-hoc signed) and Android (`.apk`), writes and signs

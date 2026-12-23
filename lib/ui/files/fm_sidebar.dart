@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 
 import '../../app.dart';
+import '../../core/names.dart';
 import '../../core/store.dart';
 import '../widgets.dart' show deviceIcon;
 import 'controller.dart';
@@ -21,7 +22,7 @@ abstract class SidebarHost {
   bool get backupWarning;
 }
 
-/// The places on the left: FluidTransfer, Favourites, Devices, Drives, then Trash and Settings.
+/// The places on the left: FluidFiles, Favourites, Devices, Drives, then Trash and Settings.
 /// As an icon rail ([rail]) only the icons show, with names in tooltips.
 class FmSidebar extends StatelessWidget {
   final SidebarHost host;
@@ -65,7 +66,7 @@ class FmSidebar extends StatelessWidget {
               key: const PageStorageKey('fm-sidebar'),
               padding: const EdgeInsets.fromLTRB(6, 6, 6, 12),
               children: [
-                head('FluidTransfer'),
+                head('FluidFiles'),
                 if (s.feature('send'))
                   _Item(
                     label: 'Nearby',
@@ -149,7 +150,7 @@ class FmSidebar extends StatelessWidget {
   String? _receivedFolder(Map<String, String> d) {
     final s = engine.settings;
     final dl = d['downloads'];
-    final candidates = [if (s.save == 'one' && s.saveFolder != null) s.saveFolder!, if (dl != null) p.join(dl, 'FluidTransfer'), if (d['documents'] != null) p.join(d['documents']!, 'FluidTransfer')];
+    final candidates = [if (s.save == 'one' && s.saveFolder != null) s.saveFolder!, if (dl != null) receivedFolder(dl), if (d['documents'] != null) receivedFolder(d['documents']!)];
     for (final x in candidates) {
       if (Directory(x).existsSync()) return x;
     }

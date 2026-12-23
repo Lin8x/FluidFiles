@@ -11,6 +11,7 @@ import 'backup.dart';
 import 'categories.dart';
 import 'client.dart';
 import 'discovery.dart';
+import 'names.dart';
 import 'notify.dart';
 import 'platform.dart';
 import 'store.dart';
@@ -90,7 +91,7 @@ class PeerRoute {
   PeerRoute(this.host, this.port, this.link);
 }
 
-/// FluidTransfer itself: finds devices, links them, and moves files between them.
+/// FluidFiles itself: finds devices, links them, and moves files between them.
 class Engine extends ChangeNotifier {
   final store = Store();
   late Discovery discovery;
@@ -258,7 +259,7 @@ class Engine extends ChangeNotifier {
     } catch (_) {
       if (link == 'usb') throw PeerError('Couldn’t reach ${peer.name} over the cable. Plug it in, and turn on USB debugging on the phone.');
       final e = lastErr;
-      throw PeerError(e is PeerError && e.status != null ? e.message : '${peer.name} isn’t reachable. Is FluidTransfer open on it?');
+      throw PeerError(e is PeerError && e.status != null ? e.message : '${peer.name} isn’t reachable. Is FluidFiles open on it?');
     }
   }
 
@@ -333,7 +334,7 @@ class Engine extends ChangeNotifier {
         }
         if (a.status == 'waiting') a.set('failed', 'No answer from ${a.name}.');
       } catch (e) {
-        a.set('failed', e is PeerError ? e.message : 'Couldn’t reach that device. Check the address and that FluidTransfer is open on it.');
+        a.set('failed', e is PeerError ? e.message : 'Couldn’t reach that device. Check the address and that FluidFiles is open on it.');
       } finally {
         c.close();
       }
@@ -482,10 +483,10 @@ class Engine extends ChangeNotifier {
 
   /// The folder a received file of this kind goes to.
   Future<String> _receiveBase(String kindName) async {
-    if (settings.save == 'one') return settings.saveFolder ?? p.join(await _downloads(), 'FluidTransfer');
+    if (settings.save == 'one') return settings.saveFolder ?? receivedFolder(await _downloads());
     if (Platform.isAndroid) {
       final sub = {'image': 'Pictures', 'video': 'Movies', 'audio': 'Music'}[kindName] ?? 'Download';
-      return '$androidStorage/$sub/FluidTransfer';
+      return receivedFolder('$androidStorage/$sub');
     }
     final cats = {for (final c in categoriesForThisDevice()) c.id: c.roots.first};
     final base = switch (kindName) {
@@ -494,7 +495,7 @@ class Engine extends ChangeNotifier {
       'audio' => cats['music']!,
       _ => cats['documents']!,
     };
-    return p.join(base, 'FluidTransfer');
+    return receivedFolder(base);
   }
 
   /// Where this device keeps backups that other devices send to it.
@@ -503,7 +504,9 @@ class Engine extends ChangeNotifier {
     return categoriesForThisDevice().firstWhere((c) => c.id == 'documents').roots.first;
   }
 
-  String get backupHomeLabel => isPhone ? 'Internal storage › FluidTransfer Backups' : 'Documents › FluidTransfer Backups';
+  String get backupHomeLabel => isPhone
+      ? 'Internal storage › ${p.basename(backupsFolder(androidStorage))}'
+      : 'Documents › ${p.basename(backupsFolder(categoriesForThisDevice().firstWhere((c) => c.id == 'documents').roots.first))}';
 
   String _destFor(Map item, String kindName, Map<String, String> bases) {
     final rel = safeRel('${item['rel']}');

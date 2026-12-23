@@ -1,7 +1,7 @@
-# FluidTransfer
+# FluidFiles
 
-[![CI](https://github.com/Lin8x/FluidTransfer/actions/workflows/ci.yml/badge.svg)](https://github.com/Lin8x/FluidTransfer/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/Lin8x/FluidTransfer)](https://github.com/Lin8x/FluidTransfer/releases/latest)
+[![CI](https://github.com/Lin8x/FluidFiles/actions/workflows/ci.yml/badge.svg)](https://github.com/Lin8x/FluidFiles/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/Lin8x/FluidFiles)](https://github.com/Lin8x/FluidFiles/releases/latest)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
 
 Move and back up anything between phones and computers. Like Smart Switch or Migration
@@ -15,7 +15,7 @@ device to the other, encrypted.
 
 ## What it does
 
-- **Send** finds FluidTransfer on nearby devices by itself. The first time two devices meet,
+- **Send** finds FluidFiles on nearby devices by itself. The first time two devices meet,
   both show the same 6-digit code, so you know you're talking to the right one. After that
   it's one tap.
 - **Pick what to send**: photos, videos, music, documents and downloads by category, or any
@@ -38,17 +38,17 @@ device to the other, encrypted.
 
 ## Install
 
-Download from the [latest release](https://github.com/Lin8x/FluidTransfer/releases/latest):
+Download from the [latest release](https://github.com/Lin8x/FluidFiles/releases/latest):
 
 | For | File |
 | --- | --- |
-| Windows 10 or 11 | `FluidTransfer_<version>_windows-x64-setup.exe` (or the `.zip`, no install) |
-| macOS 12 or newer | `FluidTransfer_<version>_macos.dmg` |
-| Debian, Ubuntu, Mint | `FluidTransfer_<version>_amd64.deb` |
-| Any other Linux | `FluidTransfer_<version>_x86_64.AppImage` (or the `.tar.gz`) |
-| Android 7 or newer | `FluidTransfer_<version>_android.apk` |
+| Windows 10 or 11 | `FluidFiles_<version>_windows-x64-setup.exe` (or the `.zip`, no install) |
+| macOS 12 or newer | `FluidFiles_<version>_macos.dmg` |
+| Debian, Ubuntu, Mint | `FluidFiles_<version>_amd64.deb` |
+| Any other Linux | `FluidFiles_<version>_x86_64.AppImage` (or the `.tar.gz`) |
+| Android 7 or newer | `FluidFiles_<version>_android.apk` |
 
-- **Windows** asks to let FluidTransfer through the firewall the first time: allow it on
+- **Windows** asks to let FluidFiles through the firewall the first time: allow it on
   private networks, or other devices can't find this computer.
 - **macOS**: the app isn't notarized yet. The first time, right-click it and choose **Open**, or
   allow it in System Settings → Privacy & Security. Allow **Local Network** when asked.
@@ -63,7 +63,7 @@ Download from the [latest release](https://github.com/Lin8x/FluidTransfer/releas
 ### Check a download
 
 ```sh
-gpg --import fluidtransfer-release-key.asc
+gpg --import fluidfiles-release-key.asc
 gpg --verify SHA256SUMS.asc SHA256SUMS
 sha256sum --check --ignore-missing SHA256SUMS
 ```

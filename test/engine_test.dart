@@ -8,7 +8,7 @@ import 'package:fluidtransfer/core/store.dart';
 import 'package:fluidtransfer/core/transfer.dart';
 import 'package:path/path.dart' as p;
 
-/// Two FluidTransfer engines in one process, talking over real HTTPS on localhost.
+/// Two FluidFiles engines in one process, talking over real HTTPS on localhost.
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   late Directory tmp;
