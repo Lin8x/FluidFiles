@@ -92,7 +92,8 @@ jobs:
           if-no-files-found: error
 
   macos:
-    runs-on: macos-latest
+    # An Intel Mac builds the universal app just as well, and GitHub has them free more often.
+    runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v4
         with:
