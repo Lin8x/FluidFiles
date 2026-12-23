@@ -22,15 +22,15 @@ class WelcomeScreen extends StatelessWidget {
             child: Column(mainAxisSize: MainAxisSize.min, children: [
               // The big logo is decoration: it shrinks on short windows and goes on very short ones.
               if (context.shape.decorations) ...[Logo(size: context.shape.short ? 64 : 112), SizedBox(height: context.shape.short ? 10 : 20)],
-              const Title1('Move anything between your devices', center: true),
+              const Title1('All your files, on all your devices', center: true),
             ]),
           ),
         ),
         Group(children: [
           for (final (i, t) in [
-            (Icons.swap_horiz_rounded, 'Phones and computers, in any direction'),
-            (Icons.cloud_done_rounded, 'Backups to your own devices and drives'),
-            (Icons.lock_rounded, 'No account. Your files never leave your devices.'),
+            (Icons.swap_horiz_rounded, 'Files, archives, drives and network folders'),
+            (Icons.cloud_done_rounded, 'Backups to drives, devices or your own cloud'),
+            (Icons.lock_rounded, 'Send to phones and computers nearby, no account needed'),
           ])
             Row1(lead: Icon(i, color: pal.primary), title: t),
         ]),
