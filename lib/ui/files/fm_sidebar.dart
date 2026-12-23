@@ -13,6 +13,7 @@ import '../layout.dart';
 import '../widgets.dart' show deviceIcon;
 import 'controller.dart';
 import 'fm_cloud.dart';
+import 'fm_drives.dart';
 import 'fm_theme.dart';
 import 'fm_widgets.dart';
 
@@ -30,6 +31,9 @@ abstract class SidebarHost {
   List<NetPlace> get places;
   Future<void> openDrive(Drive d);
   Future<void> ejectDrive(Drive d);
+  Future<void> unmountDrive(Drive d);
+  void driveMenuAt(Drive d, Offset at);
+  void addDrive();
   Future<void> openPlace(NetPlace pl);
   void networkMenu(NetPlace pl, Offset at);
   void cloudMenu(CloudAccount a, Offset at);
@@ -41,6 +45,8 @@ IconData driveIcon(DriveKind k) => switch (k) {
   DriveKind.usb => Icons.usb_rounded,
   DriveKind.card => Icons.sd_card_rounded,
   DriveKind.phone => Icons.smartphone_rounded,
+  DriveKind.network => Icons.lan_rounded,
+  DriveKind.folder => Icons.folder_special_rounded,
   DriveKind.image || DriveKind.disc => Icons.album_rounded,
 };
 
@@ -147,23 +153,32 @@ class FmSidebar extends StatelessWidget {
                 for (final dr in drives.drives)
                   _Item(
                     label: dr.name,
-                    icon: driveIcon(dr.kind),
+                    icon: driveIcons[dr.icon] ?? driveIcon(dr.kind),
                     rail: rail,
                     big: drawer,
                     dim: !dr.mounted,
                     current: dr.mounted && cur == Loc.dir(dr.path),
                     tooltip: !dr.mounted
-                        ? '${dr.name}: click to open'
+                        ? '${dr.name}: ${driveNote(dr)}. Click to ${dr.locked ? 'unlock' : 'open'} it.'
                         : dr.total > 0 && dr.free >= 0
                         ? '${dr.name}: ${_gb(dr.free)} free of ${_gb(dr.total)}'
                         : dr.name,
                     below: dr.mounted && dr.total > 0 && dr.free >= 0 && !rail && !fit.short ? _Capacity(dr.usedFraction) : null,
-                    trail: dr.removable && dr.mounted && !Platform.isAndroid ? _Small(Icons.eject_rounded, 'Eject ${dr.name}', () => host.ejectDrive(dr)) : null,
+                    trail: dr.locked
+                        ? _Small(Icons.lock_outline_rounded, 'Unlock ${dr.name}', () => host.openDrive(dr))
+                        : !dr.mounted && dr.kind != DriveKind.folder && dr.kind != DriveKind.network && dr.kind != DriveKind.disc
+                        ? _Small(Icons.play_circle_outline_rounded, 'Mount ${dr.name}', () => host.openDrive(dr))
+                        : dr.canUnmount
+                        ? _Small(Icons.eject_rounded, 'Unmount ${dr.name}', () => host.unmountDrive(dr))
+                        : dr.removable && dr.mounted && !Platform.isAndroid
+                        ? _Small(Icons.eject_rounded, 'Eject ${dr.name}', () => host.ejectDrive(dr))
+                        : null,
                     onTap: () => host.openDrive(dr),
-                    onMenu: dr.mounted ? (at) => host.placeMenu(Loc.dir(dr.path), at) : null,
+                    onMenu: (at) => host.driveMenuAt(dr, at),
                     onDrop: dr.mounted ? (paths) => host.dropPaths(paths, dr.path) : null,
                     dropKey: dr.mounted ? dr.path : null,
                   ),
+                _Item(label: 'Add drive…', icon: Icons.add_rounded, rail: rail, big: drawer, current: false, onTap: host.addDrive),
                 ],
                 if (!hide.contains('network')) ...[
                 head('Network'),

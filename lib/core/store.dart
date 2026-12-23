@@ -135,6 +135,9 @@ class Settings {
   /// Drives and network places: look by themselves, show new drives, connect again at start.
   bool driveAuto = true, driveOpen = false, netAuto = true, netReconnect = true;
 
+  /// Drives added by hand (see `DrivePin`).
+  List<Map<String, dynamic>> drives = [];
+
   /// Network places kept in the sidebar (see `NetPlace`); passwords are in the keychain.
   List<Map<String, dynamic>> places = [];
 
@@ -164,7 +167,7 @@ class Settings {
         'lastUpdateCheck': lastUpdateCheck?.toIso8601String(), 'checklist': checklist.toList(),
         'featuresOff': featuresOff.toList(), 'fm': fm, 'backupFolders': backupFolders, 'rightClick': rightClick, 'winMenu': winMenu,
         'propsOpens': propsOpens, 'arcFolders': arcFolders, 'arcAfter': arcAfter, 'openWith': openWith, 'organize': organize,
-        'driveAuto': driveAuto, 'driveOpen': driveOpen, 'netAuto': netAuto, 'netReconnect': netReconnect, 'places': places, 'cloud': cloud,
+        'driveAuto': driveAuto, 'driveOpen': driveOpen, 'netAuto': netAuto, 'netReconnect': netReconnect, 'places': places, 'drives': drives, 'cloud': cloud,
       };
 
   static Settings fromJson(Map j) {
@@ -206,6 +209,7 @@ class Settings {
     s.netReconnect = j['netReconnect'] ?? true;
     s.places = [for (final r in j['places'] as List? ?? const []) Map<String, dynamic>.from(r as Map)];
     s.cloud = Map<String, dynamic>.from(j['cloud'] ?? const {});
+    s.drives = [for (final r in j['drives'] as List? ?? const []) Map<String, dynamic>.from(r as Map)];
     s.organize = [for (final r in j['organize'] as List? ?? const []) Map<String, dynamic>.from(r as Map)];
     return s;
   }

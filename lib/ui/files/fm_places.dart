@@ -12,6 +12,7 @@ import '../../files/network.dart';
 import '../widgets.dart' show SettingRow, deviceIcon;
 import 'controller.dart';
 import 'fm_apps.dart';
+import 'fm_drives.dart';
 import 'fm_sidebar.dart';
 import 'fm_theme.dart';
 import 'fm_widgets.dart';
@@ -72,7 +73,7 @@ class ComputerPage extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              _CardHead(driveIcon(d.kind), d.name, known ? '${fileSize(d.free)} free of ${fileSize(d.total)}' : d.mounted ? 'Ready' : 'Not open yet'),
+              _CardHead(driveIcons[d.icon] ?? driveIcon(d.kind), d.name, known ? '${fileSize(d.free)} free of ${fileSize(d.total)}' : d.mounted ? 'Ready' : driveNote(d)),
               if (known) ...[
                 const SizedBox(height: 10),
                 ClipRRect(
@@ -85,8 +86,9 @@ class ComputerPage extends StatelessWidget {
                 spacing: 6,
                 runSpacing: 6,
                 children: [
-                  FmBtn('Open', icon: Icons.folder_open_rounded, onTap: () => host.openDrive(d)),
+                  FmBtn(d.locked ? 'Unlock…' : d.mounted || d.kind == DriveKind.folder || d.kind == DriveKind.network ? 'Open' : 'Mount and open', icon: d.locked ? Icons.lock_open_rounded : Icons.folder_open_rounded, onTap: () => host.openDrive(d)),
                   if (d.mounted) FmBtn('See what takes space', icon: Icons.donut_large_rounded, onTap: () => onSpace(d.path)),
+                  if (d.mounted && d.canUnmount) FmBtn('Unmount', icon: Icons.eject_rounded, onTap: () => host.unmountDrive(d)),
                   if (d.removable && d.mounted && !Platform.isAndroid) FmBtn('Eject', icon: Icons.eject_rounded, onTap: () => host.ejectDrive(d)),
                 ],
               ),
@@ -98,7 +100,7 @@ class ComputerPage extends StatelessWidget {
       final peers = engine.linked;
       return FmPage(
         title: 'This ${engine.kind}',
-        actions: [_RefreshBtn(host.drives.scanning, host.drives.refresh)],
+        actions: [_RefreshBtn(host.drives.scanning, host.drives.refresh), FmBtn('Add drive…', icon: Icons.add_rounded, onTap: host.addDrive)],
         children: [
           const PageText('Drives show up here on their own when you plug them in: USB drives, SD cards, phones and disk images.'),
           const PageHead('Drives'),
