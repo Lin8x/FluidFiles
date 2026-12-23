@@ -4,7 +4,7 @@
   "status": "approved",
   "version": "0.2.0",
   "artifact": "https://claude.ai/artifact/Li2TzZp3vLoCrQdCR8vxNe",
-  "draft": "14.3",
+  "draft": "14.4",
   "approved": "2026-12-23",
   "commit": "ad68a61",
   "sources": [
@@ -35,7 +35,8 @@
     "Draft 14.1: Settings on narrow windows works like a phone (list of sections, then one section with a back link); setting rows wrap their control under the text instead of squeezing it; Backup, Devices and Storage pages stack into one column when their pane is narrow; command bar hides on app pages. All six shapes audited for clipped, overflowing, wrapped-button and squished text in light and dark.",
     "Draft 14.2: renamed to FluidFiles everywhere in the mockup.",
     "Draft 14.3: Network page (sidebar > Network, like Windows): finds computers, NAS, servers and media devices over SMB, NFS, WebDAV, SFTP, FTP, AFP and DLNA, with their shared folders; clicking a share connects and pins it to the sidebar; Connect to server (smb://, \\\\NAS\\share, sftp://...) with map-as-drive/mount-at-login. Drives are found automatically (USB, SD card, phones, disk images) and appear in the sidebar with Eject; a refresh button on the Drives header and on the Network page re-scans by hand. Auto-scan on network change and plug-in is a setting.",
+    "Draft 14.4: Customize everything (Settings > Appearance, File icons, Toolbar and sidebar): 10 theme presets (FluidFiles dark/light, Finder, Windows 11, Breeze, Nord, Dracula, Solarized, OLED, high contrast), a colour picker for every colour, text size, font, filled or outline icons; set the icon and colour for any file extension; choose which toolbar buttons and sidebar sections show. Drives moved out of Network: Network shows only network computers and shares; the new This computer page (sidebar > Drives) lists drives with usage, Open, See what takes space and Eject, plus connected devices and a Refresh button. New Space view (like WizTree): pick a drive, expandable folder tree sorted by size with % bars, a treemap, Largest files and By file type tabs, delete or open from the list; also from More > See what takes space on any folder.",
     "Draft 14 approved by Dan (2026-12-23); 14.1 (phone-style Settings) and 14.2 (the FluidFiles name) are changes Dan asked for the same day. Being built for 0.3.0.",
-    "Draft 14.3 (Network and drives) was sent to be built for 0.3.0 on 2026-12-23; Dan's own approval of it isn't recorded here yet."
+    "Draft 14.4 approved by Dan on 2026-12-23, as told by the project's coordinator; it includes 14.3's Network and drives."
   ]
 }
