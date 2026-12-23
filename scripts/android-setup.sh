@@ -15,7 +15,7 @@
 # and stdin. Needs keytool (any Java 11 or newer) and gh (signed in). Safe to run again.
 set -euo pipefail
 
-repo=${FT_REPO:-Lin8x/FluidTransfer}
+repo=${FT_REPO:-Lin8x/FluidFiles}
 pass_file="$HOME/.config/lin8x/signing-passphrase"
 backup="$HOME/Lin8x-signing-backup/fluidtransfer"
 ks="$backup/android.keystore"

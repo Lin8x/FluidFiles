@@ -1,0 +1,246 @@
+import 'dart:io';
+
+import 'package:path/path.dart' as p;
+
+/// One thing in the trash: where it is now and where it came from.
+class TrashRecord {
+  final String trashedPath; // the file or folder inside the trash
+  final String infoPath; // its .trashinfo file
+  final String originalPath;
+  final DateTime deletedAt;
+  final bool isDir;
+  const TrashRecord(this.trashedPath, this.infoPath, this.originalPath, this.deletedAt, this.isDir);
+
+  String get name => p.basename(originalPath);
+}
+
+/// A trash folder laid out like the freedesktop.org trash spec (`files/` plus `info/*.trashinfo`),
+/// so on Linux it is the same trash the desktop's own file manager and `gio trash` use.
+///
+/// Linux: `$XDG_DATA_HOME/Trash` for the home drive, and `<mount>/.Trash-<uid>` for other
+/// drives. Windows and macOS: a FluidFiles trash folder in the app's data for now (the
+/// Recycle Bin and the Finder trash need system calls that aren't wired up yet).
+class Trash {
+  /// The trash for files on the home drive.
+  final String root;
+
+  /// Works out the mount point of a path (null: same drive as [root]). Replaceable in tests.
+  final Future<String?> Function(String path)? mountOf;
+
+  Trash(this.root, {this.mountOf});
+
+  static Trash forThisDevice({required String appData}) {
+    if (Platform.isLinux) {
+      final xdg = Platform.environment['XDG_DATA_HOME'];
+      final home = Platform.environment['HOME'] ?? '/';
+      return Trash(p.join(xdg != null && xdg.isNotEmpty ? xdg : p.join(home, '.local', 'share'), 'Trash'), mountOf: _linuxMount);
+    }
+    if (Platform.isAndroid) {
+      // On the shared storage itself, so deleting is a quick move and not a copy.
+      return Trash('/storage/emulated/0/.FluidFiles/Trash');
+    }
+    if (Platform.isWindows) return Trash(p.join(appData, 'Trash'), mountOf: (path) async => p.rootPrefix(path));
+    return Trash(p.join(appData, 'Trash'));
+  }
+
+  String get filesDir => p.join(root, 'files');
+  String get infoDir => p.join(root, 'info');
+
+  /// Every trash folder this device knows about (the home one first).
+  Future<List<String>> roots() async {
+    final out = [root];
+    if (Platform.isLinux && mountOf != null) {
+      final uid = await _uid();
+      for (final m in await _linuxMounts()) {
+        final t = p.join(m, '.Trash-$uid');
+        if (await Directory(t).exists()) out.add(t);
+      }
+    }
+    if (Platform.isWindows) {
+      for (var c = 'C'.codeUnitAt(0); c <= 'Z'.codeUnitAt(0); c++) {
+        final t = '${String.fromCharCode(c)}:\\.Trash-1000';
+        if (await Directory(t).exists()) out.add(t);
+      }
+    }
+    return out;
+  }
+
+  /// Moves [path] to the trash.
+  Future<TrashRecord> trash(String path) async {
+    final abs = p.normalize(p.absolute(path));
+    final isDir = await FileSystemEntity.isDirectory(abs);
+    var where = root;
+    try {
+      return await _moveInto(where, abs, isDir);
+    } on FileSystemException catch (e) {
+      // EXDEV: a different drive. Use that drive's own trash folder.
+      if (mountOf == null || !_crossDevice(e)) rethrow;
+      final m = await mountOf!(abs);
+      if (m == null) rethrow;
+      where = p.join(m, '.Trash-${await _uid()}');
+      return _moveInto(where, abs, isDir);
+    }
+  }
+
+  Future<TrashRecord> _moveInto(String trashRoot, String abs, bool isDir) async {
+    final files = Directory(p.join(trashRoot, 'files')), info = Directory(p.join(trashRoot, 'info'));
+    await files.create(recursive: true);
+    await info.create(recursive: true);
+    final base = p.basename(abs);
+    var name = base;
+    for (var i = 2; await _exists(p.join(files.path, name)) || await File(p.join(info.path, '$name.trashinfo')).exists(); i++) {
+      name = _numbered(base, i);
+    }
+    final now = DateTime.now();
+    final infoFile = File(p.join(info.path, '$name.trashinfo'));
+    // The info file is written first, as the spec asks, so a crash never loses where it came from.
+    await infoFile.writeAsString('[Trash Info]\nPath=${Uri.encodeFull(abs)}\nDeletionDate=${_isoLocal(now)}\n');
+    final dst = p.join(files.path, name);
+    try {
+      await _rename(abs, dst, isDir);
+    } catch (_) {
+      await infoFile.delete();
+      rethrow;
+    }
+    return TrashRecord(dst, infoFile.path, abs, now, isDir);
+  }
+
+  /// What's in every trash folder, newest first.
+  Future<List<TrashRecord>> list() async {
+    final out = <TrashRecord>[];
+    for (final r in await roots()) {
+      final info = Directory(p.join(r, 'info'));
+      if (!await info.exists()) continue;
+      await for (final f in info.list()) {
+        if (f is! File || !f.path.endsWith('.trashinfo')) continue;
+        final rec = await _read(r, f);
+        if (rec != null) out.add(rec);
+      }
+    }
+    out.sort((a, b) => b.deletedAt.compareTo(a.deletedAt));
+    return out;
+  }
+
+  Future<TrashRecord?> _read(String trashRoot, File info) async {
+    try {
+      final text = await info.readAsString();
+      String? path;
+      DateTime? when;
+      for (final line in text.split('\n')) {
+        if (line.startsWith('Path=')) path = Uri.decodeFull(line.substring(5).trim());
+        if (line.startsWith('DeletionDate=')) when = DateTime.tryParse(line.substring(13).trim());
+      }
+      if (path == null) return null;
+      // Paths in a drive's own trash are relative to that drive.
+      if (!p.isAbsolute(path)) path = p.join(p.dirname(trashRoot), path);
+      final name = p.basenameWithoutExtension(info.path);
+      final trashed = p.join(trashRoot, 'files', name);
+      final type = await FileSystemEntity.type(trashed, followLinks: false);
+      if (type == FileSystemEntityType.notFound) return null;
+      return TrashRecord(trashed, info.path, path, when ?? (await info.stat()).modified, type == FileSystemEntityType.directory);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Puts it back where it was. If something new has that name, the restored one is numbered.
+  /// Returns where it went.
+  Future<String> restore(TrashRecord r) async {
+    await Directory(p.dirname(r.originalPath)).create(recursive: true);
+    var dst = r.originalPath;
+    for (var i = 2; await _exists(dst); i++) {
+      dst = p.join(p.dirname(r.originalPath), _numbered(p.basename(r.originalPath), i));
+    }
+    await _rename(r.trashedPath, dst, r.isDir);
+    try {
+      await File(r.infoPath).delete();
+    } catch (_) {}
+    return dst;
+  }
+
+  /// Deletes it for good.
+  Future<void> delete(TrashRecord r) async {
+    final type = await FileSystemEntity.type(r.trashedPath, followLinks: false);
+    if (type == FileSystemEntityType.directory) {
+      await Directory(r.trashedPath).delete(recursive: true);
+    } else if (type != FileSystemEntityType.notFound) {
+      await File(r.trashedPath).delete();
+    }
+    try {
+      await File(r.infoPath).delete();
+    } catch (_) {}
+  }
+
+  Future<int> empty() async {
+    final all = await list();
+    for (final r in all) {
+      await delete(r);
+    }
+    return all.length;
+  }
+}
+
+/// "Report.pdf" → "Report (2).pdf"; folders and dotfiles keep their whole name in front.
+String _numbered(String name, int n) {
+  final dot = name.lastIndexOf('.');
+  if (dot <= 0) return '$name ($n)';
+  return '${name.substring(0, dot)} ($n)${name.substring(dot)}';
+}
+
+String numberedName(String name, int n) => _numbered(name, n);
+
+Future<bool> _exists(String path) async => await FileSystemEntity.type(path, followLinks: false) != FileSystemEntityType.notFound;
+
+Future<void> _rename(String from, String to, bool isDir) async {
+  if (await FileSystemEntity.isLink(from)) {
+    await Link(from).rename(to);
+  } else if (isDir) {
+    await Directory(from).rename(to);
+  } else {
+    await File(from).rename(to);
+  }
+}
+
+bool _crossDevice(FileSystemException e) =>
+    e.osError?.errorCode == (Platform.isWindows ? 17 : 18) || (e.osError?.message.contains('cross-device') ?? false);
+
+String _isoLocal(DateTime t) {
+  String two(int v) => v.toString().padLeft(2, '0');
+  return '${t.year}-${two(t.month)}-${two(t.day)}T${two(t.hour)}:${two(t.minute)}:${two(t.second)}';
+}
+
+String? _uidCache;
+Future<String> _uid() async {
+  if (_uidCache != null) return _uidCache!;
+  if (Platform.isWindows) return _uidCache = '1000';
+  try {
+    final r = await Process.run('id', ['-u']);
+    return _uidCache = (r.stdout as String).trim();
+  } catch (_) {
+    return _uidCache = '1000';
+  }
+}
+
+Future<String?> _linuxMount(String path) async {
+  try {
+    final r = await Process.run('df', ['-P', p.dirname(path)]);
+    final lines = (r.stdout as String).trim().split('\n');
+    if (lines.length < 2) return null;
+    final cols = lines.last.split(RegExp(r'\s+'));
+    return cols.length >= 6 ? cols.sublist(5).join(' ') : null;
+  } catch (_) {
+    return null;
+  }
+}
+
+Future<List<String>> _linuxMounts() async {
+  try {
+    final lines = await File('/proc/mounts').readAsLines();
+    return [
+      for (final l in lines)
+        if (l.split(' ').length > 1) l.split(' ')[1].replaceAll(r'\040', ' '),
+    ].where((m) => m.startsWith('/media/') || m.startsWith('/run/media/') || m.startsWith('/mnt/')).toList();
+  } catch (_) {
+    return const [];
+  }
+}

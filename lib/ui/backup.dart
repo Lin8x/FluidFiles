@@ -3,10 +3,12 @@ import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 
 import '../app.dart';
+import '../cloud/service.dart' show CloudAccount;
 import '../core/backup.dart';
 import '../core/categories.dart';
 import '../core/store.dart';
 import '../core/util.dart';
+import 'files/fm_cloud.dart' show CloudTile;
 import 'layout.dart';
 import 'send.dart';
 import 'theme.dart';
@@ -52,7 +54,7 @@ class _BackupScreenState extends State<BackupScreen> {
               const SizedBox(width: 18),
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(s.lastBackup == null ? 'Not backed up yet' : 'Backed up ${agoText(s.lastBackup!)}', style: TextStyle(fontSize: 22, height: 1.2, fontWeight: FontWeight.w600, color: pal.ink)),
+                  Text(s.lastBackup == null ? 'Not backed up yet' : 'Backed up ${agoText(s.lastBackup!)}', style: TextStyle(fontSize: 18, height: 1.2, fontWeight: FontWeight.w600, color: pal.ink)),
                   const SizedBox(height: 4),
                   Text(left.isEmpty ? 'Everything is included.' : 'All but ${left.map((c) => c.name).join(', ')}.', style: TextStyle(fontSize: 14, color: pal.mut)),
                   if (left.isNotEmpty)
@@ -73,23 +75,26 @@ class _BackupScreenState extends State<BackupScreen> {
       ];
       final options = <Widget>[
           Group(children: [
-            Row1(icon: Icons.schedule_rounded, title: 'Back up automatically', sub: s.autoBackup ? (isPhone ? 'Once a day, when FluidTransfer is open' : 'Every day; missed runs catch up when the app opens') : 'Off', trail: Toggle(s.autoBackup, (v) {
+            Row1(icon: Icons.schedule_rounded, title: 'Back up automatically', sub: s.autoBackup ? (isPhone ? 'Once a day, when FluidFiles is open' : 'Every day; missed runs catch up when the app opens') : 'Off', trail: Toggle(s.autoBackup, (v) {
               s.autoBackup = v;
               engine.save();
             })),
             Row1(icon: Icons.save_rounded, title: placeName == null ? 'Choose where backups go' : 'Saved to $placeName', sub: 'Keeps 7 daily, 4 weekly, 6 monthly · only changes are copied', chevron: true, onTap: () => showPlaces(context)),
             Row1(icon: Icons.checklist_rounded, title: 'What’s included', sub: cats.where((c) => inc.contains(c.id)).map((c) => c.name).join(', '), chevron: true, onTap: () => _included(context)),
+            if (s.backupFolders.isNotEmpty)
+              Row1(icon: Icons.folder_copy_rounded, title: 'Folders you added', sub: s.backupFolders.map(p.basename).join(', '), chevron: true, onTap: () => _folders(context)),
             Row1(icon: Icons.history_rounded, title: 'Restore', sub: 'Everything or some of it, from any date', chevron: true, onTap: () => Navigator.of(context).push(fade(const RestoreScreen()))),
           ]),
           Sub('Backups from your other devices are kept in ${engine.backupHomeLabel}.'),
       ];
       // Two columns when the window has room: what's backed up beside how.
-      final columns = context.shape.twoPane && MediaQuery.sizeOf(context).width >= Breakpoints.wide;
+      return LayoutBuilder(builder: (context, box) {
+      final columns = box.maxWidth >= Breakpoints.wide;
       return Screen(
         id: 'backup',
         wide: columns,
         fill: false,
-        top: TopBar(title: 'Back up this ${engine.kind}'),
+        top: const TopBar(title: 'Backup'),
         body: columns
             ? [
                 Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -100,8 +105,22 @@ class _BackupScreenState extends State<BackupScreen> {
               ]
             : [...summary, const SizedBox(height: 16), ...options],
       );
+      });
     });
   }
+
+  Future<void> _folders(BuildContext context) => showSheet(context, (c) => StatefulBuilder(builder: (c, set) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        const SheetTitle('Folders you added'),
+        const Sub('Turn on “Back up this folder” in a folder’s details to add one.'),
+        Group(color: c.pal.bg, children: [
+          for (final f in engine.settings.backupFolders)
+            Row1(icon: Icons.folder_rounded, title: p.basename(f), sub: f, trail: IconBtn(icon: Icons.close_rounded, label: 'Stop backing up', onTap: () async {
+              await engine.setFolderBackup(f, false);
+              set(() {});
+            })),
+        ]),
+        Btn('Done', big: true, onTap: () => Navigator.of(c).pop()),
+      ])));
 
   Future<void> _included(BuildContext context) => showSheet(context, (c) => StatefulBuilder(builder: (c, set) {
         final cats = categoriesForThisDevice();
@@ -156,6 +175,14 @@ class _PlacesSheetState extends State<_PlacesSheet> {
             sub: has(peer.id) ? 'In use · encrypted on the way' : 'A linked ${peer.kind}',
             trail: Icon(has(peer.id) ? Icons.check_circle_rounded : Icons.add_rounded, color: has(peer.id) ? pal.aq : pal.mut),
             onTap: () => toggle(BackupPlace('device', peer.id, peer.name)),
+          ),
+        for (final a in engine.settings.feature('cloud') ? cloud.accounts : const <CloudAccount>[])
+          Row1(
+            lead: CloudTile(a.kind, size: 26),
+            title: '${a.name} · ${a.email}',
+            sub: has(a.id) ? 'In use${a.encrypt ? ' · encrypted' : ''}' : 'A folder of its own there, “FluidFiles Backups”',
+            trail: Icon(has(a.id) ? Icons.check_circle_rounded : Icons.add_rounded, color: has(a.id) ? pal.aq : pal.mut),
+            onTap: () => toggle(BackupPlace('cloud', a.id, '${a.name} · ${a.email}')),
           ),
         for (final f in folders)
           Row1(icon: Icons.folder_rounded, title: f.name, sub: 'In use · ${f.id}', trail: Icon(Icons.check_circle_rounded, color: pal.aq), onTap: () => toggle(f)),

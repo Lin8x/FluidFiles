@@ -8,7 +8,6 @@ import '../app.dart';
 import '../core/discovery.dart';
 import '../core/platform.dart';
 import 'layout.dart';
-import 'shell.dart';
 import 'widgets.dart';
 
 class WelcomeScreen extends StatelessWidget {
@@ -23,15 +22,15 @@ class WelcomeScreen extends StatelessWidget {
             child: Column(mainAxisSize: MainAxisSize.min, children: [
               // The big logo is decoration: it shrinks on short windows and goes on very short ones.
               if (context.shape.decorations) ...[Logo(size: context.shape.short ? 64 : 112), SizedBox(height: context.shape.short ? 10 : 20)],
-              const Title1('Move anything between your devices', center: true),
+              const Title1('All your files, on all your devices', center: true),
             ]),
           ),
         ),
         Group(children: [
           for (final (i, t) in [
-            (Icons.swap_horiz_rounded, 'Phones and computers, in any direction'),
-            (Icons.cloud_done_rounded, 'Backups to your own devices and drives'),
-            (Icons.lock_rounded, 'No account. Your files never leave your devices.'),
+            (Icons.swap_horiz_rounded, 'Files, archives, drives and network folders'),
+            (Icons.cloud_done_rounded, 'Backups to drives, devices or your own cloud'),
+            (Icons.lock_rounded, 'Send to phones and computers nearby, no account needed'),
           ])
             Row1(lead: Icon(i, color: pal.primary), title: t),
         ]),
@@ -79,7 +78,7 @@ class _PermsScreenState extends State<PermsScreen> with WidgetsBindingObserver {
     }
     if (Platform.isWindows) {
       return [
-        _Perm('fw', Icons.shield_rounded, 'Private networks', 'If Windows Firewall asks, allow FluidTransfer on private networks so your devices can connect', 'Got it'),
+        _Perm('fw', Icons.shield_rounded, 'Private networks', 'If Windows Firewall asks, allow FluidFiles on private networks so your devices can connect', 'Got it'),
       ];
     }
     return [
@@ -148,7 +147,7 @@ class _PermsScreenState extends State<PermsScreen> with WidgetsBindingObserver {
     } else if (widget.fromSettings) {
       Navigator.of(context).pop();
     } else {
-      Navigator.of(context).pushAndRemoveUntil(fade(const AppShell()), (_) => false);
+      Navigator.of(context).pushAndRemoveUntil(fade(homeScreen()), (_) => false);
     }
   }
 
@@ -158,7 +157,7 @@ class _PermsScreenState extends State<PermsScreen> with WidgetsBindingObserver {
     return Screen(
       top: TopBar(title: 'A few permissions', back: widget.fromSettings || Navigator.of(context).canPop()),
       body: [
-        const Lede('So FluidTransfer can find your devices and copy your files. You can change these anytime.'),
+        const Lede('So FluidFiles can find your devices and copy your files. You can change these anytime.'),
         Group(children: [
           for (final p in perms)
             Row1(

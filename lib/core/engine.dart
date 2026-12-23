@@ -7,10 +7,13 @@ import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
+import '../cloud/provider.dart' show Wire;
+import '../cloud/service.dart';
 import 'backup.dart';
 import 'categories.dart';
 import 'client.dart';
 import 'discovery.dart';
+import 'names.dart';
 import 'notify.dart';
 import 'platform.dart';
 import 'store.dart';
@@ -19,7 +22,7 @@ import 'usb.dart';
 import 'util.dart';
 import 'worker.dart';
 
-const kVersion = String.fromEnvironment('FT_VERSION', defaultValue: '0.2.0');
+const kVersion = String.fromEnvironment('FT_VERSION', defaultValue: '0.3.0');
 
 /// Someone wants to link with this device; shown as "Connect X?" with the code.
 class PairPrompt {
@@ -90,7 +93,16 @@ class PeerRoute {
   PeerRoute(this.host, this.port, this.link);
 }
 
-/// FluidTransfer itself: finds devices, links them, and moves files between them.
+/// One earlier version of a file, kept in a backup.
+class FileVersion {
+  final DateTime when;
+  final String place;
+  final String object; // where the backup keeps its content
+  final int size;
+  const FileVersion(this.when, this.place, this.object, this.size);
+}
+
+/// FluidFiles itself: finds devices, links them, and moves files between them.
 class Engine extends ChangeNotifier {
   final store = Store();
   late Discovery discovery;
@@ -115,6 +127,13 @@ class Engine extends ChangeNotifier {
   bool backingUp = false;
 
   Identity get me => store.identity;
+  /// Cloud accounts, once they're started: backups can go there too.
+  CloudService? cloud;
+  CloudBackup? _cloudAt(BackupPlace pl) {
+    final a = pl.type == 'cloud' ? cloud?.account(pl.id) : null;
+    return a == null ? null : CloudBackup(cloud!, a, me.id);
+  }
+
   Settings get settings => store.settings;
   String get kind => isPhone ? 'phone' : 'computer';
 
@@ -148,10 +167,11 @@ class Engine extends ChangeNotifier {
 
   Map<String, dynamic> _hello() => {'ft': 1, 't': 'hello', 'id': me.id, 'name': settings.deviceName, 'kind': kind, 'os': osName, 'port': port, 'fp': me.fingerprint};
 
+  /// Shows changed settings at once, then writes them down.
   Future<void> save() async {
-    await store.saveSettings();
     discovery.visible = settings.discoverable;
     notifyListeners();
+    await store.saveSettings();
   }
 
   // ---------------------------------------------------------------- devices
@@ -258,7 +278,7 @@ class Engine extends ChangeNotifier {
     } catch (_) {
       if (link == 'usb') throw PeerError('Couldn’t reach ${peer.name} over the cable. Plug it in, and turn on USB debugging on the phone.');
       final e = lastErr;
-      throw PeerError(e is PeerError && e.status != null ? e.message : '${peer.name} isn’t reachable. Is FluidTransfer open on it?');
+      throw PeerError(e is PeerError && e.status != null ? e.message : '${peer.name} isn’t reachable. Is FluidFiles open on it?');
     }
   }
 
@@ -333,7 +353,7 @@ class Engine extends ChangeNotifier {
         }
         if (a.status == 'waiting') a.set('failed', 'No answer from ${a.name}.');
       } catch (e) {
-        a.set('failed', e is PeerError ? e.message : 'Couldn’t reach that device. Check the address and that FluidTransfer is open on it.');
+        a.set('failed', e is PeerError ? e.message : 'Couldn’t reach that device. Check the address and that FluidFiles is open on it.');
       } finally {
         c.close();
       }
@@ -482,10 +502,10 @@ class Engine extends ChangeNotifier {
 
   /// The folder a received file of this kind goes to.
   Future<String> _receiveBase(String kindName) async {
-    if (settings.save == 'one') return settings.saveFolder ?? p.join(await _downloads(), 'FluidTransfer');
+    if (settings.save == 'one') return settings.saveFolder ?? receivedFolder(await _downloads());
     if (Platform.isAndroid) {
       final sub = {'image': 'Pictures', 'video': 'Movies', 'audio': 'Music'}[kindName] ?? 'Download';
-      return '$androidStorage/$sub/FluidTransfer';
+      return receivedFolder('$androidStorage/$sub');
     }
     final cats = {for (final c in categoriesForThisDevice()) c.id: c.roots.first};
     final base = switch (kindName) {
@@ -494,16 +514,23 @@ class Engine extends ChangeNotifier {
       'audio' => cats['music']!,
       _ => cats['documents']!,
     };
-    return p.join(base, 'FluidTransfer');
+    return receivedFolder(base);
   }
 
   /// Where this device keeps backups that other devices send to it.
+  /// Where tests keep other devices' backups, instead of the person's Documents.
+  @visibleForTesting
+  String? backupHomeForTest;
+
   Future<String> _backupHome() async {
+    if (backupHomeForTest case final x?) return x;
     if (Platform.isAndroid) return androidStorage;
     return categoriesForThisDevice().firstWhere((c) => c.id == 'documents').roots.first;
   }
 
-  String get backupHomeLabel => isPhone ? 'Internal storage › FluidTransfer Backups' : 'Documents › FluidTransfer Backups';
+  String get backupHomeLabel => isPhone
+      ? 'Internal storage › ${p.basename(backupsFolder(androidStorage))}'
+      : 'Documents › ${p.basename(backupsFolder(categoriesForThisDevice().firstWhere((c) => c.id == 'documents').roots.first))}';
 
   String _destFor(Map item, String kindName, Map<String, String> bases) {
     final rel = safeRel('${item['rel']}');
@@ -679,6 +706,7 @@ class Engine extends ChangeNotifier {
       }
     }
     await Sys.mediaScan(inc.written);
+    if (inc.t.kind == 'send') onReceived?.call(inc.written, inc.t.peerName);
     await _finish(t, status == 'done' ? TxStatus.done : status == 'canceled' ? TxStatus.canceled : TxStatus.failed, status == 'failed' ? '${peer.name} stopped sending.' : null);
     return _ok({'ok': true});
   }
@@ -916,7 +944,60 @@ class Engine extends ChangeNotifier {
         out.add(SendFile(f.path, '${c.name}/${f.rel}', f.size, f.mtime, orig: f.path));
       }
     }
+    final have = {for (final f in out) f.source};
+    for (final f in await listFiles(settings.backupFolders)) {
+      if (have.add(f.path)) out.add(SendFile(f.path, 'Folders/${f.rel}', f.size, f.mtime, orig: f.path));
+    }
     return out;
+  }
+
+  /// Told about files that arrived, and which device sent them.
+  void Function(List<String> paths, String from)? onReceived;
+
+  /// Every folder backups cover.
+  List<String> get backupRoots => [
+        for (final c in categoriesForThisDevice())
+          if (backupCatIds.contains(c.id)) ...c.roots,
+        ...settings.backupFolders,
+      ];
+
+  /// The backed-up folder [dir] is (or is in), or null.
+  String? backupRootOf(String dir) => backupRoots.where((r) => p.equals(r, dir) || p.isWithin(r, dir)).firstOrNull;
+
+  /// "Back up this folder". A folder inside a backed-up one can't be left out on its own.
+  Future<void> setFolderBackup(String dir, bool on) async {
+    final s = settings;
+    if (on) {
+      final cat = categoriesForThisDevice().where((c) => c.only == null && c.roots.length == 1 && p.equals(c.roots.first, dir)).firstOrNull;
+      s.backupFolders.removeWhere((f) => p.equals(f, dir) || p.isWithin(dir, f));
+      if (cat != null) {
+        s.backupCats = {...backupCatIds, cat.id}.toList();
+      } else {
+        s.backupFolders.add(dir);
+      }
+    } else {
+      s.backupFolders.removeWhere((f) => p.equals(f, dir));
+      final off = {for (final c in categoriesForThisDevice()) if (c.roots.any((r) => p.equals(r, dir))) c.id};
+      if (off.isNotEmpty) s.backupCats = backupCatIds.where((c) => !off.contains(c)).toList();
+    }
+    await save();
+  }
+
+  /// Earlier versions of one file, from backups kept in folders and drives: newest first,
+  /// one per change. Backups on other devices are restored from Settings › Backup.
+  Future<List<FileVersion>> versionsOf(String path) async {
+    final out = <FileVersion>[];
+    final seen = <String>{};
+    for (final pl in settings.backupPlaces.where((b) => b.type == 'folder')) {
+      final repo = BackupRepo(pl.id, me.id);
+      for (final snap in (await repo.snapshots()).reversed) {
+        for (final i in await repo.items(snap.name)) {
+          final o = repo.object(i.sha);
+          if (p.equals(i.orig, path) && seen.add(i.sha) && await o.exists()) out.add(FileVersion(snap.when, pl.name, o.path, i.size));
+        }
+      }
+    }
+    return out..sort((a, b) => b.when.compareTo(a.when));
   }
 
   /// Backs up to the first place that works: a linked device or a folder.
@@ -934,6 +1015,10 @@ class Engine extends ChangeNotifier {
           if (peer == null) continue;
           if (places.length > 1 && !isOnline(peer.id)) continue;
           return await _send(peer, files, kind: 'backup', title: 'Backup', link: 'auto');
+        } else if (pl.type == 'cloud') {
+          final at = _cloudAt(pl);
+          if (at == null) continue;
+          return _backupToCloud(pl, at, files);
         } else {
           if (places.length > 1 && !Directory(pl.id).existsSync()) continue;
           return await _backupToFolder(pl, files);
@@ -963,6 +1048,41 @@ class Engine extends ChangeNotifier {
     notifyListeners();
     return t;
   }
+
+  Transfer _backupToCloud(BackupPlace pl, CloudBackup at, List<SendFile> files) {
+    final t = _localJob('cloud:${pl.id}', pl.name, 'backup', true, files)..onControl = (_) {};
+    () async {
+      try {
+        t.set(TxStatus.preparing);
+        await _hashAll(t);
+        if (t.cancelRequested) throw CanceledError();
+        t.set(TxStatus.sending);
+        await at.run(
+          [for (final f in t.files) BackupItem(f.rel, f.orig ?? f.source, f.size, f.mtime, f.sha!)],
+          {for (final f in t.files) f.sha!: f.source},
+          w: _cloudWire(t, at),
+          onHad: t.progress,
+          deviceName: settings.deviceName,
+        );
+        await _finish(t, TxStatus.done);
+      } on CanceledError {
+        await _finish(t, TxStatus.canceled);
+      } on CloudCanceled {
+        await _finish(t, TxStatus.canceled);
+      } catch (e) {
+        await _finish(t, TxStatus.failed, e is CloudError ? e.message : 'Backup failed: $e');
+      }
+    }();
+    return t;
+  }
+
+  Wire _cloudWire(Transfer t, CloudBackup at) => at.wire(
+    onBytes: t.progress,
+    gate: () async {
+      await t.gate();
+      if (t.cancelRequested) throw const CloudCanceled();
+    },
+  );
 
   Future<Transfer> _backupToFolder(BackupPlace pl, List<SendFile> files) async {
     final t = _localJob('folder:${pl.id}', pl.name, 'backup', true, files);
@@ -1004,7 +1124,7 @@ class Engine extends ChangeNotifier {
     if (current != null && current!.active) return;
     final lastB = settings.lastBackup;
     if (lastB != null && DateTime.now().difference(lastB) < const Duration(hours: 22)) return;
-    final reachable = settings.backupPlaces.any((pl) => pl.type == 'folder' ? Directory(pl.id).existsSync() : isOnline(pl.id));
+    final reachable = settings.backupPlaces.any((pl) => pl.type == 'folder' ? Directory(pl.id).existsSync() : pl.type == 'cloud' ? _cloudAt(pl) != null : isOnline(pl.id));
     if (!reachable) return;
     await backupNow();
   }
@@ -1012,6 +1132,7 @@ class Engine extends ChangeNotifier {
   /// Lists the backups of this device kept at a place.
   Future<List<Snapshot>> snapshotsAt(BackupPlace pl) async {
     if (pl.type == 'folder') return BackupRepo(pl.id, me.id).snapshots();
+    if (pl.type == 'cloud') return await _cloudAt(pl)?.snapshots() ?? const [];
     final peer = store.peers[pl.id];
     if (peer == null) return [];
     final (c, _) = await connect(peer, 'auto');
@@ -1023,9 +1144,9 @@ class Engine extends ChangeNotifier {
   }
 
   Future<Map<String, int>> groupsAt(BackupPlace pl, String snapshot) async {
-    if (pl.type == 'folder') {
+    if (pl.type != 'device') {
       final g = <String, int>{};
-      for (final it in await BackupRepo(pl.id, me.id).items(snapshot)) {
+      for (final it in pl.type == 'cloud' ? await _cloudAt(pl)!.items(snapshot) : await BackupRepo(pl.id, me.id).items(snapshot)) {
         final top = it.rel.split('/').first;
         g[top] = (g[top] ?? 0) + it.size;
       }
@@ -1053,6 +1174,7 @@ class Engine extends ChangeNotifier {
       }
       return null; // it arrives as an incoming transfer
     }
+    if (pl.type == 'cloud') return _restoreFromCloud(pl, _cloudAt(pl)!, snapshot, groups);
     final repo = BackupRepo(pl.id, me.id);
     final items = (await repo.items(snapshot)).where((i) => groups == null || groups.contains(i.rel.split('/').first)).toList();
     final files = [for (final i in items) SendFile(repo.object(i.sha).path, i.rel, i.size, i.mtime, sha: i.sha, orig: i.orig)];
@@ -1072,6 +1194,46 @@ class Engine extends ChangeNotifier {
         await _finish(t, TxStatus.canceled);
       } catch (e) {
         await _finish(t, TxStatus.failed, e is PeerError ? e.message : 'Restore failed: $e');
+      }
+    }();
+    return t;
+  }
+
+  Future<Transfer> _restoreFromCloud(BackupPlace pl, CloudBackup at, String snapshot, Set<String>? groups) async {
+    final items = (await at.items(snapshot)).where((i) => groups == null || groups.contains(i.rel.split('/').first)).toList();
+    final t = _localJob('cloud:${pl.id}', pl.name, 'restore', false, [for (final i in items) SendFile('', i.rel, i.size, i.mtime, sha: i.sha, orig: i.orig)])..onControl = (_) {};
+    t.set(TxStatus.sending);
+    () async {
+      try {
+        final bases = {for (final k in FileKind.values) k.name: await _receiveBase(k.name)};
+        final done = <String>[];
+        for (final i in items) {
+          final to = File(_destFor({'rel': i.rel, 'orig': i.orig}, 'restore', bases)), st = await to.stat();
+          final there = st.type != FileSystemEntityType.notFound, mtime = DateTime.fromMillisecondsSinceEpoch(i.mtime);
+          // What's newer here stays, and what's the same needs no download.
+          if (there && (st.modified.isAfter(mtime) || st.size == i.size && st.modified.difference(mtime).inSeconds.abs() < 2)) {
+            t.skipped++;
+            t.progress(i.size);
+            continue;
+          }
+          await to.parent.create(recursive: true);
+          final part = File('${to.path}.ffpart');
+          try {
+            await at.fetch(i.sha, part, _cloudWire(t, at));
+            if (await hashFile(part.path) != i.sha) throw const CloudError('A file of this backup arrived damaged.');
+            await part.setLastModified(mtime);
+            await part.rename(to.path);
+          } finally {
+            if (await part.exists()) await part.delete();
+          }
+          done.add(to.path);
+        }
+        await Sys.mediaScan(done);
+        await _finish(t, TxStatus.done);
+      } on CloudCanceled {
+        await _finish(t, TxStatus.canceled);
+      } catch (e) {
+        await _finish(t, TxStatus.failed, e is CloudError ? e.message : 'Restore failed: $e');
       }
     }();
     return t;

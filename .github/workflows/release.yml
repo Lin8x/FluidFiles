@@ -1,5 +1,5 @@
 name: Release
-# On a version tag (v0.1.0), or run by hand with a tag: builds FluidTransfer for Linux
+# On a version tag (v0.1.0), or run by hand with a tag: builds FluidFiles for Linux
 # (.deb, AppImage, .tar.gz), Windows (installer and .zip), macOS (.dmg) and Android (.apk),
 # puts them on a GitHub release with SHA256SUMS signed in SHA256SUMS.asc, and publishes it.
 # Run by hand without a tag, it only builds everything (Android with a throwaway key) and
@@ -72,7 +72,7 @@ jobs:
           v=$(cat VERSION)
           flutter build windows --release --build-name="$v" --dart-define=FT_VERSION="$v"
           mkdir -p out
-          d="FluidTransfer_${v}_windows-x64"
+          d="FluidFiles_${v}_windows-x64"
           cp -r build/windows/x64/runner/Release "$d"
           cp LICENSE README.md "$d/"
           7z a -tzip "out/$d.zip" "$d" > /dev/null
@@ -106,15 +106,15 @@ jobs:
         run: |
           v=$(cat VERSION)
           flutter build macos --release --build-name="$v" --dart-define=FT_VERSION="$v"
-          app=build/macos/Build/Products/Release/FluidTransfer.app
-          lipo -info "$app/Contents/MacOS/FluidTransfer"
+          app=build/macos/Build/Products/Release/FluidFiles.app
+          lipo -info "$app/Contents/MacOS/FluidFiles"
           # Signed for running locally only (ad hoc): there's no Apple Developer ID yet.
           codesign --force --deep --sign - "$app"
           d=$(mktemp -d)
           cp -R "$app" "$d/"
           ln -s /Applications "$d/Applications"
           mkdir -p out
-          hdiutil create -volname FluidTransfer -srcfolder "$d" -ov -format UDZO "out/FluidTransfer_${v}_macos.dmg"
+          hdiutil create -volname FluidFiles -srcfolder "$d" -ov -format UDZO "out/FluidFiles_${v}_macos.dmg"
       - uses: actions/upload-artifact@v4
         with:
           name: macos
@@ -152,12 +152,12 @@ jobs:
               exit 1
             fi
             printf '%s' "$KEYSTORE" | base64 -d > "$ks"
-            name="FluidTransfer_${v}_android.apk"
+            name="FluidFiles_${v}_android.apk"
           else
             KEYSTORE_PASSWORD=$(openssl rand -hex 16)
             keytool -genkeypair -keystore "$ks" -storetype PKCS12 -alias fluidtransfer -keyalg EC -groupname secp256r1 \
-              -validity 30 -dname "CN=FluidTransfer test build" -storepass:env KEYSTORE_PASSWORD -noprompt
-            name="FluidTransfer_${v}_android-test.apk"
+              -validity 30 -dname "CN=FluidFiles test build" -storepass:env KEYSTORE_PASSWORD -noprompt
+            name="FluidFiles_${v}_android-test.apk"
           fi
           export FT_KEYSTORE="$ks" FT_KEYSTORE_PASSWORD="$KEYSTORE_PASSWORD"
           build() { flutter build apk --release --build-name="$v" --build-number="$code" --dart-define=FT_VERSION="$v"; }
@@ -213,17 +213,17 @@ jobs:
 
           | For | File |
           | --- | --- |
-          | Windows 10 or 11 | \`FluidTransfer_${v}_windows-x64-setup.exe\` (or the \`.zip\`, no install) |
-          | macOS 12 or newer (Intel and Apple silicon) | \`FluidTransfer_${v}_macos.dmg\` |
-          | Linux (Debian, Ubuntu, Mint) | \`FluidTransfer_${v}_amd64.deb\` |
-          | Linux (any other) | \`FluidTransfer_${v}_x86_64.AppImage\` (or the \`.tar.gz\`) |
-          | Android 7 or newer | \`FluidTransfer_${v}_android.apk\` |
+          | Windows 10 or 11 | \`FluidFiles_${v}_windows-x64-setup.exe\` (or the \`.zip\`, no install) |
+          | macOS 12 or newer (Intel and Apple silicon) | \`FluidFiles_${v}_macos.dmg\` |
+          | Linux (Debian, Ubuntu, Mint) | \`FluidFiles_${v}_amd64.deb\` |
+          | Linux (any other) | \`FluidFiles_${v}_x86_64.AppImage\` (or the \`.tar.gz\`) |
+          | Android 7 or newer | \`FluidFiles_${v}_android.apk\` |
 
           The macOS app isn't notarized yet: the first time, right-click it and choose Open, or
           allow it in System Settings → Privacy & Security.
 
           \`SHA256SUMS\` lists every file's checksum and is signed in \`SHA256SUMS.asc\` with
-          \`fluidtransfer-release-key.asc\`.
+          \`fluidfiles-release-key.asc\`.
           NOTES
           mkdir out
           find files -type f -exec mv -t out {} +
@@ -231,7 +231,7 @@ jobs:
           if gh release view "$TAG" > /dev/null 2>&1; then
             gh release upload "$TAG" out/* --clobber
           else
-            gh release create "$TAG" out/* --draft --verify-tag --title "FluidTransfer $v" --notes-file notes.md
+            gh release create "$TAG" out/* --draft --verify-tag --title "FluidFiles $v" --notes-file notes.md
           fi
       - name: Sign and publish
         env:
@@ -257,7 +257,7 @@ jobs:
           gpg --batch --pinentry-mode loopback --passphrase-fd 3 --armor --local-user "$fpr" \
             --detach-sign --output SHA256SUMS.asc SHA256SUMS 3< <(printf '%s\n' "$PASS")
           gpg --batch --verify SHA256SUMS.asc SHA256SUMS
-          cp ../trusted/docs/release-signing-key.asc fluidtransfer-release-key.asc
-          gh release upload "$TAG" SHA256SUMS SHA256SUMS.asc fluidtransfer-release-key.asc --clobber
+          cp ../trusted/docs/release-signing-key.asc fluidfiles-release-key.asc
+          gh release upload "$TAG" SHA256SUMS SHA256SUMS.asc fluidfiles-release-key.asc --clobber
           gh release edit "$TAG" --draft=false --latest
           rm -rf "$GNUPGHOME"

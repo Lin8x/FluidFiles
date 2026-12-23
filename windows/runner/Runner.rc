@@ -90,11 +90,12 @@ BEGIN
         BLOCK "040904e4"
         BEGIN
             VALUE "CompanyName", "Lin8x" "\0"
-            VALUE "FileDescription", "FluidTransfer" "\0"
+            VALUE "FileDescription", "FluidFiles" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
             VALUE "InternalName", "fluidtransfer" "\0"
             VALUE "LegalCopyright", "Copyright (C) 2026 Lin8x. Apache-2.0." "\0"
             VALUE "OriginalFilename", "fluidtransfer.exe" "\0"
+            // The settings folder is named after ProductName, so it keeps the name from before 0.3.0.
             VALUE "ProductName", "FluidTransfer" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
         END

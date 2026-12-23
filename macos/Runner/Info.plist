@@ -23,7 +23,7 @@
 	<key>LSMinimumSystemVersion</key>
 	<string>$(MACOSX_DEPLOYMENT_TARGET)</string>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>FluidTransfer finds your phone and other computers on your local network.</string>
+	<string>FluidFiles finds your phone and other computers on your local network.</string>
 	<key>NSDesktopFolderUsageDescription</key>
 	<string>So you can send and back up your Desktop.</string>
 	<key>NSDocumentsFolderUsageDescription</key>

@@ -16,13 +16,22 @@ file safe: phones only install an update signed with the same key as the app the
 
 1. Update `VERSION`, `version` in `pubspec.yaml` (`0.2.0+2`), and add the version's section
    to `CHANGELOG.md` (its text becomes the release notes). Commit and push.
-2. Tag and push: `git tag -s v0.2.0 -m "FluidTransfer 0.2.0" && git push origin v0.2.0`.
+2. Tag and push: `git tag -s v0.2.0 -m "FluidFiles 0.2.0" && git push origin v0.2.0`.
 
 The **Release** workflow builds Linux (`.deb`, AppImage, `.tar.gz`), Windows (installer and
 `.zip`), macOS (`.dmg`, universal, ad-hoc signed) and Android (`.apk`), writes and signs
 `SHA256SUMS`, and publishes the release. Without the signing secrets it stops at a draft.
 To redo a release, run the workflow by hand with its tag. Run by hand with no tag, it only
 builds everything (Android with a throwaway key) and attaches the files to the run.
+
+## Google Drive, OneDrive and Dropbox
+
+Each needs the app registered with it. The IDs aren't secret; pass them to every `flutter build` with
+`--dart-define`: `FF_GOOGLE_CLIENT_ID` (and `FF_GOOGLE_CLIENT_SECRET`, which Google gives desktop apps
+too), `FF_MS_CLIENT_ID`, `FF_DROPBOX_APP_KEY`. Redirects to allow: `http://127.0.0.1` (Google),
+`http://localhost` (Microsoft), `http://localhost:53682/` (Dropbox), and
+`io.github.lin8x.fluidtransfer:/oauth2redirect` for Android. Without its ID a service shows as
+Coming soon. None of the three has been tried with a real account yet.
 
 The macOS app isn't notarized: that needs an Apple Developer ID. Once there is one, add
 `codesign` with it and `xcrun notarytool` to the macos job.

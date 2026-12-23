@@ -2,17 +2,34 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import 'package:path/path.dart' as p;
+
+import 'cloud/service.dart';
 import 'core/engine.dart';
-import 'core/transfer.dart';
 import 'core/util.dart';
-import 'ui/onboarding.dart';
+import 'files/trash.dart';
+import 'ui/files/controller.dart';
+import 'ui/files/fm_shell.dart';
+import 'ui/files/fm_theme.dart';
 import 'ui/layout.dart';
-import 'ui/send.dart';
-import 'ui/shell.dart';
+import 'ui/look.dart';
+import 'ui/onboarding.dart';
 import 'ui/theme.dart';
 import 'ui/widgets.dart';
 
 final engine = Engine();
+final cloud = CloudService();
+
+/// Starts syncing the cloud accounts, if there are any.
+Future<void> startCloud({bool run = true}) async {
+  final trash = Trash.forThisDevice(appData: p.dirname(engine.store.dir.path));
+  cloud
+    ..deviceName = engine.settings.deviceName
+    ..toTrash = trash.trash;
+  engine.cloud = cloud;
+  await cloud.start(stateDir: engine.store.dir.path, store: engine.settings.cloud, save: engine.save, run: run);
+}
+
 final navKey = GlobalKey<NavigatorState>();
 
 Route<T> fade<T>(Widget page) => PageRouteBuilder<T>(
@@ -34,7 +51,6 @@ class FluidApp extends StatefulWidget {
 class _FluidAppState extends State<FluidApp> with WidgetsBindingObserver {
   Object? _pairShown;
   Object? _offerShown;
-  Transfer? _followed;
 
   @override
   void initState() {
@@ -55,9 +71,10 @@ class _FluidAppState extends State<FluidApp> with WidgetsBindingObserver {
     }
   }
 
+  /// A tap on a notification shows the transfers.
   void _openCurrent() {
-    final t = engine.current;
-    if (t != null && t.active) navKey.currentState?.push(fade(ProgressScreen(t)));
+    navKey.currentState?.popUntil((r) => r.isFirst);
+    _files.currentState?.ctl.go(const Loc.app('activity'));
   }
 
   void _onEngine() {
@@ -73,12 +90,6 @@ class _FluidAppState extends State<FluidApp> with WidgetsBindingObserver {
     if (op != null && _offerShown != op) {
       _offerShown = op;
       _showOffer(ctx, op);
-    }
-    // Something started arriving: show its progress, like the mockup's receiving screen.
-    final t = engine.current;
-    if (t != null && !t.outgoing && t.active && _followed != t && t.link != 'folder') {
-      _followed = t;
-      navKey.currentState?.push(fade(ProgressScreen(t)));
     }
   }
 
@@ -130,17 +141,39 @@ class _FluidAppState extends State<FluidApp> with WidgetsBindingObserver {
     return PalScope(
       pal: pal,
       child: MaterialApp(
-        title: 'FluidTransfer',
+        title: 'FluidFiles',
         debugShowCheckedModeBanner: false,
         navigatorKey: navKey,
         theme: pal.theme(),
-        // The window shape is worked out once here, for every screen, sheet and dialog.
-        builder: (context, child) => PalScope(pal: pal, child: AdaptiveLayout(child: child!)),
-        home: engine.settings.onboarded ? const AppShell() : const WelcomeScreen(),
+        // Text size, interface size and the window's shape are worked out once here, for
+        // every page, sheet and dialog.
+        builder: (context, child) {
+          final t = engine.settings.theme, mq = MediaQuery.of(context);
+          final text = (mq.textScaler.scale(14) / 14 * pal.textScale).clamp(.8, 2.0);
+          return MediaQuery(
+            data: mq.copyWith(textScaler: TextScaler.linear(text), disableAnimations: mq.disableAnimations || t.calm),
+            child: UiScale(
+              scale: t.uiScale / 100,
+              child: PalScope(
+                pal: pal,
+                child: FmTheme(
+                  c: FmColors.of(t, mq.platformBrightness),
+                  child: AdaptiveLayout(child: child!),
+                ),
+              ),
+            ),
+          );
+        },
+        home: engine.settings.onboarded ? homeScreen() : const WelcomeScreen(),
       ),
     );
   }
 }
+
+final _files = GlobalKey<FileManagerState>(debugLabel: 'files');
+
+/// The first screen after setup: the file manager, on every system.
+Widget homeScreen() => FileManager(key: _files);
 
 /// Rebuilds when the engine (or a transfer) changes.
 class Watch extends StatelessWidget {

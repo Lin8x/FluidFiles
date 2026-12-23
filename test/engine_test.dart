@@ -8,7 +8,7 @@ import 'package:fluidtransfer/core/store.dart';
 import 'package:fluidtransfer/core/transfer.dart';
 import 'package:path/path.dart' as p;
 
-/// Two FluidTransfer engines in one process, talking over real HTTPS on localhost.
+/// Two FluidFiles engines in one process, talking over real HTTPS on localhost.
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   late Directory tmp;
@@ -35,6 +35,7 @@ void main() {
     for (final e in [a, b]) {
       e.settings.save = 'one';
       e.settings.saveFolder = p.join(tmp.path, 'recv-${e.settings.deviceName}');
+      e.backupHomeForTest = p.join(tmp.path, 'backups-${e.settings.deviceName}');
     }
     // Bravo says yes to pairing when asked.
     b.addListener(() {

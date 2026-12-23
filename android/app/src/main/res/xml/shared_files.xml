@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Files FluidFiles may hand to another app, one at a time, when you open or share them:
+     shared storage, SD cards, and files unpacked from archives. -->
+<paths>
+    <external-path name="storage" path="." />
+    <cache-path name="cache" path="." />
+    <root-path name="cards" path="storage/" />
+</paths>

@@ -1,9 +1,44 @@
 # Changelog
 
-Every release of FluidTransfer, newest first. Versions follow [semantic versioning](https://semver.org);
-downloads are on each [release page](https://github.com/Lin8x/FluidTransfer/releases).
+Every release of FluidFiles, newest first. Versions follow [semantic versioning](https://semver.org);
+downloads are on each [release page](https://github.com/Lin8x/FluidFiles/releases).
 
 ## Unreleased
+
+## 0.3.0 (2026-12-23)
+
+FluidTransfer is now **FluidFiles**: a full file manager for Linux, Windows, macOS and Android
+that also sends, backs up and syncs. One app whose layout follows the window, on every device.
+
+- **Updating** from 0.2.0 keeps your settings, linked devices and backups. Received files and
+  backups stay in the folders they're in. On a Mac, delete the old FluidTransfer.app yourself.
+- **File manager**: tabs, split view, five views (Details, List, Icons, Columns, Gallery), search,
+  tags, comments, undo, the Trash, and a Details pane. Phones get a bottom bar and sheets.
+- **Archives open like folders**: zip, 7z, rar, tar in all its kinds, iso, cab, deb, rpm and more.
+  Look inside, copy single files out, Extract all, or make zip, 7z and tar archives.
+- **Open with**: the system's choice first, or an app remembered for one file, a file type or a
+  whole kind of file.
+- **Properties** with permissions, photo details, checksums and earlier versions, and a button for
+  the system's own Properties.
+- **Right-click** ends with Show more options, which opens the system's own menu in the same spot.
+  Settings can make right-click open that one straight away.
+- **Organize** sorts a folder by type, month, size, tag and more, with a preview and one-step undo,
+  and can keep doing it for new files.
+- **Cloud and backup**: Nextcloud and WebDAV, S3-compatible storage (AWS, Backblaze B2, Wasabi, R2)
+  and SFTP servers, several accounts of each, or imported from rclone. Files show as online-only and
+  download when you open them. One queue shows everything that uploads, with pause, retry, limits and
+  an optional encryption password. Backups can go to a cloud account too. Google Drive, OneDrive and
+  Dropbox show as Coming soon until they're registered.
+- **This computer** lists drives as you plug them in, with how full they are; **Network** finds
+  computers, storage and media servers and opens their shared folders.
+- **Space** shows what fills a drive: a tree, a map, the largest files and the biggest file types.
+- **Make it yours**: ten themes, a colour picker for every colour, an icon and colour for any file
+  type, text and interface size, fonts, toolbar, sidebar and shortcuts. Save and share themes.
+- **New icon**.
+- Fixed: two settings changed quickly after each other could clash while saving.
+
+Good to know: this version's cloud accounts, network folders and system menus are new and were
+checked mostly on Linux. Network folders and SFTP accounts aren't available on Android.
 
 ## 0.2.0 (2026-12-21)
 

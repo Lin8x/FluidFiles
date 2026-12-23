@@ -8,8 +8,12 @@ import 'package:flutter/services.dart';
 class Sys {
   static const _ch = MethodChannel('fluidtransfer/system');
 
+  /// Screen tests show the same free space everywhere.
+  static int? freeForTests;
+
   /// Free bytes on the drive that holds [path], or -1 when unknown.
   static Future<int> freeSpace(String path) async {
+    if (freeForTests case final n?) return n;
     try {
       var dir = Directory(path);
       while (!await dir.exists() && dir.parent.path != dir.path) {

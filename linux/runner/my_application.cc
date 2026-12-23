@@ -24,8 +24,8 @@ static void my_application_activate(GApplication* application) {
       GTK_WINDOW(gtk_application_window_new(GTK_APPLICATION(application)));
   gtk_window_set_default_size(window, 980, 760);
   GdkGeometry hints;
-  hints.min_width = 400;
-  hints.min_height = 560;
+  hints.min_width = 320;
+  hints.min_height = 240;
   gtk_window_set_geometry_hints(window, nullptr, &hints, GDK_HINT_MIN_SIZE);
 
   // If you want to use a header bar, uncomment the following lines.
@@ -37,7 +37,7 @@ static void my_application_activate(GApplication* application) {
   // gtk_header_bar_set_show_close_button(header_bar, TRUE);
   // gtk_window_set_titlebar(window, GTK_WIDGET(header_bar));
 
-  gtk_window_set_title(window, "FluidTransfer");
+  gtk_window_set_title(window, "FluidFiles");
   {
     // The window icon ships inside the app's own files.
     g_autofree gchar* exe = g_file_read_link("/proc/self/exe", nullptr);
@@ -54,9 +54,8 @@ static void my_application_activate(GApplication* application) {
 
   FlView* view = fl_view_new(project);
   GdkRGBA background_color;
-  // Background defaults to black, override it here if necessary, e.g. #00000000
-  // for transparent.
-  gdk_rgba_parse(&background_color, "#000000");
+  // The app's own grey, so the window doesn't flash black while it starts.
+  gdk_rgba_parse(&background_color, "#1e1e1e");
   fl_view_set_background_color(view, &background_color);
   gtk_widget_show(GTK_WIDGET(view));
   gtk_container_add(GTK_CONTAINER(window), GTK_WIDGET(view));

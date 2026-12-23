@@ -1,4 +1,4 @@
-# How FluidTransfer works
+# How FluidFiles works
 
 One Flutter app for Android, Linux, Windows and macOS. Every screen is shared; only a few
 system calls differ (`lib/core/platform.dart`, and `MainActivity.kt` on Android).
@@ -15,9 +15,12 @@ system calls differ (`lib/core/platform.dart`, and `MainActivity.kt` on Android)
 | `lib/core/usb.dart` | USB cable transfers through adb port forwarding. |
 | `lib/core/store.dart` | This device's identity, linked devices, settings and history. |
 | `lib/core/categories.dart` | What "Photos", "Documents" and the rest mean on each system. |
-| `lib/ui/` | The screens, built from the mockup in `mockups/app/`. |
+| `lib/core/look.dart` | Everything about the look: colours, presets, icons per file type, toolbar, sidebar, shortcuts. |
+| `lib/files/` | The file manager's file work: listing, copy and move on a background isolate, trash, undo (`ops.dart`), archives through libarchive (`archives.dart`), organizing, comments and tags (`notes.dart`), Open with (`apps.dart`), system menus (`system.dart`), Properties (`props.dart`), drives (`drives.dart`), network places (`network.dart` finds them, `netplaces.dart` connects), disk space (`space.dart`, `ntfs.dart`). |
+| `lib/cloud/` | Cloud accounts: the services behind `CloudProvider` (`webdav.dart`, `s3.dart`, `sftp.dart`, `oauth.dart`), keeping a folder in step (`sync.dart`), the queue and settings (`service.dart`), backups to an account (`cloud_backup.dart`), encryption (`crypt.dart`), the keychain (`secrets.dart`), the command line (`command.dart`). |
+| `lib/ui/files/` | The window, built from `mockups/files/`: `fm_shell.dart` (frame, commands, keys), `controller.dart` (tabs, panes, selection), `fm_views.dart`, `fm_sidebar.dart`, `fm_details.dart`, `fm_menus.dart`, `fm_cloud.dart` (Cloud and backup), `fm_places.dart` (This computer, Network), `fm_space.dart`. |
 | `lib/ui/layout.dart` | Window shapes and every breakpoint the layout switches at. |
-| `lib/ui/shell.dart` | The app frame: bottom bar, rail or sidebar around one navigator per place. |
+| `lib/ui/` | Settings, sending, setup and the shared widgets. |
 | `test/engine_test.dart` | Two engines talking over real HTTPS on this machine. |
 | `test/layout_test.dart`, `test/layout_golden_test.dart` | Navigation per shape, state kept across resizes, no overflow; screenshots of the main screens at every shape (`test/goldens/`). |
 
@@ -40,17 +43,40 @@ All the numbers are in `Breakpoints`, so every screen switches at the same sizes
 uses the same names and values in CSS container queries. Only the arrangement changes: every
 shape has the same screens and actions.
 
-State that must survive a resize lives above the shape-specific chrome in `AppShell`: the
-selected place, one `Navigator` per place (under a `GlobalKey`, so open screens, controllers,
-scroll positions and typed text are moved rather than rebuilt), and the open settings page,
-whose widgets are kept alive by `GlobalKey`s as they move between one and two panes. Scroll
-views also carry `PageStorageKey`s. Changes settle with a 200 ms fade (`ShapeFade`), instant
-when the system asks for less motion. Every `Screen` scrolls, so nothing is pushed off a short
-window.
+State that must survive a resize lives in `FileManagerState` and `FmController`: tabs, selection,
+scroll positions, the open settings section. Views sit under `GlobalKey`s, so they are moved between
+arrangements and never rebuilt. Changes settle with a 200 ms fade, instant when the system asks for
+less motion. `test/support/fit.dart` fails a test when anything on screen is cut off.
 
 Golden images are rendered with the app's own font (`flutter_test_config.dart` loads Roboto Flex
 and the Material icons) and compared with a 0.5 % tolerance. After a deliberate change:
 `flutter test --update-goldens --tags golden`.
+
+## The file manager
+
+`FileManager` is the app's only home, on every platform. A pane shows a `Loc`: a folder, a folder in
+an archive, Recent, the Trash, or one of the app's pages (Nearby, Transfers, Cloud and backup, This
+computer, Network, Space, Settings).
+
+Every change to files goes through `FileOps`, which records an undo step for it. Copies run on a
+background isolate with pause and cancel; name clashes are asked about before anything is written.
+Deleting moves to the trash: on Linux the desktop's own, elsewhere one in the app's data.
+
+System calls Flutter doesn't have go over the `fluidtransfer/shell` channel: Explorer's menu and
+Properties on Windows, native menus, network volumes and the keychain on macOS, other apps, storage
+volumes and the key store on Android. Linux uses D-Bus and freedesktop files directly.
+
+## Cloud accounts
+
+Each account has a folder on this device. `AccountSync` keeps an index of every file as it was when
+both sides last matched. Files that are only in the index show in the window as online-only and
+download when they're opened. A look at the folder (every 20 seconds, and after the app changes
+something) uploads what's new, and deletes there what was deleted here. A look at the service (when a
+folder is opened, and every few minutes) takes over changes from there.
+
+Safety rules: nothing happens while the folder's marker file is missing; many files gone at once are
+asked about first; a file is only made online-only after the service confirms it has that version;
+uploads compare the version there first, and by default both are kept when both changed.
 
 ## Finding devices
 
@@ -85,8 +111,8 @@ the first that answers as the right device wins.
 
 ## Backups
 
-A backup place is a linked device or a folder. Files are stored by SHA-256 under
-`FluidTransfer Backups/<device id>/objects/`, with one JSON snapshot per backup listing paths,
+A backup place is a linked device, a folder or a cloud account. Files are stored by SHA-256 under
+`FluidFiles Backups/<device id>/objects/`, with one JSON snapshot per backup listing paths,
 sizes, dates and hashes. Only files whose hash isn't stored yet are sent. Old snapshots are
 pruned to 7 daily, 4 weekly and 6 monthly; objects no snapshot uses are removed. A restore
 never overwrites a newer file, and only writes inside the home folder (computers) or shared
