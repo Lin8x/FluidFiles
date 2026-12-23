@@ -1898,6 +1898,21 @@ act = function (a, e) {
   return act14c(a, e);
 };
 
+/* Settings on narrow windows: a list of sections, then one section with a back button, like a phone */
+S.setPicked = false;
+const settingsHtml14c = settingsHtml;
+settingsHtml = function () {
+  return settingsHtml14c().replace('<div class="setw">', `<div class="setw ${S.setPicked ? 'picked' : ''}">`).replace('</nav>', `</nav><button class="setback" data-x="setback">${ic('arrow_back')} Settings</button>`);
+};
+x = (x6 => function (action, arg, el, e) {
+  if (action === 'setsec') { S.setPicked = true; }
+  if (action === 'setback') { S.setPicked = false; return; }
+  return x6(action, arg, el, e);
+})(x);
+go = (g => function (loc, pi) { if (loc.app === 'settings') S.setPicked = false; return g(loc, pi); })(go);
+const render14d = render;
+render = function () { render14d(); if (P().loc.app) desk.querySelectorAll('.cmdbar').forEach(c => c.classList.add('appg')); };
+
 render();
 window.ftDebug = {S, render};
 }
