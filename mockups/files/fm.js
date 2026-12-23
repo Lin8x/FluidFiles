@@ -2363,10 +2363,6 @@ desk.addEventListener('change', e => { const t = e.target; if (t.dataset?.x2 ===
 const go146 = go;
 go = function (loc, pi) { if (loc && loc.app === 'cloud' && !sameLoc(P(pi ?? T().active).loc, loc)) S.cView = S.cView && S.cView.keep ? S.cView : null; return go146(loc, pi); };
 
-render();
-window.ftDebug = {S, render};
-}
-
 /* ---- Draft 14.7: updates from inside the app, like Fluid Music and Fluid Library ---- */
 let updTimer;
 function updDlg() {
@@ -2397,3 +2393,7 @@ x = (x147 => function (action, arg, el, e) {
   }, 250);
   render();
 })(x);
+
+render();
+window.ftDebug = {S, render};
+}
