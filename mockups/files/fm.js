@@ -1913,6 +1913,62 @@ go = (g => function (loc, pi) { if (loc.app === 'settings') S.setPicked = false;
 const render14d = render;
 render = function () { render14d(); if (P().loc.app) desk.querySelectorAll('.cmdbar').forEach(c => c.classList.add('appg')); };
 
+/* ---- Network and drives: found automatically, with a manual refresh ---- */
+APPS.network = ['Network', 'lan'];
+S.netScan = 0; S.netPlaces = []; S.extraDrives = []; S.netAuto = true;
+const NETDEV = [
+  {id: 'nas', name: 'LIVING-ROOM-NAS', icon: 'dns', kind: 'NAS', proto: ['SMB', 'NFS', 'WebDAV'], shares: ['Media', 'Backups', 'Shared', 'Photos']},
+  {id: 'desk', name: 'DESKTOP-ALEX', icon: 'desktop_windows', kind: 'Windows PC', proto: ['SMB'], shares: ['Users', 'Games']},
+  {id: 'mac', name: 'Jo’s MacBook', icon: 'laptop_mac', kind: 'Mac', proto: ['SMB', 'AFP'], shares: ['Jo’s Public Folder']},
+  {id: 'srv', name: 'home-server', icon: 'lan', kind: 'Linux server', proto: ['SFTP', 'NFS'], shares: ['www', 'logs']},
+  {id: 'tv', name: 'Living-room TV', icon: 'tv', kind: 'Media server (DLNA)', proto: ['DLNA'], shares: ['Videos', 'Music']},
+  {id: 'rtr', name: 'Router USB storage', icon: 'router', kind: 'Router', proto: ['SMB', 'FTP'], shares: ['usb1']},
+];
+const LATE_DRIVE = () => { const d = D('SD card (F:)', [D('DCIM', [F('DSC_0001.JPG', 6.1, 1), F('DSC_0002.JPG', 5.8, 1)], 1)], 1, {drive: true}); index(d, null); return d; };
+function scanAll(manual) {
+  S.netScan = Date.now();
+  setTimeout(() => { S.netScan = 0; if (!S.extraDrives.length) { const d = LATE_DRIVE(); d.born = Date.now(); S.extraDrives.push(d); toast(`Found ${d.name}`); } else if (manual) toast('Everything is up to date'); render(); }, 1300);
+}
+function networkHtml() {
+  const scanning = !!S.netScan;
+  const dev = d => `<div class="card ndev"><div class="bkh"><span class="xav lg">${ic(d.icon)}</span><div class="t"><b>${esc(d.name)}</b><small>${d.kind} · ${d.proto.join(', ')}</small></div></div><div class="opts">${d.shares.map(s => { const on = S.netPlaces.some(p => p.name === `${s} on ${d.name}`); return `<button class="chip" data-x="netopen" data-arg="${esc(d.id)}|${esc(s)}" aria-pressed="${on}">${ic(on ? 'folder_open' : 'folder_shared')} ${esc(s)}</button>`; }).join('')}</div></div>`;
+  return `<div class="apw"><div class="aph"><h2>Network</h2><span class="grow"></span><button class="btn" data-x="netscan" ${scanning ? 'disabled' : ''}>${scanning ? '<span class="spin"></span> Looking…' : ic('refresh') + ' Refresh'}</button><button class="btn primary" data-x="netconnect">${ic('add_link')} Connect to server</button></div>
+    <p class="mut">Found on your network with SMB, NFS, WebDAV, SFTP, FTP, AFP and DLNA. Click a shared folder to open it; it stays in the sidebar.</p>
+    <h5>Computers and devices</h5><div class="devs">${NETDEV.map(dev).join('')}</div>
+    <h5>Drives on this computer</h5><div class="card">${[{n: 'Windows (C:)', i: 'hard_drive', s: '412 GB of 1 TB used'}, {n: usb.name, i: 'usb', s: '12 GB free · removable'}, ...S.extraDrives.map(d => ({n: d.name, i: 'sd_card', s: '58 GB free · removable', id: d.id}))].map(d => `<div class="xrow ${d.id && node(d.id)?.born && Date.now() - node(d.id).born < 3000 ? 'born' : ''}"><span class="xav">${ic(d.i)}</span><span class="t"><b>${esc(d.n)}</b><small>${d.s}</small></span>${d.i !== 'hard_drive' ? `<button class="btn" data-x="eject" data-arg="${esc(d.n)}">${ic('eject')} Eject</button>` : ''}</div>`).join('')}</div>
+    <div class="card set">${setRow('Look for network places automatically', 'Checks again when you join a network or plug something in', sw('set.netAuto', S.set.netAuto ?? true))}${setRow('Show new drives in the sidebar', 'USB drives, SD cards, phones and disk images', sw('set.drvAuto', S.set.drvAuto ?? true))}${setRow('Reconnect saved places at start', '', sw('set.netRe', S.set.netRe ?? true))}</div></div>`;
+}
+function netConnDlg() {
+  const d = S.dlg;
+  return `<div class="scrim dim" data-act="closedlg"><div class="dlg" data-stop><h3>Connect to server</h3><p>Type an address. FluidFiles works out the rest.</p><input class="inp" id="netaddr" value="${esc(d.addr || '')}" placeholder="smb://nas.local/Media  or  \\\\NAS\\Media  or  sftp://me@server"><div class="opts">${['smb://', 'sftp://', 'ftp://', 'webdav://', 'nfs://', 'afp://'].map(p => `<button class="chip" data-x="netproto" data-arg="${p}">${p}</button>`).join('')}</div>
+    <div class="pflags" style="border:0;padding:0"><label class="pchk"><input type="checkbox" checked> Add to the sidebar</label><label class="pchk"><input type="checkbox"> ${S.set.os?.startsWith('win') ? 'Map as drive Z:' : 'Mount at login'}</label><label class="pchk"><input type="checkbox" checked> Remember the password</label></div>
+    <div class="row2"><button class="btn" data-act="closedlg">Cancel</button><button class="btn primary" data-x="netgo">Connect</button></div></div></div>`;
+}
+const appHtml14 = appHtml;
+appHtml = function (pi) { return P(pi).loc.app === 'network' ? `<div class="apg" data-pane="${pi}">${networkHtml()}</div>` : appHtml14(pi); };
+const dlgHtml14c = dlgHtml;
+dlgHtml = function () { return S.dlg?.kind === 'netconn' ? netConnDlg() : dlgHtml14c(); };
+const sidebar14 = sidebar;
+sidebar = function () {
+  let h = sidebar14();
+  h = h.replace('<div class="sh">Drives</div>', `<div class="sh shx">Drives<button class="shbtn ${S.netScan ? 'spinning' : ''}" data-x="netscan" title="Look for drives and network places">${ic('refresh')}</button></div>`);
+  const extra = S.extraDrives.map(d => sideItem({dir: d.id}, d.name, ic('sd_card'), `<span class="ej" data-x="eject" data-arg="${esc(d.name)}" title="Eject">${ic('eject')}</span>`, 'dir:' + d.id, d.born && Date.now() - d.born < 3000 ? 'born' : '')).join('');
+  h = h.replace(/(<div class="sh">Network<\/div>)/, `${extra}<div class="sh">Network</div>${sideItem({app: 'network'}, 'Network', ic('lan'))}${S.netPlaces.map(p => sideItem({dir: p.id}, p.name, ic('folder_shared'), '', 'dir:' + p.id)).join('')}`);
+  return h;
+};
+x = (x7 => function (action, arg, el, e) {
+  switch (action) {
+    case 'netscan': scanAll(true); return;
+    case 'netconnect': S.dlg = {kind: 'netconn', addr: ''}; return;
+    case 'netproto': S.dlg.addr = arg; return;
+    case 'netgo': { const a = (document.getElementById('netaddr')?.value || '').trim() || 'smb://nas.local/Media'; const n = D(a.replace(/^\w+:\/\//, '').replace(/\\\\/g, ''), [D('Folder', [])], 0, {net: true}); index(n, null); S.netPlaces.push(n); S.dlg = null; go({dir: n.id}); toast(`Connected to ${a}`); return; }
+    case 'netopen': { const [id, share] = arg.split('|'), d = NETDEV.find(q => q.id === id), name = `${share} on ${d.name}`; let n = S.netPlaces.find(p => p.name === name); if (!n) { n = D(name, [D('Folder', []), F('readme.txt', 0.01, 30)], 3, {net: true}); index(n, null); S.netPlaces.push(n); toast(`Connected to ${name}`); } go({dir: n.id}); return; }
+    case 'eject': { const i = S.extraDrives.findIndex(d => d.name === arg); if (i >= 0) { const d = S.extraDrives[i]; S.extraDrives.splice(i, 1); T().panes.forEach(pp => { if (pp.loc.dir && pathTo(pp.loc.dir)[0] === d.id) pp.loc = {dir: home.id}; }); } toast(`${arg} can be removed safely`); return; }
+  }
+  return x7(action, arg, el, e);
+})(x);
+setTimeout(() => scanAll(false), 15000);  // a drive "plugged in" a little after start
+
 render();
 window.ftDebug = {S, render};
 }

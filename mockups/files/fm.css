@@ -799,3 +799,17 @@ button.xrow:hover,label.xrow:hover{background:var(--hover)}
   .tmap{flex-wrap:wrap;height:auto}
   .tm{flex:1 1 30%!important;min-height:56px}
 }
+.sh.shx{display:flex;align-items:center;justify-content:space-between}
+.shbtn{border:0;background:none;color:var(--faint);padding:0;width:20px;height:20px;border-radius:5px;display:grid;place-items:center;opacity:0;transition:opacity .15s}
+.shbtn .i{font-size:15px}
+.side:hover .shbtn,.shbtn.spinning,.shbtn:focus-visible{opacity:1}
+.shbtn:hover{background:var(--hover);color:var(--ink)}
+.shbtn.spinning .i{animation:spin 1s linear infinite}
+.si .ej{margin-left:auto;color:var(--faint);display:grid}
+.si .ej .i{font-size:16px}
+.si .ej:hover{color:var(--ink)}
+.ndev .opts{margin-top:8px}
+.ndev .chip{display:inline-flex;align-items:center;gap:5px}
+.ndev .chip .i{font-size:16px;color:var(--fold)}
+.win[data-w=compact] .shbtn{opacity:1;width:32px;height:32px}
+.ndev .opts{display:flex;flex-wrap:wrap;gap:6px}
