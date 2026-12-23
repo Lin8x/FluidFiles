@@ -26,7 +26,7 @@ cp -r "$bundle"/. "$d/opt/fluidtransfer/"
 ln -s /opt/fluidtransfer/fluidtransfer "$d/usr/bin/fluidtransfer"
 ln -s /opt/fluidtransfer/fluidtransfer "$d/usr/bin/fluidfiles"
 cp "$desktop" "$d/usr/share/applications/"
-cp "$icon" "$d/usr/share/icons/hicolor/256x256/apps/$id.png"
+cp -r linux/packaging/icons/hicolor/. "$d/usr/share/icons/hicolor/"
 size=$(du -sk "$d/opt" | cut -f1)
 cat > "$d/DEBIAN/control" <<CONTROL
 Package: fluidtransfer
