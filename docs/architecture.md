@@ -64,10 +64,10 @@ background isolate with pause and cancel; name clashes are asked about before an
 Deleting moves to the trash: on Linux the desktop's own, elsewhere one in the app's data.
 
 Anything files can be dropped on is an `FmDropTarget` (`fm_drag.dart`), which takes drags that start
-in the window and drags the system runs. On Linux every drag is the system's, so files can go to other
-windows (`linux/runner/file_drag.cc`, the `fluidtransfer/drag` channel); files inside an archive or only
-in the cloud stay in the window. Windows and macOS take files in through `desktop_drop` and can't drag
-them out yet.
+in the window and drags the system runs. On computers every drag is the system's, so files can go to other
+windows: `linux/runner/file_drag.cc`, `windows/runner/file_drag.cpp` and `FileDrag` in
+`macos/Runner/MainFlutterWindow.swift` answer the same `fluidtransfer/drag` channel. Files inside an
+archive or only in the cloud stay in the window.
 
 System calls Flutter doesn't have go over the `fluidtransfer/shell` channel: Explorer's menu and
 Properties on Windows, native menus, network volumes and the keychain on macOS, other apps, storage

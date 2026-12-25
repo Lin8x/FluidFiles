@@ -6,6 +6,7 @@ import 'package:fluidtransfer/core/store.dart';
 import 'package:fluidtransfer/files/apps.dart';
 import 'package:fluidtransfer/files/drives.dart';
 import 'package:fluidtransfer/files/network.dart';
+import 'package:fluidtransfer/files/places.dart';
 import 'package:fluidtransfer/files/status.dart';
 import 'package:fluidtransfer/files/system.dart';
 import 'package:fluidtransfer/files/trash.dart';
@@ -15,7 +16,6 @@ import 'package:fluidtransfer/ui/files/fm_theme.dart';
 import 'package:fluidtransfer/ui/layout.dart';
 import 'package:fluidtransfer/ui/look.dart';
 import 'package:fluidtransfer/ui/theme.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
@@ -49,11 +49,10 @@ Future<void> setUpFakeDevice() async {
       for (final (i, t) in ['Photos + 2 more', 'Holiday video.mp4', 'Documents', 'Music', 'Notes.txt', 'Downloads', 'Voice memo.m4a', 'Slides.pdf'].indexed)
         HistoryEntry(title: t, outgoing: i.isEven, peerId: i.isEven ? 'p1' : 'p2', peerName: i.isEven ? 'Pixel Demo' : 'Studio Desktop', when: DateTime(2025, 3, 5 - i % 4, 10), bytes: 1000000 * (i + 1), total: 1000000 * (i + 1), status: i == 3 ? 'failed' : 'done'),
     ]);
-  SystemApps.instance = FakeApps();
+  final apps = SystemApps.instance = FakeApps();
+  openWithSystemForTests = (path) async => apps.bySystem.add(p.basename(path));
   Sys.freeForTests = 412 << 30;
   Desk.override = Desk.kde;
-  // Plugins that have no test implementation: answer quietly.
-  TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(const MethodChannel('desktop_drop'), (_) async => null);
 }
 
 /// The settings every test starts from.
@@ -70,6 +69,9 @@ Future<void> tearDownFakeDevice() async {
 /// Made-up apps, so tests don't depend on what's installed.
 class FakeApps extends SystemApps {
   final opened = <(String, String)>[];
+
+  /// What the system's own choice would have opened.
+  final bySystem = <String>[];
   static const editor = AppRef('editor', 'Text Editor'), viewer = AppRef('viewer', 'Picture Viewer');
   @override
   Future<AppRef?> defaultFor(String path) async => path.endsWith('.jpg') || path.endsWith('.png') ? viewer : editor;

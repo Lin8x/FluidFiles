@@ -325,12 +325,15 @@ void main() {
   });
 
   testWidgets('Open with: the system’s app first; a remembered app is used next time', (t) async {
-    final apps = SystemApps.instance as FakeApps..opened.clear();
+    final apps = SystemApps.instance as FakeApps
+      ..opened.clear()
+      ..bySystem.clear();
     await open(t);
     fm(t).ctl.selectPaths([h.at('Notes.txt')]);
     fm(t).ctl.openSelected();
     await idle(t);
-    expect(apps.opened, isEmpty, reason: 'nothing remembered: the system opens it');
+    expect(apps.opened, isEmpty);
+    expect(apps.bySystem, ['Notes.txt'], reason: 'nothing remembered: the system opens it');
     engine.settings.openWith['ext'] = {'txt': FakeApps.viewer.toJson()};
     fm(t).ctl.openSelected();
     await idle(t);

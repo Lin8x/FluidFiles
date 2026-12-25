@@ -924,7 +924,7 @@ class FileManagerState extends State<FileManager> implements FmHost, SidebarHost
                   child: SafeArea(
                     child: ColoredBox(
                       color: c.bg,
-                      child: FmStatus(backup: _showBackup ? _backupScope() : null, encryption: widget.encryption, showBackup: _showBackup, showLock: _showLock, cloud: cloud.accounts.isEmpty ? null : cloud.stateOf, cloudTick: _cloudTick, child: SystemDropArea(child: _frame(context, c))),
+                      child: FmStatus(backup: _showBackup ? _backupScope() : null, encryption: widget.encryption, showBackup: _showBackup, showLock: _showLock, cloud: cloud.accounts.isEmpty ? null : cloud.stateOf, cloudTick: _cloudTick, child: _frame(context, c)),
                     ),
                   ),
                 ),

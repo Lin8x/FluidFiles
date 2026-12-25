@@ -6,6 +6,7 @@
 
 #include <memory>
 
+#include "file_drag.h"
 #include "shell_integration.h"
 #include "win32_window.h"
 
@@ -32,6 +33,9 @@ class FlutterWindow : public Win32Window {
 
   // Explorer's menus and windows, for the file manager.
   std::unique_ptr<ShellIntegration> shell_;
+
+  // Files dragged in and out.
+  std::unique_ptr<FileDrag> drag_;
 };
 
 #endif  // RUNNER_FLUTTER_WINDOW_H_
