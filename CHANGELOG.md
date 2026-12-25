@@ -5,6 +5,32 @@ downloads are on each [release page](https://github.com/Lin8x/FluidFiles/release
 
 ## Unreleased
 
+## 0.6.0 (2026-12-25)
+
+- **Copy and paste files with other apps**: Dolphin, Explorer, Finder and the rest, both ways, cut too.
+- **Select with a box** drawn beside the names, by pattern (Ctrl+S), or invert the selection.
+- **Quick Look** (Space): pictures, text and what's in a folder, without opening them.
+- **Rename many files at once** (F2): find and replace, numbers, dates and upper or lower case, with a preview.
+- **Safer copying**: folders with the same name can be merged, a file that can't be read can be skipped
+  or tried again, a stopped Replace puts the old file back, copied programs still run, and the copy
+  shows its speed and the time left.
+- **Redo** (Ctrl+Shift+Z), Duplicate (Ctrl+D), Create link, and Shift+Delete to skip the Trash.
+- **Search** everywhere or inside the text of files, by kind, date and size, with * and ?.
+- **Favourites**: add your own folders to the sidebar.
+- **Group by** kind, date, size or letter; **folder sizes** in the Size column; a view of its own for a folder.
+- **Find any command** with Ctrl+K. The path bar suggests folders as you type.
+- **Keys and mouse**: the list follows the arrow keys, Page Up and Page Down work, a middle click opens a
+  folder in a new tab, and the mouse's Back and Forward buttons work.
+- Holding dragged files over a folder opens it. The last tabs open again when FluidFiles starts, and
+  Settings › System integration can open things with one click.
+- FluidFiles can be the default file manager on Linux, and folders opened from other apps show in the open window.
+- Fixed: a plain click could count as the start of a drag.
+
+## 0.5.0 (2026-12-25)
+
+- **Android/data and Android/obb open** on Android 11 and newer, through [Shizuku](https://shizuku.rikka.app/),
+  a free app that needs no root. Browse, search, copy, move, rename, delete and send what's in there.
+  Opening a file in another app opens a copy. Before, the folder asked for a permission that couldn't help.
 - **Drag files to and from other apps** on Linux: drop them in Dolphin, on the desktop, in a browser
   or a chat, and drop theirs here. Files dropped on a folder, a sidebar place, a tab or the path bar
   go there, on every computer; before, they always went to the open folder.

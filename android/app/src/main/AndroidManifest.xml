@@ -65,11 +65,21 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/shared_files" />
         </provider>
+        <!-- Shizuku hands over its connection here, to open Android/data and Android/obb. -->
+        <provider
+            android:name="rikka.shizuku.ShizukuProvider"
+            android:authorities="${applicationId}.shizuku"
+            android:enabled="true"
+            android:exported="true"
+            android:multiprocess="false"
+            android:permission="android.permission.INTERACT_ACROSS_USERS_FULL" />
         <meta-data
             android:name="flutterEmbedding"
             android:value="2" />
     </application>
     <queries>
+        <!-- Whether Shizuku is installed. -->
+        <package android:name="moe.shizuku.privileged.api"/>
         <!-- Which apps can open a file, for "Open with". -->
         <intent>
             <action android:name="android.intent.action.VIEW"/>

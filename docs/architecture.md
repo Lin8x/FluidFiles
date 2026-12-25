@@ -16,8 +16,9 @@ system calls differ (`lib/core/platform.dart`, and `MainActivity.kt` on Android)
 | `lib/core/updates.dart` | Finding, downloading and checking new versions; `pgp.dart` checks the release signature, `update_install.dart` installs. |
 | `lib/core/store.dart` | This device's identity, linked devices, settings and history. |
 | `lib/core/categories.dart` | What "Photos", "Documents" and the rest mean on each system. |
+| `lib/core/handover.dart` | Hands a folder opened from another app to the FluidFiles that's already running. |
 | `lib/core/look.dart` | Everything about the look: colours, presets, icons per file type, toolbar, sidebar, shortcuts. |
-| `lib/files/` | The file manager's file work: listing, copy and move on a background isolate, trash, undo (`ops.dart`), archives through libarchive (`archives.dart`), organizing, comments and tags (`notes.dart`), Open with (`apps.dart`), system menus (`system.dart`), Properties (`props.dart`), drives (`drives.dart`), network places (`network.dart` finds them, `netplaces.dart` connects), disk space (`space.dart`, `ntfs.dart`). |
+| `lib/files/` | The file manager's file work: listing, copy and move on a background isolate, trash, undo (`ops.dart`), archives through libarchive (`archives.dart`), organizing, comments and tags (`notes.dart`), the shared clipboard (`clipboard.dart`), search (`search.dart`), new names for many files (`rename.dart`), Open with (`apps.dart`), system menus (`system.dart`), Properties (`props.dart`), drives (`drives.dart`), network places (`network.dart` finds them, `netplaces.dart` connects), disk space (`space.dart`, `ntfs.dart`). |
 | `lib/cloud/` | Cloud accounts: the services behind `CloudProvider` (`webdav.dart`, `s3.dart`, `sftp.dart`, `oauth.dart`), keeping a folder in step (`sync.dart`), the queue and settings (`service.dart`), backups to an account (`cloud_backup.dart`), encryption (`crypt.dart`), the keychain (`secrets.dart`), the command line (`command.dart`). |
 | `lib/ui/files/` | The window, built from `mockups/files/`: `fm_shell.dart` (frame, commands, keys), `controller.dart` (tabs, panes, selection), `fm_views.dart`, `fm_sidebar.dart`, `fm_details.dart`, `fm_menus.dart`, `fm_cloud.dart` (Cloud and backup), `fm_places.dart` (This computer, Network), `fm_space.dart`. |
 | `lib/ui/layout.dart` | Window shapes and every breakpoint the layout switches at. |
@@ -62,6 +63,13 @@ computer, Network, Space, Settings).
 Every change to files goes through `FileOps`, which records an undo step for it. Copies run on a
 background isolate with pause and cancel; name clashes are asked about before anything is written.
 Deleting moves to the trash: on Linux the desktop's own, elsewhere one in the app's data.
+
+Android 11 and newer hide `Android/data` and `Android/obb` from every app. `lib/files/hidden.dart` says
+which paths those are and sends work on them over the `fluidtransfer/hidden` channel to `FileHelper.kt`,
+which Shizuku runs with the rights of `adb`. `FileOps`, `Trash` and `listFolder` check
+`HiddenFolders.covers` first; code that needs a normal file (other apps, sending, archives) gets a copy
+from `HiddenFolders.readable`. New files there take the access rules of the app's own folder, so the app
+can use them.
 
 Anything files can be dropped on is an `FmDropTarget` (`fm_drag.dart`), which takes drags that start
 in the window and drags the system runs. On Linux every drag is the system's, so files can go to other

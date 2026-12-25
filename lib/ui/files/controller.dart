@@ -8,6 +8,7 @@ import 'package:path/path.dart' as p;
 import '../../files/archives.dart';
 import '../../files/clipboard.dart';
 import '../../files/drives.dart';
+import '../../files/hidden.dart';
 import '../../files/item.dart';
 import '../../files/ops.dart';
 import '../../files/places.dart';
@@ -83,6 +84,9 @@ class PaneState {
   Map<String, TrashRecord> trash = const {};
   bool loading = false;
   String? error;
+
+  /// Set with [error] when this is an Android folder that needs Shizuku first.
+  HiddenState? needs;
   final Set<String> sel = {};
   String? focus;
   String? anchor;
@@ -260,10 +264,7 @@ class FmController extends ChangeNotifier {
       iconSize = (prefs?['iconSize'] as num?)?.toDouble() ?? 96,
       statusCol = prefs?['statusCol'] ?? false {
     final last = start == null && restoreTabs ? [for (final x in this.prefs['tabs'] as List? ?? const []) ?Loc.fromSaved(x)] : const <Loc>[];
-    tabs.addAll([
-      for (final l in last)
-        if (!l.isDir || Directory(l.path!).existsSync()) TabState([_pane(l)]),
-    ]);
+    tabs.addAll([for (final l in last) TabState([_pane(l)])]);
     if (tabs.isEmpty) tabs.add(TabState([_pane(start ?? Loc.dir(this.home))]));
     tab = ((this.prefs['tab'] as num?)?.toInt() ?? 0).clamp(0, tabs.length - 1);
   }
@@ -277,6 +278,15 @@ class FmController extends ChangeNotifier {
   PaneState _pane(Loc l) => PaneState(l)..look = lookOf(l);
 
   Future<void> init() async {
+    // A folder from last time may be gone, or on a drive that isn't there now.
+    for (final t in tabs) {
+      final l = t.pane.loc;
+      if (!l.isDir || l.path == home) continue;
+      if (await Directory(l.path!).exists().timeout(const Duration(seconds: 2), onTimeout: () => false)) continue;
+      t.pane
+        ..loc = Loc.dir(home)
+        ..look = lookOf(Loc.dir(home));
+    }
     for (final t in tabs) {
       if (t != current) unawaited(load(t.pane));
     }
@@ -401,6 +411,7 @@ class FmController extends ChangeNotifier {
     final gen = ++pn._gen;
     final l = pn.loc;
     pn.error = null;
+    pn.needs = null;
     if (!keepSel) {
       pn.sel.clear();
       pn.focus = null;
@@ -430,6 +441,10 @@ class FmController extends ChangeNotifier {
         items = await _arcItems(l);
         _watchDir(pn, p.dirname(l.path!));
       } else {
+        if (HiddenFolders.covers(l.path!)) {
+          final s = await HiddenFolders.state();
+          if (s != HiddenState.ready && s != HiddenState.open) throw _Needs(s);
+        }
         items = await listFolder(l.path!);
         if (onlineIn?.call(l.path!) case final more? when more.isNotEmpty) {
           final here = {for (final i in items) i.name};
@@ -454,7 +469,10 @@ class FmController extends ChangeNotifier {
       pn.loading = false;
       pn.all = const [];
       pn.visible = const [];
-      pn.error = e is FileSystemException && (e.osError?.errorCode == 13 || e.osError?.errorCode == 1)
+      pn.needs = e is _Needs ? e.state : null;
+      pn.error = e is _Needs
+          ? 'Android hides this folder from apps'
+          : e is FileSystemException && (e.osError?.errorCode == 13 || e.osError?.errorCode == 1)
           ? 'You don’t have permission to open this folder.'
           : e is ArchiveError
           ? e.message
@@ -997,6 +1015,20 @@ class FmController extends ChangeNotifier {
     _searchT = Timer(const Duration(milliseconds: 180), () {
       if (_disposed) return;
       pn.found = [];
+      if (HiddenFolders.covers(root)) {
+        // Only the helper can look in there, and only at names.
+        final q = pn.query, filter = pn.filter;
+        unawaited(
+          HiddenFolders.find(root, q.trim().toLowerCase(), showHidden).catchError((_) => <FsItem>[]).then((l) {
+            if (pn.query != q || pn.filter != filter || !pn.searching) return;
+            pn.found = l.where(filter.fits).toList();
+            pn.searching = false;
+            _recompute(pn);
+            notifyListeners();
+          }),
+        );
+        return;
+      }
       pn._search = DeepSearch(
         root,
         pn.query,
@@ -1578,7 +1610,7 @@ class FmController extends ChangeNotifier {
     } else if (it.isDir) {
       go(Loc.dir(it.path), on: on);
     } else if (opensAsFolder(it)) {
-      go(Loc.archive(it.path), on: on);
+      HiddenFolders.covers(it.path) ? _guard(() async => go(Loc.archive(await HiddenFolders.readable(it.path)), on: on)) : go(Loc.archive(it.path), on: on);
     } else {
       opener(it.path);
     }
@@ -1609,4 +1641,9 @@ class FmController extends ChangeNotifier {
       it.online ? _openOnline(it, null) : it.archive != null ? _openInside(it, null) : opener(it.path);
     }
   }
+}
+
+class _Needs implements Exception {
+  final HiddenState state;
+  const _Needs(this.state);
 }

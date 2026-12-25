@@ -8,6 +8,7 @@ import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 
+import '../../files/hidden.dart';
 import '../../files/item.dart';
 import '../../files/kinds.dart';
 import '../../files/thumbs.dart';
@@ -208,7 +209,7 @@ class _LookState extends State<_Look> {
       sortItems(l, SortKey.name, true);
       if (mounted) setState(() => _inside = l);
     } else if (const {Kind.text, Kind.code, Kind.data, Kind.other}.contains(it.kind) || it.ext == 'md' || it.ext == 'csv') {
-      final f = await File(it.path).open();
+      final f = await File(it.size > _textMax * 16 ? it.path : await HiddenFolders.readable(it.path)).open();
       try {
         final bytes = await f.read(_textMax);
         if (bytes.take(4096).contains(0)) return; // not text

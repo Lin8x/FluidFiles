@@ -8,6 +8,7 @@ import 'package:crypto/crypto.dart';
 import 'package:image/image.dart' as img;
 import 'package:path/path.dart' as p;
 
+import 'hidden.dart';
 import 'item.dart';
 
 /// What the Properties window shows about one file or folder beyond its name and size.
@@ -96,7 +97,7 @@ Future<void> _attrib(String path, String a, bool on) async {
 }
 
 /// The size of a folder with everything in it, and how many files: counted off the UI thread.
-Future<(int bytes, int files)> folderSize(String dir) => Isolate.run(() {
+Future<(int bytes, int files)> folderSize(String dir) => HiddenFolders.covers(dir) ? HiddenFolders.size([dir]).catchError((_) => (0, 0)) : Isolate.run(() {
   var bytes = 0, files = 0;
   final stack = [Directory(dir)];
   while (stack.isNotEmpty) {

@@ -5,6 +5,7 @@ import 'package:dbus/dbus.dart';
 import 'package:path/path.dart' as p;
 
 import 'apps.dart';
+import 'hidden.dart';
 
 /// Which desktop this is, for the names and the actions its own menus have.
 enum Desk {
@@ -118,6 +119,7 @@ Future<bool> fileManagerCall(String method, List<String> paths, {DBusClient? bus
 Future<bool> systemShare(List<String> paths, {double x = 0, double y = 0}) async {
   if (!Platform.isAndroid && !Platform.isMacOS) return false;
   try {
+    paths = await HiddenFolders.readableAll(paths);
     return await shellChannel.invokeMethod<bool>('share', {'paths': paths, 'x': x, 'y': y}) ?? false;
   } catch (_) {
     return false;

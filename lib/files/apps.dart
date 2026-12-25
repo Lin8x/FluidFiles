@@ -4,6 +4,7 @@ import 'dart:isolate';
 import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 
+import 'hidden.dart';
 import 'kinds.dart';
 
 /// The native side of system integration: Windows and macOS runners, and MainActivity.
@@ -128,7 +129,7 @@ class ChannelApps extends SystemApps {
   @override
   Future<bool> openWith(String path, AppRef app) async {
     try {
-      return await shellChannel.invokeMethod<bool>('openWith', {'path': path, 'app': app.id}) ?? false;
+      return await shellChannel.invokeMethod<bool>('openWith', {'path': await HiddenFolders.readable(path), 'app': app.id}) ?? false;
     } catch (_) {
       return false;
     }
@@ -138,7 +139,7 @@ class ChannelApps extends SystemApps {
   Future<bool> chooser(String path) async {
     if (Platform.isMacOS) return false;
     try {
-      return await shellChannel.invokeMethod<bool>('chooser', {'path': path}) ?? false;
+      return await shellChannel.invokeMethod<bool>('chooser', {'path': await HiddenFolders.readable(path)}) ?? false;
     } catch (_) {
       return false;
     }

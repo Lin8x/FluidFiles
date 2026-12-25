@@ -2,6 +2,9 @@ import 'dart:io';
 
 import 'package:path/path.dart' as p;
 
+import 'hidden.dart';
+import 'item.dart';
+
 /// One thing in the trash: where it is now and where it came from.
 class TrashRecord {
   final String trashedPath; // the file or folder inside the trash
@@ -68,7 +71,7 @@ class Trash {
   /// Moves [path] to the trash.
   Future<TrashRecord> trash(String path) async {
     final abs = p.normalize(p.absolute(path));
-    final isDir = await FileSystemEntity.isDirectory(abs);
+    final isDir = HiddenFolders.covers(abs) ? (await FsItem.stat(abs))?.isDir ?? false : await FileSystemEntity.isDirectory(abs);
     var where = root;
     try {
       return await _moveInto(where, abs, isDir);
@@ -146,7 +149,8 @@ class Trash {
   /// Puts it back where it was. If something new has that name, the restored one is numbered.
   /// Returns where it went.
   Future<String> restore(TrashRecord r) async {
-    await Directory(p.dirname(r.originalPath)).create(recursive: true);
+    final home = p.dirname(r.originalPath);
+    HiddenFolders.covers(home) ? await HiddenFolders.mkdir(home) : await Directory(home).create(recursive: true);
     var dst = r.originalPath;
     for (var i = 2; await _exists(dst); i++) {
       dst = p.join(p.dirname(r.originalPath), _numbered(p.basename(r.originalPath), i));
@@ -189,10 +193,12 @@ String _numbered(String name, int n) {
 
 String numberedName(String name, int n) => _numbered(name, n);
 
-Future<bool> _exists(String path) async => await FileSystemEntity.type(path, followLinks: false) != FileSystemEntityType.notFound;
+Future<bool> _exists(String path) async => HiddenFolders.covers(path) ? await HiddenFolders.stat(path) != null : await FileSystemEntity.type(path, followLinks: false) != FileSystemEntityType.notFound;
 
 Future<void> _rename(String from, String to, bool isDir) async {
-  if (await FileSystemEntity.isLink(from)) {
+  if (HiddenFolders.covers(from) || HiddenFolders.covers(to)) {
+    await HiddenFolders.move(from, to);
+  } else if (await FileSystemEntity.isLink(from)) {
     await Link(from).rename(to);
   } else if (isDir) {
     await Directory(from).rename(to);
