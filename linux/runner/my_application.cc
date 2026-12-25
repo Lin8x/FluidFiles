@@ -2,6 +2,7 @@
 
 #include <flutter_linux/flutter_linux.h>
 
+#include "file_clipboard.h"
 #include "file_drag.h"
 #include "flutter/generated_plugin_registrant.h"
 
@@ -69,6 +70,7 @@ static void my_application_activate(GApplication* application) {
 
   fl_register_plugins(FL_PLUGIN_REGISTRY(view));
   file_drag_init(view);
+  file_clipboard_init(view);
 
   gtk_widget_grab_focus(GTK_WIDGET(view));
 }

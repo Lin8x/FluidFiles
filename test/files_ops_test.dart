@@ -170,6 +170,155 @@ void main() {
     expect(Directory(b).listSync(), isEmpty);
   });
 
+  group('merging folders', () {
+    setUp(() async {
+      await write(p.join(a, 'Trip', 'same.txt'), 'new');
+      await write(p.join(a, 'Trip', 'only-a.txt'), 'a');
+      await write(p.join(a, 'Trip', 'deep', 'x.txt'), 'x');
+      await write(p.join(b, 'Trip', 'same.txt'), 'old');
+      await write(p.join(b, 'Trip', 'only-b.txt'), 'b');
+      await Directory(p.join(b, 'Trip', 'deep')).create();
+    });
+    Future<ConflictAnswer?> merge(Conflict c, int left) async => c.folders ? const ConflictAnswer(ConflictChoice.merge, forAll: true) : const ConflictAnswer(ConflictChoice.replace);
+
+    test('a copy puts both together; undo and redo', () async {
+      final r = await ops.transfer([p.join(a, 'Trip')], b, move: false, ask: merge);
+      expect(r.created, [p.join(b, 'Trip')], reason: 'shown as one folder');
+      expect(read(p.join(b, 'Trip', 'same.txt')), 'new');
+      expect(read(p.join(b, 'Trip', 'only-b.txt')), 'b');
+      expect(read(p.join(b, 'Trip', 'deep', 'x.txt')), 'x');
+      expect(exists(p.join(a, 'Trip', 'same.txt')), isTrue);
+      await ops.undo();
+      expect(read(p.join(b, 'Trip', 'same.txt')), 'old');
+      expect(exists(p.join(b, 'Trip', 'only-a.txt')), isFalse);
+      expect(read(p.join(b, 'Trip', 'only-b.txt')), 'b');
+      await ops.redo();
+      expect(read(p.join(b, 'Trip', 'same.txt')), 'new');
+      expect(read(p.join(b, 'Trip', 'only-a.txt')), 'a');
+    });
+
+    test('a move leaves no empty folder behind, and undo puts all of it back', () async {
+      await ops.transfer([p.join(a, 'Trip')], b, move: true, ask: merge);
+      expect(exists(p.join(a, 'Trip')), isFalse);
+      expect(read(p.join(b, 'Trip', 'only-a.txt')), 'a');
+      await ops.undo();
+      expect(read(p.join(a, 'Trip', 'same.txt')), 'new');
+      expect(read(p.join(a, 'Trip', 'deep', 'x.txt')), 'x');
+      expect(read(p.join(b, 'Trip', 'same.txt')), 'old');
+      await ops.redo();
+      expect(exists(p.join(a, 'Trip')), isFalse);
+      expect(read(p.join(b, 'Trip', 'same.txt')), 'new');
+    });
+
+    test('what’s skipped inside stays where it was', () async {
+      final r = await ops.transfer([p.join(a, 'Trip')], b, move: true, ask: (c, _) async => ConflictAnswer(c.folders ? ConflictChoice.merge : ConflictChoice.skip));
+      expect(r.skipped, 1);
+      expect(read(p.join(a, 'Trip', 'same.txt')), 'new');
+      expect(exists(p.join(a, 'Trip', 'only-a.txt')), isFalse);
+    });
+  });
+
+  test('a copy keeps permissions, so programs still run', () async {
+    await write(p.join(a, 'tool', 'run.sh'), '#!/bin/sh');
+    await Process.run('chmod', ['755', p.join(a, 'tool', 'run.sh')]);
+    await Process.run('chmod', ['555', p.join(a, 'tool')]);
+    await ops.transfer([p.join(a, 'tool')], b, move: false, ask: never);
+    expect(File(p.join(b, 'tool', 'run.sh')).statSync().mode & 0x1ff, 0x1ed);
+    expect(File(p.join(b, 'tool')).statSync().mode & 0x1ff, 0x16d);
+    await Process.run('chmod', ['755', p.join(a, 'tool'), p.join(b, 'tool')]);
+  }, skip: Platform.isWindows);
+
+  group('a file that can’t be read', () {
+    setUp(() async {
+      await write(p.join(a, '1.txt'), '1');
+      await write(p.join(a, '2.txt'), '2');
+      await write(p.join(a, '3.txt'), '3');
+      await Process.run('chmod', ['000', p.join(a, '2.txt')]);
+    });
+    List<String> all() => [for (final n in ['1.txt', '2.txt', '3.txt']) p.join(a, n)];
+
+    test('can be skipped; the rest is copied', () async {
+      final asked = <String>[];
+      ops.onTrouble = (x, _) async {
+        asked.add(p.basename(x));
+        return TroubleChoice.skip;
+      };
+      final r = await ops.transfer(all(), b, move: false, ask: never);
+      expect(asked, ['2.txt']);
+      expect(r.created.map(p.basename), ['1.txt', '3.txt']);
+      expect(r.failed, 1);
+      expect(Directory(b).listSync().length, 2, reason: 'nothing half done');
+    });
+
+    test('can be tried again', () async {
+      ops.onTrouble = (x, _) async {
+        await Process.run('chmod', ['644', x]);
+        return TroubleChoice.retry;
+      };
+      final r = await ops.transfer(all(), b, move: false, ask: never);
+      expect(r.created.length, 3);
+      expect(r.failed, 0);
+    });
+
+    test('stopping keeps what was done, and puts back what would have been replaced', () async {
+      await write(p.join(b, '2.txt'), 'old');
+      await expectLater(ops.transfer(all(), b, move: false, ask: (_, _) async => const ConflictAnswer(ConflictChoice.replace)), throwsA(isA<FileOpError>()));
+      expect(read(p.join(b, '2.txt')), 'old');
+      expect(await ops.trash.list(), isEmpty);
+      expect(read(p.join(b, '1.txt')), '1');
+      await ops.undo();
+      expect(exists(p.join(b, '1.txt')), isFalse);
+    });
+  }, skip: Platform.isWindows || Platform.environment['USER'] == 'root');
+
+  test('redo does the undone change again, until something else changes', () async {
+    await write(p.join(a, 'x.txt'), 'x');
+    await ops.rename(p.join(a, 'x.txt'), 'y.txt');
+    await ops.moveToTrash([p.join(a, 'y.txt')]);
+    await ops.undo();
+    await ops.undo();
+    expect(exists(p.join(a, 'x.txt')), isTrue);
+    await ops.redo();
+    expect(exists(p.join(a, 'y.txt')), isTrue);
+    await ops.redo();
+    expect(exists(p.join(a, 'y.txt')), isFalse);
+    expect(await ops.redo(), isNull);
+    await ops.undo();
+    await ops.newFolder(a);
+    expect(ops.redoLabel, isNull);
+  });
+
+  test('renames many at once, also when names swap', () async {
+    await write(p.join(a, '1.txt'), 'one');
+    await write(p.join(a, '2.txt'), 'two');
+    await write(p.join(a, 'taken.txt'), 't');
+    await ops.renameAll({p.join(a, '1.txt'): '2.txt', p.join(a, '2.txt'): '1.txt'});
+    expect(read(p.join(a, '2.txt')), 'one');
+    expect(read(p.join(a, '1.txt')), 'two');
+    await ops.undo();
+    expect(read(p.join(a, '1.txt')), 'one');
+    await expectLater(ops.renameAll({p.join(a, '1.txt'): 'taken.txt', p.join(a, '2.txt'): 'z.txt'}), throwsA(isA<FileOpError>()));
+    await expectLater(ops.renameAll({p.join(a, '1.txt'): 'z.txt', p.join(a, '2.txt'): 'z.txt'}), throwsA(isA<FileOpError>()));
+    expect(Directory(a).listSync().map((e) => p.basename(e.path)).toSet(), {'1.txt', '2.txt', 'taken.txt'});
+  });
+
+  test('links, and deleting for good', () async {
+    await write(p.join(a, 'x.txt'), 'x');
+    final l = await ops.link(p.join(a, 'x.txt'), a);
+    expect(p.basename(l), 'x link.txt');
+    expect(read(l), 'x');
+    expect(await ops.deleteNow([l]), 1);
+    expect(read(p.join(a, 'x.txt')), 'x', reason: 'only the link is gone');
+    expect(await ops.trash.list(), isEmpty);
+  }, skip: Platform.isWindows);
+
+  test('a job works out its speed and the time left', () {
+    final j = FileJob('Copying', move: false)..total = 10000000;
+    j.tick(1000000, 'x', ms: 1000);
+    expect(j.speed, 1000000);
+    expect(j.left, const Duration(seconds: 9));
+  });
+
   group('names, sizes and sorting', () {
     test('kinds by extension', () {
       expect(kindOfName('IMG_1.JPG'), Kind.image);

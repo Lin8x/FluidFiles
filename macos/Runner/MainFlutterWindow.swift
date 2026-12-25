@@ -53,6 +53,15 @@ class ShellIntegration: NSObject {
       case "openWith":
         self.openWith(
           args["path"] as? String ?? "", app: args["app"] as? String ?? "", result: result)
+      case "clipWrite":
+        let board = NSPasteboard.general
+        board.clearContents()
+        let urls = (args["paths"] as? [String] ?? []).map { NSURL(fileURLWithPath: $0) }
+        result(board.writeObjects(urls))
+      case "clipRead":
+        let found = NSPasteboard.general.readObjects(
+          forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true])
+        result((found as? [URL] ?? []).map { $0.path })
       case "netMount":
         self.netMount(args, result: result)
       case "keySave":

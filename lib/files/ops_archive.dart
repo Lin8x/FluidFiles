@@ -95,9 +95,7 @@ extension ArchiveOps on FileOps {
     rx.listen((m) {
       switch (m) {
         case (final int bytes, final String name):
-          j.done = bytes;
-          j.current = name;
-          j._ping();
+          j.tick(bytes, name);
         case final int pid:
           child = pid;
           if (j.canceled) signal(ProcessSignal.sigterm);
@@ -177,8 +175,9 @@ extension ArchiveOps on FileOps {
   }
 
   /// Runs a change that knows how to undo itself (properties, permissions, metadata).
-  void didChange(String label, List<String> paths, Future<void> Function() undo) {
-    _push(_ChangeStep(label, undo));
+  /// With [redo] it can be done again too.
+  void didChange(String label, List<String> paths, Future<void> Function() undo, {Future<void> Function()? redo}) {
+    _push(_ChangeStep(label, undo, redo));
     _changed(paths);
   }
 }
@@ -202,15 +201,30 @@ class _OrganizeStep extends UndoStep {
       }
     }
   }
+
+  @override
+  Future<void> redo(FileOps ops) async {
+    for (final d in made) {
+      await Directory(d).create(recursive: true);
+    }
+    for (final (from, to) in moves) {
+      if (await FileOps._exists(from) && !await FileOps._exists(to)) await ops._movePath(from, to);
+    }
+  }
 }
 
 class _ChangeStep extends UndoStep {
   @override
   final String label;
   final Future<void> Function() _undo;
-  _ChangeStep(this.label, this._undo);
+  final Future<void> Function()? _redo;
+  _ChangeStep(this.label, this._undo, this._redo);
+  @override
+  bool get canRedo => _redo != null;
   @override
   Future<void> undo(FileOps ops) => _undo();
+  @override
+  Future<void> redo(FileOps ops) async => _redo?.call();
 }
 
 Object _tell(Object e) => e is ArchiveError
