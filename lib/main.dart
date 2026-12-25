@@ -8,6 +8,7 @@ import 'cloud/command.dart';
 import 'cloud/oauth.dart';
 import 'files/apps.dart';
 import 'files/drives.dart';
+import 'files/hidden.dart';
 
 Future<void> main([List<String> args = const []]) async {
   runZonedGuarded(() async {
@@ -19,6 +20,8 @@ Future<void> main([List<String> args = const []]) async {
       if (call.method == 'devicesChanged') DriveWatcher.deviceChanged?.call();
       if (call.method == 'link') finishSignIn(Uri.parse('${call.arguments}'));
     });
+    await HiddenFolders.init();
+    unawaited(HiddenFolders.clearCopies());
     unawaited(startCloud());
     runApp(const FluidApp());
     unawaited(startUpdates());

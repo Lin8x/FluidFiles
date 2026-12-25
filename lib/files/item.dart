@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:ffi/ffi.dart';
 import 'package:path/path.dart' as p;
 
+import 'hidden.dart';
 import 'kinds.dart';
 
 /// One file or folder as the file manager shows it.
@@ -32,6 +33,8 @@ class FsItem {
   /// Reads one path. Links show what they point to (a link to a folder opens like a folder).
   static Future<FsItem?> stat(String path) async {
     try {
+      // The hidden folder itself can be seen, just not opened.
+      if (HiddenFolders.covers(path) && !HiddenFolders.isTop(path)) return await HiddenFolders.stat(path);
       final link = await FileSystemEntity.isLink(path);
       final st = await FileStat.stat(path);
       if (st.type == FileSystemEntityType.notFound && !link) return null;
@@ -52,6 +55,7 @@ class FsItem {
 
 /// Lists a folder. Throws [FileSystemException] when it can't be read.
 Future<List<FsItem>> listFolder(String dir) async {
+  if (HiddenFolders.covers(dir)) return HiddenFolders.list(dir);
   final out = <FsItem>[];
   final ents = await Directory(dir).list(followLinks: false).toList();
   await Future.wait([
@@ -66,6 +70,7 @@ Future<List<FsItem>> listFolder(String dir) async {
 /// How many things a folder holds (shown as "12 items"), or null when it can't be read.
 Future<int?> countItems(String dir, {int cap = 10000}) async {
   try {
+    if (HiddenFolders.covers(dir)) return await HiddenFolders.count(dir);
     var n = 0;
     await for (final e in Directory(dir).list(followLinks: false)) {
       if (!p.basename(e.path).startsWith('.')) n++;

@@ -16,6 +16,10 @@ android {
         isCoreLibraryDesugaringEnabled = true
     }
 
+    buildFeatures {
+        aidl = true
+    }
+
     defaultConfig {
         applicationId = "io.github.lin8x.fluidtransfer"
         // You can update the following values to match your application needs.
@@ -48,6 +52,7 @@ android {
     buildTypes {
         release {
             signingConfig = if (ks != null) signingConfigs.getByName("release") else signingConfigs.getByName("debug")
+            proguardFiles("proguard-rules.pro")
         }
     }
 }
@@ -65,5 +70,8 @@ flutter {
 dependencies {
     // FileProvider, to open and share files in other apps.
     implementation("androidx.core:core:1.13.1")
+    // Shizuku, the way to Android/data and Android/obb since Android 11.
+    implementation("dev.rikka.shizuku:api:13.1.5")
+    implementation("dev.rikka.shizuku:provider:13.1.5")
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
 }

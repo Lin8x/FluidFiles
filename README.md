@@ -52,7 +52,9 @@ Download from the [latest release](https://github.com/Lin8x/FluidFiles/releases/
 - **Linux**: if your firewall is on, allow TCP and UDP port 47821 (`sudo ufw allow 47821`).
   The folder picker needs `zenity` or a desktop portal.
 - **Android**: allow installing from your browser or file manager when asked. The app asks for
-  access to photos, videos, music and files when you start it.
+  access to photos, videos, music and files when you start it. Android hides `Android/data` and
+  `Android/obb` from every app; to open them, install [Shizuku](https://shizuku.rikka.app/), start it,
+  and allow FluidFiles in it. Shizuku has to be started again after the phone restarts.
 - **USB cable** transfers need [adb](https://developer.android.com/tools/releases/platform-tools)
   on the computer (`apt install adb`, `brew install android-platform-tools`) and USB debugging
   turned on in the phone's Developer options. USB tethering and Wi-Fi need neither.
@@ -67,7 +69,7 @@ sha256sum --check --ignore-missing SHA256SUMS
 
 The key's fingerprint is also in [`docs/release-signing-key.asc`](docs/release-signing-key.asc).
 
-## Not in 0.4.0 yet
+## Not in 0.5.0 yet
 
 - Google Drive, OneDrive and Dropbox show as Coming soon: the app has to be registered with them.
 - On Android, network folders and SFTP accounts aren't available, and syncing and automatic backup

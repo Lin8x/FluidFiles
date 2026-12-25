@@ -7,6 +7,7 @@ import 'package:path/path.dart' as p;
 
 import '../../files/archives.dart';
 import '../../files/drives.dart';
+import '../../files/hidden.dart';
 import '../../files/item.dart';
 import '../../files/ops.dart';
 import '../../files/places.dart';
@@ -53,6 +54,9 @@ class PaneState {
   Map<String, TrashRecord> trash = const {};
   bool loading = false;
   String? error;
+
+  /// Set with [error] when this is an Android folder that needs Shizuku first.
+  HiddenState? needs;
   final Set<String> sel = {};
   String? focus;
   String? anchor;
@@ -296,6 +300,7 @@ class FmController extends ChangeNotifier {
     final gen = ++pn._gen;
     final l = pn.loc;
     pn.error = null;
+    pn.needs = null;
     if (!keepSel) {
       pn.sel.clear();
       pn.focus = null;
@@ -325,6 +330,10 @@ class FmController extends ChangeNotifier {
         items = await _arcItems(l);
         _watchDir(pn, p.dirname(l.path!));
       } else {
+        if (HiddenFolders.covers(l.path!)) {
+          final s = await HiddenFolders.state();
+          if (s != HiddenState.ready && s != HiddenState.open) throw _Needs(s);
+        }
         items = await listFolder(l.path!);
         if (onlineIn?.call(l.path!) case final more? when more.isNotEmpty) {
           final here = {for (final i in items) i.name};
@@ -344,7 +353,10 @@ class FmController extends ChangeNotifier {
       pn.loading = false;
       pn.all = const [];
       pn.visible = const [];
-      pn.error = e is FileSystemException && (e.osError?.errorCode == 13 || e.osError?.errorCode == 1)
+      pn.needs = e is _Needs ? e.state : null;
+      pn.error = e is _Needs
+          ? 'Android hides this folder from apps'
+          : e is FileSystemException && (e.osError?.errorCode == 13 || e.osError?.errorCode == 1)
           ? 'You don’t have permission to open this folder.'
           : e is ArchiveError
           ? e.message
@@ -745,9 +757,15 @@ class FmController extends ChangeNotifier {
     pn.searching = true;
     notifyListeners();
     final hidden = showHidden;
-    final paths = await Isolate.run(() => _searchSync(root, q, hidden));
+    final List<FsItem> found;
+    if (HiddenFolders.covers(root)) {
+      found = await HiddenFolders.find(root, q, hidden).catchError((_) => <FsItem>[]);
+    } else {
+      final paths = await Isolate.run(() => _searchSync(root, q, hidden));
+      found = [for (final x in paths) ?await FsItem.stat(x)];
+    }
     if (gen != pn._gen) return;
-    pn.found = [for (final x in paths) ?await FsItem.stat(x)];
+    pn.found = found;
     pn.searching = false;
     _recompute(pn);
     notifyListeners();
@@ -1120,7 +1138,7 @@ class FmController extends ChangeNotifier {
     } else if (it.isDir) {
       go(Loc.dir(it.path), on: on);
     } else if (opensAsFolder(it)) {
-      go(Loc.archive(it.path), on: on);
+      HiddenFolders.covers(it.path) ? _guard(() async => go(Loc.archive(await HiddenFolders.readable(it.path)), on: on)) : go(Loc.archive(it.path), on: on);
     } else {
       opener(it.path);
     }
@@ -1151,6 +1169,11 @@ class FmController extends ChangeNotifier {
       it.online ? _openOnline(it, null) : it.archive != null ? _openInside(it, null) : opener(it.path);
     }
   }
+}
+
+class _Needs implements Exception {
+  final HiddenState state;
+  const _Needs(this.state);
 }
 
 List<String> _searchSync(String root, String q, bool hidden) {

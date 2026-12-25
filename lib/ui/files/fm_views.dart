@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 
 import '../../app.dart';
+import '../../files/hidden.dart';
 import '../../files/item.dart';
 import '../../files/kinds.dart';
 import '../layout.dart';
@@ -88,6 +89,10 @@ class FilesView extends StatelessWidget {
         child: SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2, color: c.mut)),
       );
     }
+    if (pane.needs case final n?) {
+      final (sub, action, onTap) = needsHelp(n);
+      return _Empty(icon: Icons.lock_outline_rounded, title: pane.error!, sub: sub, action: action, onAction: onTap);
+    }
     if (pane.error != null) {
       return _Empty(
         icon: pane.loc.isArc ? Icons.folder_zip_outlined : Icons.folder_off_rounded,
@@ -128,6 +133,15 @@ class FilesView extends StatelessWidget {
     };
   }
 }
+
+/// What to do about an Android folder that only opens with Shizuku, and the button for it.
+(String, String, VoidCallback) needsHelp(HiddenState s) => switch (s) {
+  HiddenState.missing => ('Shizuku, a free app, can open it for FluidFiles without root. Install it, start it with Wireless debugging as it explains, then come back here.', 'Get Shizuku', HiddenFolders.backend.openManager),
+  HiddenState.old => ('This version of Shizuku is too old. Update it, start it again, then come back here.', 'Open Shizuku', HiddenFolders.backend.openManager),
+  HiddenState.denied => ('FluidFiles isn’t allowed to use Shizuku. Turn it on in Shizuku under Authorized applications.', 'Open Shizuku', HiddenFolders.backend.openManager),
+  HiddenState.ask => ('Shizuku is running. Allow FluidFiles to use it, and this folder opens.', 'Allow access', HiddenFolders.backend.ask),
+  _ => ('Shizuku isn’t running. Start it, then come back here. If nothing changes, close FluidFiles and open it again. Shizuku has to be started again after the phone restarts.', 'Open Shizuku', HiddenFolders.backend.openManager),
+};
 
 class _Empty extends StatelessWidget {
   final IconData icon;

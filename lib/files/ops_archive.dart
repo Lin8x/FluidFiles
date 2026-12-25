@@ -13,7 +13,7 @@ extension ArchiveOps on FileOps {
       // "Photos.zip" that holds just a "Photos" folder gives one folder, not two.
       final only = kids.length == 1 && kids.first is Directory && p.basename(kids.first.path) == base;
       final out = await FileOps._freeName(parent, base);
-      await Directory(only ? kids.first.path : stage.path).rename(out);
+      await _movePath(only ? kids.first.path : stage.path, out);
       _push(_CreateStep(out));
       _changed([out]);
       return out;
@@ -42,7 +42,7 @@ extension ArchiveOps on FileOps {
   }
 
   /// A hidden folder on the same drive, so the finished files move into place at once.
-  Future<Directory> _stage(String dir) => Directory(dir).createTemp('.fluidfiles-');
+  Future<Directory> _stage(String dir) async => HiddenFolders.covers(dir) ? HiddenFolders.box() : Directory(dir).createTemp('.fluidfiles-');
 
   Future<bool> _unpack(String archive, Directory to, {Set<String>? only, String? password, int bytes = 0}) async {
     final tools = await ArcTools.find();
@@ -53,9 +53,11 @@ extension ArchiveOps on FileOps {
   Future<String?> compress(List<String> paths, String destDir, String name, String format, {int level = 6, String? password}) async {
     final err = FileOps.checkName(name);
     if (err != null) throw FileOpError(err);
+    // The archive tools can't look into hidden folders, so those files are copied out first.
+    paths = await HiddenFolders.readableAll(paths);
     final tools = await ArcTools.find();
     final out = await FileOps._freeName(destDir, '$name.$format');
-    final part = p.join(destDir, '.${p.basename(out)}.part');
+    final part = p.join(HiddenFolders.covers(destDir) ? (await HiddenFolders.box()).path : destDir, '.${p.basename(out)}.part');
     var bytes = 0;
     for (final x in paths) {
       final it = await FsItem.stat(x);
@@ -65,7 +67,7 @@ extension ArchiveOps on FileOps {
       if (!await _job('Compressing to “${p.basename(out)}”', bytes, _packMain, (paths, part, format, level, password, tools.sevenZip))) return null;
       // 7-Zip adds its own extension to a name it doesn't know.
       final made = File(part).existsSync() ? part : '$part.$format';
-      await File(made).rename(out);
+      await _movePath(made, out);
       _push(_CreateStep(out));
       _changed([out]);
       return out;
@@ -155,9 +157,10 @@ extension ArchiveOps on FileOps {
     try {
       for (final MapEntry(key: name, value: files) in plan.entries) {
         final to = p.join(dir, name);
-        if (!await Directory(to).exists()) {
-          if (await FileOps._exists(to)) throw FileOpError('There’s already a file called “$name” here.');
-          await Directory(to).create();
+        final there = await FsItem.stat(to);
+        if (there == null || !there.isDir) {
+          if (there != null) throw FileOpError('There’s already a file called “$name” here.');
+          HiddenFolders.covers(to) ? await HiddenFolders.mkdir(to) : await Directory(to).create();
           made.add(to);
         }
         for (final f in files) {

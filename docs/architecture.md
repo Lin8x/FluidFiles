@@ -63,6 +63,13 @@ Every change to files goes through `FileOps`, which records an undo step for it.
 background isolate with pause and cancel; name clashes are asked about before anything is written.
 Deleting moves to the trash: on Linux the desktop's own, elsewhere one in the app's data.
 
+Android 11 and newer hide `Android/data` and `Android/obb` from every app. `lib/files/hidden.dart` says
+which paths those are and sends work on them over the `fluidtransfer/hidden` channel to `FileHelper.kt`,
+which Shizuku runs with the rights of `adb`. `FileOps`, `Trash` and `listFolder` check
+`HiddenFolders.covers` first; code that needs a normal file (other apps, sending, archives) gets a copy
+from `HiddenFolders.readable`. New files there take the access rules of the app's own folder, so the app
+can use them.
+
 Anything files can be dropped on is an `FmDropTarget` (`fm_drag.dart`), which takes drags that start
 in the window and drags the system runs. On computers every drag is the system's, so files can go to other
 windows: `linux/runner/file_drag.cc`, `windows/runner/file_drag.cpp` and `FileDrag` in
