@@ -7,6 +7,7 @@ import UniformTypeIdentifiers
 
 class MainFlutterWindow: NSWindow {
   private var shell: ShellIntegration?
+  private var drag: FileDrag?
 
   override func awakeFromNib() {
     let flutterViewController = FlutterViewController()
@@ -16,6 +17,7 @@ class MainFlutterWindow: NSWindow {
 
     RegisterGeneratedPlugins(registry: flutterViewController)
     shell = ShellIntegration(controller: flutterViewController)
+    drag = FileDrag(controller: flutterViewController)
 
     super.awakeFromNib()
   }
@@ -270,5 +272,188 @@ class ShellIntegration: NSObject {
     ) { _, error in
       DispatchQueue.main.async { result(error == nil) }
     }
+  }
+}
+
+/// Dragging files between FluidFiles and other apps, both ways, over the "fluidtransfer/drag"
+/// channel (the same one as on Linux and Windows). Lies over Flutter's view to take the drops;
+/// clicks go through to Flutter.
+class FileDrag: NSView, NSDraggingSource {
+  private let controller: FlutterViewController
+  private let channel: FlutterMethodChannel
+
+  /// The last press or drag of the mouse: a drag starts from it.
+  private var press: NSEvent?
+  private var monitor: Any?
+  private var started: FlutterResult?
+
+  /// What Dart said a drop here would do: "move", "copy" or "none".
+  private var answer = "none"
+  private let promises = OperationQueue()
+
+  init(controller: FlutterViewController) {
+    self.controller = controller
+    channel = FlutterMethodChannel(
+      name: "fluidtransfer/drag", binaryMessenger: controller.engine.binaryMessenger)
+    super.init(frame: controller.view.bounds)
+    autoresizingMask = [.width, .height]
+    registerForDraggedTypes(
+      [.fileURL] + NSFilePromiseReceiver.readableDraggedTypes.map { NSPasteboard.PasteboardType($0) })
+    controller.view.addSubview(self)
+    monitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .leftMouseDragged]) {
+      [weak self] event in
+      self?.press = event
+      return event
+    }
+    channel.setMethodCallHandler { [weak self] call, result in
+      switch call.method {
+      case "hello": result(true)
+      case "start":
+        let args = call.arguments as? [String: Any]
+        self?.start(args?["paths"] as? [String] ?? [], result: result)
+      default: result(FlutterMethodNotImplemented)
+      }
+    }
+  }
+
+  required init?(coder: NSCoder) { fatalError("not used") }
+
+  deinit {
+    if let monitor = monitor { NSEvent.removeMonitor(monitor) }
+  }
+
+  // MARK: files going out
+
+  private func start(_ paths: [String], result: @escaping FlutterResult) {
+    // The button may be up again by the time this call arrives: then there's nothing to drag.
+    guard started == nil, !paths.isEmpty, let press = press, press.window == window,
+      NSEvent.pressedMouseButtons & 1 == 1
+    else {
+      result(false)
+      return
+    }
+    let at = convert(press.locationInWindow, from: nil)
+    let items = paths.enumerated().map { index, path -> NSDraggingItem in
+      let item = NSDraggingItem(pasteboardWriter: NSURL(fileURLWithPath: path))
+      // A small pile: only the first few need a picture.
+      let shift = CGFloat(min(index, 4)) * 3
+      item.setDraggingFrame(
+        NSRect(x: at.x - 8 + shift, y: at.y - 24 - shift, width: 32, height: 32),
+        contents: index < 5 ? NSWorkspace.shared.icon(forFile: path) : nil)
+      return item
+    }
+    started = result
+    // macOS keeps the button's release for itself from here on, so Flutter gets its own.
+    if let up = NSEvent.mouseEvent(
+      with: .leftMouseUp, location: press.locationInWindow, modifierFlags: press.modifierFlags,
+      timestamp: press.timestamp, windowNumber: press.windowNumber, context: nil, eventNumber: 0,
+      clickCount: 1, pressure: 0)
+    {
+      controller.mouseUp(with: up)
+    }
+    beginDraggingSession(with: items, event: press, source: self)
+  }
+
+  func draggingSession(
+    _ session: NSDraggingSession, sourceOperationMaskFor context: NSDraggingContext
+  ) -> NSDragOperation {
+    [.copy, .move, .link, .generic]
+  }
+
+  /// Finder moves the files itself when they're dropped there, so nothing is deleted here.
+  func draggingSession(
+    _ session: NSDraggingSession, endedAt screenPoint: NSPoint, operation: NSDragOperation
+  ) {
+    started?(true)
+    started = nil
+  }
+
+  // MARK: files coming in
+
+  private func describe(_ info: NSDraggingInfo) -> [String: Any] {
+    let at = convert(info.draggingLocation, from: nil)
+    let keys = NSEvent.modifierFlags
+    return [
+      "x": Double(at.x), "y": Double(bounds.height - at.y), "own": isOwn(info),
+      // Option copies in Finder, Command copies everywhere else in the app.
+      "ctrl": keys.contains(.option) || keys.contains(.command) || keys.contains(.control),
+      "shift": keys.contains(.shift),
+    ]
+  }
+
+  private func isOwn(_ info: NSDraggingInfo) -> Bool {
+    (info.draggingSource as? NSView) === self
+  }
+
+  /// Never "move" to another app: it might delete its files, and FluidFiles copied them.
+  private func operation(_ info: NSDraggingInfo) -> NSDragOperation {
+    let allowed = info.draggingSourceOperationMask
+    let wanted: [NSDragOperation]
+    switch answer {
+    case "move": wanted = isOwn(info) ? [.move, .generic, .copy, .link] : [.copy, .generic]
+    case "copy": wanted = [.copy, .generic, .link]
+    default: return []
+    }
+    return wanted.first { allowed.contains($0) } ?? []
+  }
+
+  override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
+    answer = "none"
+    return draggingUpdated(sender)
+  }
+
+  override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
+    // Dart answers a moment later. macOS asks again all the time, so the pointer follows.
+    channel.invokeMethod("motion", arguments: describe(sender)) { [weak self] value in
+      self?.answer = value as? String ?? "none"
+    }
+    return operation(sender)
+  }
+
+  override func draggingExited(_ sender: NSDraggingInfo?) {
+    channel.invokeMethod("leave", arguments: nil)
+  }
+
+  override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+    var args = describe(sender)
+    let pasteboard = sender.draggingPasteboard
+    let urls =
+      pasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true])
+      as? [URL] ?? []
+    if !urls.isEmpty {
+      args["paths"] = urls.map { $0.path }
+      channel.invokeMethod("drop", arguments: args)
+      return true
+    }
+    // Mail, Photos and browsers write the files once they're told where.
+    let receivers =
+      pasteboard.readObjects(forClasses: [NSFilePromiseReceiver.self], options: nil)
+      as? [NSFilePromiseReceiver] ?? []
+    let folder = FileManager.default.temporaryDirectory
+      .appendingPathComponent("Drops/\(UUID().uuidString)", isDirectory: true)
+    guard !receivers.isEmpty,
+      (try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true))
+        != nil
+    else {
+      channel.invokeMethod("leave", arguments: nil)
+      return false
+    }
+    let group = DispatchGroup()
+    var paths: [String] = []
+    for receiver in receivers {
+      for _ in receiver.fileTypes { group.enter() }
+      receiver.receivePromisedFiles(atDestination: folder, options: [:], operationQueue: promises) {
+        url, error in
+        DispatchQueue.main.async {
+          if error == nil { paths.append(url.path) }
+          group.leave()
+        }
+      }
+    }
+    group.notify(queue: .main) {
+      args["paths"] = paths
+      self.channel.invokeMethod("drop", arguments: args)
+    }
+    return true
   }
 }

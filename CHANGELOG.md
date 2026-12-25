@@ -8,6 +8,7 @@ downloads are on each [release page](https://github.com/Lin8x/FluidFiles/release
 ## 0.6.0 (2026-12-25)
 
 - **Copy and paste files with other apps**: Dolphin, Explorer, Finder and the rest, both ways, cut too.
+- **Drag files out of the window on Windows and Mac too**, into Explorer, Finder and other apps.
 - **Select with a box** drawn beside the names, by pattern (Ctrl+S), or invert the selection.
 - **Quick Look** (Space): pictures, text and what's in a folder, without opening them.
 - **Rename many files at once** (F2): find and replace, numbers, dates and upper or lower case, with a preview.
@@ -25,6 +26,9 @@ downloads are on each [release page](https://github.com/Lin8x/FluidFiles/release
   Settings › System integration can open things with one click.
 - FluidFiles can be the default file manager on Linux, and folders opened from other apps show in the open window.
 - Fixed: a plain click could count as the start of a drag.
+
+Good to know: this is a big update that has been tried less than usual. Copy and paste with other apps,
+and dragging files out on Windows and Mac, haven't been tried by hand yet.
 
 ## 0.5.0 (2026-12-25)
 

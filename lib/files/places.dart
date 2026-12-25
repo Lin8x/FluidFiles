@@ -95,8 +95,12 @@ Future<List<String>> recentFiles({int max = 60, Iterable<String>? dirs}) async {
   }
 }
 
+/// Tests take the opening over, so nothing opens on the desktop they run on.
+Future<void> Function(String path)? openWithSystemForTests;
+
 /// Opens a file with the system's default app.
 Future<void> openWithSystem(String path) async {
+  if (openWithSystemForTests case final f?) return f(path);
   try {
     if (Platform.isAndroid) {
       path = await HiddenFolders.readable(path);

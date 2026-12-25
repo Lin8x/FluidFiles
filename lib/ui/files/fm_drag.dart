@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:desktop_drop/desktop_drop.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -52,8 +51,8 @@ class _FmDropTargetState extends State<FmDropTarget> {
   );
 }
 
-/// Drags the system runs: files from other apps, and on Linux also the ones that start here, so
-/// they can be dropped on any window. Finds the [FmDropTarget] under the pointer.
+/// Drags the system runs: files from other apps, and the ones that start here, so they can be
+/// dropped on any window. Finds the [FmDropTarget] under the pointer.
 class SystemDrag {
   static final instance = SystemDrag._();
   SystemDrag._();
@@ -74,7 +73,7 @@ class SystemDrag {
   _FmDropTargetState? _target;
 
   Future<void> init() async {
-    if (!Platform.isLinux) return;
+    if (!Platform.isLinux && !Platform.isWindows && !Platform.isMacOS) return;
     _channel.setMethodCallHandler(_call);
     available = await _channel.invokeMethod<bool>('hello').catchError((_) => false, test: (e) => e is MissingPluginException) ?? false;
   }
@@ -155,33 +154,5 @@ class SystemDrag {
       }
       t.widget.onLeave?.call();
     }
-  }
-}
-
-/// Takes files from other apps on Windows and macOS (Linux has its own channel).
-class SystemDropArea extends StatelessWidget {
-  final Widget child;
-  const SystemDropArea({super.key, required this.child});
-
-  static const _air = FmDrag([], external: true);
-
-  @override
-  Widget build(BuildContext context) {
-    if (!Platform.isWindows && !Platform.isMacOS) return child;
-    final s = SystemDrag.instance;
-    return DropTarget(
-      onDragEntered: (d) => s.motion(d.globalPosition, _air),
-      onDragUpdated: (d) => s.motion(d.globalPosition, _air),
-      onDragExited: (_) => s.leave(),
-      onDragDone: (d) {
-        s.keys = (ctrl: false, shift: false, external: true);
-        try {
-          s.drop(d.globalPosition, FmDrag([for (final f in d.files) f.path], external: true));
-        } finally {
-          s.keys = null;
-        }
-      },
-      child: child,
-    );
   }
 }

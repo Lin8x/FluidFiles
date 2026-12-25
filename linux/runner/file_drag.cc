@@ -226,11 +226,6 @@ void file_drag_init(FlView* view) {
   fl_method_channel_set_method_call_handler(g_channel, on_method_call, nullptr, nullptr);
   gdk_event_handler_set(on_event, nullptr, nullptr);
 
-  // Only desktop_drop listens to these on Flutter's view.
-  for (const gchar* name : {"drag-motion", "drag-leave", "drag-data-received"}) {
-    g_signal_handlers_disconnect_matched(view, G_SIGNAL_MATCH_ID, g_signal_lookup(name, GTK_TYPE_WIDGET),
-                                         0, nullptr, nullptr, nullptr);
-  }
   gtk_drag_dest_set(g_view, static_cast<GtkDestDefaults>(0), g_targets, G_N_ELEMENTS(g_targets),
                     static_cast<GdkDragAction>(GDK_ACTION_COPY | GDK_ACTION_MOVE | GDK_ACTION_LINK));
   g_signal_connect(view, "drag-motion", G_CALLBACK(on_drag_motion), nullptr);
