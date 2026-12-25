@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 
 import 'archives.dart';
+import 'hidden.dart';
 import 'item.dart';
 import 'notes.dart';
 import 'trash.dart';
@@ -107,7 +108,7 @@ class _CopyStep extends UndoStep {
   Future<void> undo(FileOps ops) async {
     // Copies go to the trash rather than being deleted, so undoing an undo is still possible.
     for (final c in created) {
-      if (await FileSystemEntity.type(c, followLinks: false) != FileSystemEntityType.notFound) await ops.trash.trash(c);
+      if (await FileOps._exists(c)) await ops.trash.trash(c);
     }
     for (final r in replaced) {
       await ops.trash.restore(r);
@@ -223,7 +224,7 @@ class FileOps extends ChangeNotifier {
   /// Makes "New folder" (or "New folder 2"...) in [dir]. Returns its path.
   Future<String> newFolder(String dir, [String name = 'New folder']) async {
     final path = await _freeName(dir, name);
-    await Directory(path).create();
+    HiddenFolders.covers(path) ? await HiddenFolders.mkdir(path) : await Directory(path).create();
     _push(_CreateStep(path));
     _changed([path]);
     return path;
@@ -232,7 +233,7 @@ class FileOps extends ChangeNotifier {
   /// Makes an empty file such as "New document.txt".
   Future<String> newFile(String dir, [String name = 'New document.txt']) async {
     final path = await _freeName(dir, name);
-    await File(path).create(exclusive: true);
+    HiddenFolders.covers(path) ? await HiddenFolders.create(path) : await File(path).create(exclusive: true);
     _push(_CreateStep(path));
     _changed([path]);
     return path;
@@ -347,7 +348,7 @@ class FileOps extends ChangeNotifier {
     if (move) {
       for (final (src, dst, _) in plan) {
         try {
-          await _movePath(src.path, dst);
+          await _movePath(src.path, dst, sameDrive: true);
           moves.add((src.path, dst));
           created.add(dst);
         } on FileSystemException catch (e) {
@@ -365,12 +366,16 @@ class FileOps extends ChangeNotifier {
       jobs.add(j);
       notifyListeners();
       try {
-        final pairs = <List<String>>[];
-        for (final (src, dst) in toCopy) {
-          pairs.addAll(await _expand(src, dst));
+        if (toCopy.any((e) => HiddenFolders.covers(e.$1.path) || HiddenFolders.covers(e.$2))) {
+          await _copyHidden(j, toCopy);
+        } else {
+          final pairs = <List<String>>[];
+          for (final (src, dst) in toCopy) {
+            pairs.addAll(await _expand(src, dst));
+          }
+          j.total = await _sizeOf(pairs);
+          await _runCopy(j, pairs);
         }
-        j.total = await _sizeOf(pairs);
-        await _runCopy(j, pairs);
         canceled = j.canceled;
         if (!canceled && j.error == null) {
           for (final (src, dst) in toCopy) {
@@ -384,7 +389,7 @@ class FileOps extends ChangeNotifier {
         } else {
           // Remove what a canceled or failed copy left half done.
           for (final (_, dst) in toCopy) {
-            await _deletePath(dst, await FileSystemEntity.isDirectory(dst));
+            await _deletePath(dst, HiddenFolders.covers(dst) || await FileSystemEntity.isDirectory(dst));
           }
         }
       } finally {
@@ -449,6 +454,32 @@ class FileOps extends ChangeNotifier {
     return n;
   }
 
+  /// Copies into or out of a hidden Android folder: the helper does all of it.
+  Future<void> _copyHidden(FileJob j, List<(FsItem, String)> items) async {
+    try {
+      j.total = (await HiddenFolders.size([for (final (s, _) in items) s.path])).$1;
+      var before = 0;
+      for (final (src, dst) in items) {
+        if (j.canceled) return;
+        var last = 0;
+        await HiddenFolders.copy(src.path, dst, onStart: (control) {
+          j._on = control;
+          if (j.paused) control('pause');
+        }, onProgress: (bytes, name) {
+          last = bytes;
+          j.done = before + bytes;
+          j.current = name;
+          j._ping();
+        });
+        before += src.isDir ? last : src.size;
+      }
+    } on FileSystemException catch (e) {
+      if (!j.canceled) j.error = '${e.message}: ${e.path} (${e.osError?.message})';
+    } finally {
+      j._on = null;
+    }
+  }
+
   Future<void> _runCopy(FileJob j, List<List<String>> pairs) async {
     final rx = ReceivePort();
     final done = Completer<void>();
@@ -481,7 +512,14 @@ class FileOps extends ChangeNotifier {
 
   // ------------------------------------------------------------ helpers
 
-  Future<void> _movePath(String from, String to) async {
+  /// With [sameDrive], a move that would have to copy fails, so it can be done with progress.
+  Future<void> _movePath(String from, String to, {bool sameDrive = false}) async {
+    if (HiddenFolders.covers(from) || HiddenFolders.covers(to)) {
+      if (!await _exists(from)) throw FileOpError('“${p.basename(from)}” isn’t there any more.');
+      sameDrive ? await HiddenFolders.rename(from, to) : await HiddenFolders.move(from, to);
+      await notes?.moved(from, to);
+      return;
+    }
     final type = await FileSystemEntity.type(from, followLinks: false);
     switch (type) {
       case FileSystemEntityType.link:
@@ -498,7 +536,9 @@ class FileOps extends ChangeNotifier {
 
   Future<void> _deletePath(String path, bool isDir) async {
     try {
-      if (await FileSystemEntity.isLink(path)) {
+      if (HiddenFolders.covers(path)) {
+        await HiddenFolders.delete(path);
+      } else if (await FileSystemEntity.isLink(path)) {
         await Link(path).delete();
       } else if (isDir) {
         await Directory(path).delete(recursive: true);
@@ -510,7 +550,7 @@ class FileOps extends ChangeNotifier {
     }
   }
 
-  static Future<bool> _exists(String path) async => await FileSystemEntity.type(path, followLinks: false) != FileSystemEntityType.notFound;
+  static Future<bool> _exists(String path) async => HiddenFolders.covers(path) ? await HiddenFolders.stat(path) != null : await FileSystemEntity.type(path, followLinks: false) != FileSystemEntityType.notFound;
 
   /// "name", or "name (2)", "name (3)"... whichever is free in [dir].
   static Future<String> _freeName(String dir, String name) async {

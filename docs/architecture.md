@@ -63,6 +63,13 @@ Every change to files goes through `FileOps`, which records an undo step for it.
 background isolate with pause and cancel; name clashes are asked about before anything is written.
 Deleting moves to the trash: on Linux the desktop's own, elsewhere one in the app's data.
 
+Android 11 and newer hide `Android/data` and `Android/obb` from every app. `lib/files/hidden.dart` says
+which paths those are and sends work on them over the `fluidtransfer/hidden` channel to `FileHelper.kt`,
+which Shizuku runs with the rights of `adb`. `FileOps`, `Trash` and `listFolder` check
+`HiddenFolders.covers` first; code that needs a normal file (other apps, sending, archives) gets a copy
+from `HiddenFolders.readable`. New files there take the access rules of the app's own folder, so the app
+can use them.
+
 System calls Flutter doesn't have go over the `fluidtransfer/shell` channel: Explorer's menu and
 Properties on Windows, native menus, network volumes and the keychain on macOS, other apps, storage
 volumes and the key store on Android. Linux uses D-Bus and freedesktop files directly.

@@ -4,6 +4,7 @@ import 'dart:isolate';
 import 'package:path/path.dart' as p;
 
 import 'apps.dart';
+import 'hidden.dart';
 
 /// Android's shared storage: what a person thinks of as the phone's files.
 const androidRoot = '/storage/emulated/0';
@@ -98,6 +99,7 @@ Future<List<String>> recentFiles({int max = 60, Iterable<String>? dirs}) async {
 Future<void> openWithSystem(String path) async {
   try {
     if (Platform.isAndroid) {
+      path = await HiddenFolders.readable(path);
       // No app set for this kind: let the person pick one.
       if (await shellChannel.invokeMethod<bool>('open', {'path': path}) != true) await SystemApps.instance.chooser(path);
     } else if (Platform.isWindows) {

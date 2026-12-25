@@ -37,6 +37,7 @@ import javax.crypto.spec.GCMParameterSpec
 class MainActivity : FlutterActivity() {
     private var multicast: WifiManager.MulticastLock? = null
     private var shell: MethodChannel? = null
+    private var hidden: HiddenFolders? = null
 
     /** The same, from newer Androids, which also tell when a USB drive is ready. */
     private val volumeWatch: Any? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) object : StorageManager.StorageVolumeCallback() {
@@ -55,6 +56,7 @@ class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         shell = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "fluidtransfer/shell").apply { setMethodCallHandler(::onShell) }
+        hidden = HiddenFolders(this, flutterEngine.dartExecutor.binaryMessenger)
         val filter = IntentFilter().apply {
             addAction(Intent.ACTION_MEDIA_MOUNTED)
             addAction(Intent.ACTION_MEDIA_UNMOUNTED)
@@ -260,6 +262,8 @@ class MainActivity : FlutterActivity() {
             (getSystemService(Context.STORAGE_SERVICE) as StorageManager).unregisterStorageVolumeCallback(volumeWatch as StorageManager.StorageVolumeCallback)
         }
         try { unregisterReceiver(media) } catch (e: IllegalArgumentException) { }
+        hidden?.close()
+        hidden = null
         shell = null
         multicast?.release()
         multicast = null

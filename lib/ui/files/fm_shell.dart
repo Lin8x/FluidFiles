@@ -19,6 +19,7 @@ import '../../files/apps.dart';
 import '../../files/archives.dart';
 import '../../files/drives.dart';
 import '../../files/icon_theme.dart';
+import '../../files/hidden.dart';
 import '../../files/item.dart';
 import '../../files/mounting.dart' show inFstab;
 import '../../files/kinds.dart';
@@ -167,6 +168,8 @@ class FileManagerState extends State<FileManager> implements FmHost, SidebarHost
       ..opensAsFolder = opensLikeFolder
       ..drivesRefresher = drives.refresh
       ..init();
+    HiddenFolders.changed.addListener(_hiddenChanged);
+    _resumed = AppLifecycleListener(onResume: _hiddenChanged);
     drives
       ..onNew = _newDrive
       ..addListener(_onDrives);
@@ -242,8 +245,21 @@ class FileManagerState extends State<FileManager> implements FmHost, SidebarHost
     _redraw();
   }
 
+  late final AppLifecycleListener _resumed;
+
+  /// Shizuku started, stopped or gave its answer: folders that waited for it may open now.
+  void _hiddenChanged() {
+    for (final t in ctl.tabs) {
+      for (final pn in t.panes) {
+        if (pn.needs != null) unawaited(ctl.load(pn));
+      }
+    }
+  }
+
   @override
   void dispose() {
+    HiddenFolders.changed.removeListener(_hiddenChanged);
+    _resumed.dispose();
     ctl.removeListener(_redraw);
     engine.removeListener(_onEngine);
     cloud.removeListener(_onCloud);
@@ -382,13 +398,15 @@ class FileManagerState extends State<FileManager> implements FmHost, SidebarHost
   }
 
   /// Files inside an archive are unpacked first, so they can be sent or shared.
+  /// Files in a hidden Android folder are copied out first.
   Future<List<String>> _realFiles(List<String> paths) async {
     final out = <String>[];
     if (!await _fetchFirst([for (final x in paths) if (ctl.inArchive(x) == null) x])) return out;
     for (final x in paths) {
       final a = ctl.inArchive(x);
       if (a == null) {
-        out.add(x);
+        final f = await ctl.guard(() => HiddenFolders.readable(x));
+        if (f != null) out.add(f);
       } else {
         final f = await ctl.guard(() => ctl.withPassword(a.$1, (pw) => ops.extractTemp(a.$1, a.$2, password: pw)));
         if (f != null) out.add(f);

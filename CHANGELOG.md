@@ -5,6 +5,10 @@ downloads are on each [release page](https://github.com/Lin8x/FluidFiles/release
 
 ## Unreleased
 
+- **Android/data and Android/obb open** on Android 11 and newer, through [Shizuku](https://shizuku.rikka.app/),
+  a free app that needs no root. Browse, search, copy, move, rename, delete and send what's in there.
+  Opening a file in another app opens a copy. Before, the folder asked for a permission that couldn't help.
+
 ## 0.4.0 (2026-12-23)
 
 - **Every drive shows**: built-in partitions that aren't mounted yet are listed like in Dolphin,
