@@ -5,9 +5,15 @@ downloads are on each [release page](https://github.com/Lin8x/FluidFiles/release
 
 ## Unreleased
 
+## 0.5.0 (2026-12-25)
+
 - **Android/data and Android/obb open** on Android 11 and newer, through [Shizuku](https://shizuku.rikka.app/),
   a free app that needs no root. Browse, search, copy, move, rename, delete and send what's in there.
   Opening a file in another app opens a copy. Before, the folder asked for a permission that couldn't help.
+- **Drag files to and from other apps** on Linux: drop them in Dolphin, on the desktop, in a browser
+  or a chat, and drop theirs here. Files dropped on a folder, a sidebar place, a tab or the path bar
+  go there, on every computer; before, they always went to the open folder.
+- **Details shows Date modified and Kind in smaller windows too**, also with the Details pane open.
 
 ## 0.4.0 (2026-12-23)
 

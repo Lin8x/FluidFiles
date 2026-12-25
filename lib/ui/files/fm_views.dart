@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart';
@@ -11,6 +12,7 @@ import '../../files/item.dart';
 import '../../files/kinds.dart';
 import '../layout.dart';
 import 'controller.dart';
+import 'fm_drag.dart';
 import 'fm_icons.dart';
 import 'fm_status.dart';
 import 'fm_theme.dart';
@@ -22,6 +24,9 @@ abstract class FmHost {
   void itemMenu(FsItem it, Offset at, PaneState pane);
   void backgroundMenu(Offset at, PaneState pane);
   Future<void> dropPaths(List<String> paths, String dir);
+
+  /// Whether other apps can take these: not what's inside an archive or only in the cloud.
+  bool canDragOut(List<String> paths);
   Widget statusCell(FsItem it, {required bool onSel, bool words = true});
   bool get statusColumn;
   int? folderCount(FsItem it);
@@ -36,25 +41,32 @@ abstract class FmHost {
   VoidCallback? get askAccess;
 }
 
-/// The columns the Details view shows at this pane width, and how wide they are. Narrow
-/// panes drop Date and Kind, then Status (the mockup's rules for narrow windows).
+/// The columns the Details view shows at this pane width, and how wide they are. Every column
+/// shows as long as names keep a readable width; then Kind goes first, then Status, then Date.
 class DetailCols {
   final double status, date, size, kind; // 0: hidden
   final bool statusWords;
   const DetailCols({this.status = 116, this.date = 150, this.size = 84, this.kind = 128, this.statusWords = true});
-  static DetailCols forWidth(double width, {required bool status, double text = 1, Set<String> off = const {}}) {
+  static DetailCols forWidth(double width, {required bool status, bool compact = false, double text = 1, Set<String> off = const {}}) {
     // Larger text needs wider columns, so fewer fit.
     final w = width / text;
     final c = w >= 760
         ? DetailCols(status: status ? 116 : 0)
-        : w >= 520
-        ? DetailCols(status: status ? 54 : 0, date: 124, size: 72, kind: 104, statusWords: false)
-        : w >= 380
-        ? DetailCols(status: status ? 46 : 0, date: 0, size: 78, kind: 0, statusWords: false)
-        : w >= 240
-        ? const DetailCols(status: 0, date: 0, size: 78, kind: 0, statusWords: false)
-        : const DetailCols(status: 0, date: 0, size: 0, kind: 0, statusWords: false);
+        : _fitting(w, status: status, off: off, name: compact ? 240 : 180);
     return DetailCols(status: c.status, date: off.contains('date') ? 0 : c.date * text, size: off.contains('size') ? 0 : c.size * text, kind: off.contains('kind') ? 0 : c.kind * text, statusWords: c.statusWords);
+  }
+
+  static DetailCols _fitting(double w, {required bool status, required Set<String> off, required double name}) {
+    if (w < 240) return const DetailCols(status: 0, date: 0, size: 0, kind: 0, statusWords: false);
+    var left = w - 8 - name - (off.contains('size') ? 0 : 78);
+    double take(double col, bool wanted) {
+      if (!wanted || left < col) return 0;
+      left -= col;
+      return col;
+    }
+
+    final date = take(124, !off.contains('date')), st = take(46, status), kind = take(104, !off.contains('kind'));
+    return DetailCols(status: st, date: date, size: 78, kind: kind, statusWords: false);
   }
 }
 
@@ -215,11 +227,12 @@ class _Background extends StatelessWidget {
       ),
     );
     if (dir == null) return body;
-    return DragTarget<FmDrag>(
-      onWillAcceptWithDetails: (d) => d.data.paths.every((x) => !p.equals(p.dirname(x), dir) && !p.equals(x, dir)),
-      onAcceptWithDetails: (d) => host.dropPaths(d.data.paths, dir),
-      builder: (context, cand, _) => Container(
-        foregroundDecoration: cand.isEmpty
+    return FmDropTarget(
+      dir: dir,
+      accepts: (d) => d.paths.every((x) => !p.equals(p.dirname(x), dir) && !p.equals(x, dir)),
+      onDrop: (d) => host.dropPaths(d.paths, dir),
+      builder: (context, dropping) => Container(
+        foregroundDecoration: !dropping
             ? null
             : BoxDecoration(
                 border: Border.all(color: context.fm.selBorder, width: 2),
@@ -257,6 +270,7 @@ String? _lastDownPath;
 class _ItemGesturesState extends State<ItemGestures> {
   bool _pending = false;
   bool _dragged = false;
+  bool _out = false; // being dragged by the system
 
   FmController get ctl => widget.host.ctl;
 
@@ -317,6 +331,24 @@ class _ItemGesturesState extends State<ItemGestures> {
     _pending = false;
   }
 
+  List<String> get _paths => widget.pane.sel.contains(widget.item.path) ? widget.pane.selected.map((i) => i.path).toList() : [widget.item.path];
+
+  /// Hands the drag to the system, so the files can go to other windows too.
+  bool _dragOut() {
+    final paths = _paths;
+    if (!SystemDrag.instance.available || !widget.host.canDragOut(paths)) return false;
+    _dragged = true;
+    _pending = false;
+    setState(() => _out = true);
+    final c = context.fm;
+    unawaited(
+      SystemDrag.instance.start(paths, back: c.light ? Colors.white : c.bar, ink: c.ink).whenComplete(() {
+        if (mounted) setState(() => _out = false);
+      }),
+    );
+    return true;
+  }
+
   @override
   Widget build(BuildContext context) {
     final it = widget.item;
@@ -325,15 +357,17 @@ class _ItemGesturesState extends State<ItemGestures> {
     final trash = pn.loc.kind == 'trash';
     Widget body(bool dropping) => widget.builder(context, dropping);
     Widget w = it.isDir && !trash
-        ? DragTarget<FmDrag>(
-            onWillAcceptWithDetails: (d) => !d.data.paths.contains(it.path) && d.data.paths.every((x) => !p.equals(p.dirname(x), it.path) && !p.isWithin(x, it.path)),
-            onAcceptWithDetails: (d) => widget.host.dropPaths(d.data.paths, it.path),
-            builder: (context, cand, _) => body(cand.isNotEmpty),
+        ? FmDropTarget(
+            dir: it.path,
+            accepts: (d) => !d.paths.contains(it.path) && d.paths.every((x) => !p.equals(p.dirname(x), it.path) && !p.isWithin(x, it.path)),
+            onDrop: (d) => widget.host.dropPaths(d.paths, it.path),
+            builder: (context, dropping) => body(dropping),
           )
         : body(false);
     if (ctl.renaming != it.path && !trash) {
-      final paths = pn.sel.contains(it.path) ? pn.selected.map((i) => i.path).toList() : [it.path];
+      final paths = _paths;
       w = _MouseDraggable(
+        dragOut: _dragOut,
         data: FmDrag(paths),
         dragAnchorStrategy: pointerDragAnchorStrategy,
         onDragStarted: () {
@@ -345,7 +379,7 @@ class _ItemGesturesState extends State<ItemGestures> {
           child: _DragFeedback(item: it, count: paths.length),
         ),
         childWhenDragging: Opacity(opacity: .5, child: w),
-        child: w,
+        child: Opacity(opacity: _out ? .5 : 1, child: w),
       );
     }
     return Listener(
@@ -367,10 +401,12 @@ class _ItemGesturesState extends State<ItemGestures> {
 
 /// Dragging with a mouse, pen or trackpad; a finger scrolls instead.
 class _MouseDraggable extends Draggable<FmDrag> {
-  const _MouseDraggable({required super.data, required super.feedback, required super.child, super.childWhenDragging, super.dragAnchorStrategy, super.onDragStarted});
+  /// Tried first; the drag stays inside the window when it says no.
+  final bool Function() dragOut;
+  const _MouseDraggable({required this.dragOut, required super.data, required super.feedback, required super.child, super.childWhenDragging, super.dragAnchorStrategy, super.onDragStarted});
   @override
   MultiDragGestureRecognizer createRecognizer(GestureMultiDragStartCallback onStart) =>
-      ImmediateMultiDragGestureRecognizer(supportedDevices: const {PointerDeviceKind.mouse, PointerDeviceKind.stylus, PointerDeviceKind.trackpad})..onStart = onStart;
+      ImmediateMultiDragGestureRecognizer(supportedDevices: const {PointerDeviceKind.mouse, PointerDeviceKind.stylus, PointerDeviceKind.trackpad})..onStart = (at) => dragOut() ? null : onStart(at);
 }
 
 /// The tick box in front of a row while picking.
@@ -574,7 +610,7 @@ class _DetailsListState extends State<_DetailsList> {
     final trash = pane.loc.kind == 'trash';
     return LayoutBuilder(
       builder: (context, box) {
-        final cols = DetailCols.forWidth(box.maxWidth, status: host.statusColumn, text: context.tall(1), off: host.columnsOff);
+        final cols = DetailCols.forWidth(box.maxWidth, status: host.statusColumn, compact: big, text: context.tall(1), off: host.columnsOff);
         Widget head(String label, SortKey? k, {double? w, bool flex = false}) {
           final on = k != null && ctl.sortKey == k;
           final cell = InkWell(

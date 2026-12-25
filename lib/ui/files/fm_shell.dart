@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
 
-import 'package:desktop_drop/desktop_drop.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -14,7 +13,6 @@ import '../../cloud/service.dart';
 import '../../core/platform.dart';
 import '../../core/store.dart';
 import '../../core/transfer.dart';
-import '../../core/util.dart';
 import '../../files/apps.dart';
 import '../../files/archives.dart';
 import '../../files/drives.dart';
@@ -45,6 +43,7 @@ import 'fm_bars.dart';
 import 'fm_details.dart';
 import 'fm_cloud.dart';
 import 'fm_dialogs.dart';
+import 'fm_drag.dart';
 import 'fm_drives.dart';
 import 'fm_icons.dart';
 import 'fm_keys.dart';
@@ -204,6 +203,8 @@ class FileManagerState extends State<FileManager> implements FmHost, SidebarHost
       SystemIcons.load().then((_) => _redraw());
     }
     _initCloud();
+    SystemDrag.instance.moves = _dragMoves;
+    unawaited(SystemDrag.instance.init());
     ctl.addListener(_redraw);
     engine.addListener(_onEngine);
   }
@@ -260,6 +261,7 @@ class FileManagerState extends State<FileManager> implements FmHost, SidebarHost
   void dispose() {
     HiddenFolders.changed.removeListener(_hiddenChanged);
     _resumed.dispose();
+    SystemDrag.instance.moves = null;
     ctl.removeListener(_redraw);
     engine.removeListener(_onEngine);
     cloud.removeListener(_onCloud);
@@ -348,8 +350,11 @@ class FileManagerState extends State<FileManager> implements FmHost, SidebarHost
   /// Same drive: drags move. Another drive: drags copy (like Explorer and Finder). Ctrl copies,
   /// Shift moves.
   bool _dragMoves(List<String> paths, String dir) {
-    if (ctrlDown) return false;
-    if (shiftDown) return true;
+    // Files from other apps are always copied.
+    final keys = SystemDrag.instance.keys;
+    if (keys?.external ?? false) return false;
+    if (keys?.ctrl ?? ctrlDown) return false;
+    if (keys?.shift ?? shiftDown) return true;
     String driveOf(String x) {
       var best = '';
       for (final d in ctl.drives.where((d) => d.mounted)) {
@@ -364,6 +369,9 @@ class FileManagerState extends State<FileManager> implements FmHost, SidebarHost
     final to = driveOf(dir);
     return paths.every((x) => driveOf(x) == to);
   }
+
+  @override
+  bool canDragOut(List<String> paths) => paths.every((x) => ctl.inArchive(x) == null) && (cloud.accounts.isEmpty || !_hasOnline(paths));
 
   @override
   Future<void> dropPaths(List<String> paths, String dir) async {
@@ -934,7 +942,7 @@ class FileManagerState extends State<FileManager> implements FmHost, SidebarHost
                   child: SafeArea(
                     child: ColoredBox(
                       color: c.bg,
-                      child: FmStatus(backup: _showBackup ? _backupScope() : null, encryption: widget.encryption, showBackup: _showBackup, showLock: _showLock, cloud: cloud.accounts.isEmpty ? null : cloud.stateOf, cloudTick: _cloudTick, child: _frame(context, c)),
+                      child: FmStatus(backup: _showBackup ? _backupScope() : null, encryption: widget.encryption, showBackup: _showBackup, showLock: _showLock, cloud: cloud.accounts.isEmpty ? null : cloud.stateOf, cloudTick: _cloudTick, child: SystemDropArea(child: _frame(context, c))),
                     ),
                   ),
                 ),
@@ -1337,7 +1345,7 @@ class FileManagerState extends State<FileManager> implements FmHost, SidebarHost
       return Listener(onPointerDown: (_) => ctl.activate(pn), child: v);
     }
 
-    Widget panes = split
+    return split
         ? Row(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -1351,18 +1359,6 @@ class FileManagerState extends State<FileManager> implements FmHost, SidebarHost
               for (final pn in t.panes) Offstage(offstage: pn != t.pane, child: pane(pn)),
             ],
           );
-    // Files dropped from other apps are copied into the open folder.
-    final here = ctl.here;
-    if (here != null && isDesktop) {
-      panes = DropTarget(
-        onDragDone: (d) {
-          final paths = [for (final f in d.files) f.path];
-          if (paths.isNotEmpty) ctl.transfer(paths, here, move: false);
-        },
-        child: panes,
-      );
-    }
-    return panes;
   }
 
   Widget _app(Loc l) {

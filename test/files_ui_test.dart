@@ -1,9 +1,11 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:fluidtransfer/app.dart';
 import 'package:fluidtransfer/files/apps.dart';
 import 'package:fluidtransfer/files/status.dart';
 import 'package:fluidtransfer/ui/files/controller.dart';
+import 'package:fluidtransfer/ui/files/fm_drag.dart';
 import 'package:fluidtransfer/ui/files/fm_sidebar.dart';
 import 'package:fluidtransfer/ui/files/fm_theme.dart';
 import 'package:fluidtransfer/ui/files/fm_views.dart';
@@ -193,6 +195,84 @@ void main() {
     await until(t, () => File(p.join(docs, 'Budget 2025.xlsx')).existsSync());
     expect(File(h.at('Budget 2025.xlsx')).existsSync(), isFalse);
     await finish(t);
+  });
+
+  /// What the Linux runner says while something is dragged over the window.
+  Future<String?> system(WidgetTester t, String method, [Offset at = Offset.zero, Map<String, Object> more = const {}]) async {
+    const codec = StandardMethodCodec();
+    String? said;
+    await t.binding.defaultBinaryMessenger.handlePlatformMessage(
+      'fluidtransfer/drag',
+      codec.encodeMethodCall(MethodCall(method, {'x': at.dx, 'y': at.dy, 'own': false, 'ctrl': false, 'shift': false, ...more})),
+      (r) => said = r == null ? null : codec.decodeEnvelope(r) as String?,
+    );
+    await t.pump();
+    return said;
+  }
+
+  testWidgets('files from another app are copied where they are dropped', (t) async {
+    await open(t);
+    final out = File(p.join(Directory(h.at('Budget 2025.xlsx')).parent.parent.path, 'ft-outside.txt'))..writeAsStringSync('hello');
+    addTearDown(out.deleteSync);
+    final folder = t.getCenter(row('Documents')), file = t.getCenter(row('Notes.txt'));
+    expect(await system(t, 'motion', folder), 'copy');
+    expect(await system(t, 'motion', const Offset(2, 2)), 'none', reason: 'nothing takes files there');
+    // On a folder: into that folder.
+    await system(t, 'leave');
+    await system(t, 'drop', folder, {'paths': [out.path]});
+    await until(t, () => File(p.join(docs, 'ft-outside.txt')).existsSync());
+    // Anywhere else in the list: into the open folder.
+    await system(t, 'drop', file, {'paths': [out.path]});
+    await until(t, () => File(h.at('ft-outside.txt')).existsSync());
+    expect(out.existsSync(), isTrue);
+    await finish(t);
+  }, skip: !Platform.isLinux);
+
+  testWidgets('a drag is handed to the system, and dropping it back inside moves or copies', (t) async {
+    final started = <MethodCall>[];
+    final done = Completer<bool>();
+    const channel = MethodChannel('fluidtransfer/drag');
+    t.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (c) {
+      if (c.method == 'hello') return Future.value(true);
+      started.add(c);
+      return done.future;
+    });
+    addTearDown(() {
+      t.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, null);
+      SystemDrag.instance.available = false;
+    });
+    await open(t);
+    await t.pump();
+    final g = await t.startGesture(t.getCenter(row('Budget 2025.xlsx')), kind: PointerDeviceKind.mouse);
+    await g.moveBy(const Offset(0, 20));
+    await g.up();
+    await t.pump();
+    final path = h.at('Budget 2025.xlsx');
+    expect((started.single.arguments as Map)['paths'], [path]);
+    final to = t.getCenter(row('Documents'));
+    expect(await system(t, 'motion', to, {'own': true}), 'move');
+    expect(await system(t, 'motion', to, {'own': true, 'ctrl': true}), 'copy');
+    expect(await system(t, 'motion', t.getCenter(row('Notes.txt')), {'own': true}), 'none', reason: 'it is already in this folder');
+    await system(t, 'leave');
+    await system(t, 'drop', to, {'own': true, 'paths': [path]});
+    done.complete(true);
+    await until(t, () => File(p.join(docs, 'Budget 2025.xlsx')).existsSync());
+    expect(File(path).existsSync(), isFalse);
+    await finish(t);
+  }, skip: !Platform.isLinux);
+
+  test('Details shows every column while names stay readable', () {
+    List<bool> shown(double w, {bool status = false, bool compact = false}) {
+      final c = DetailCols.forWidth(w, status: status, compact: compact);
+      return [c.status > 0, c.date > 0, c.size > 0, c.kind > 0];
+    }
+
+    expect(shown(505), [false, true, true, true], reason: 'a 980 wide window with the Details pane open');
+    expect(shown(505, status: true), [true, true, true, false]);
+    expect(shown(400), [false, true, true, false]);
+    expect(shown(300), [false, false, true, false]);
+    expect(shown(412, compact: true), [false, false, true, false], reason: 'a phone');
+    expect(shown(200), [false, false, false, false]);
   });
 
   testWidgets('right-click: the app menu, ending in Properties, the system’s Properties and Show more options', (t) async {
