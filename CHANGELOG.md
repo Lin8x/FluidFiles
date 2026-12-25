@@ -5,6 +5,11 @@ downloads are on each [release page](https://github.com/Lin8x/FluidFiles/release
 
 ## Unreleased
 
+- **Drag files to and from other apps** on Linux: drop them in Dolphin, on the desktop, in a browser
+  or a chat, and drop theirs here. Files dropped on a folder, a sidebar place, a tab or the path bar
+  go there, on every computer; before, they always went to the open folder.
+- **Details shows Date modified and Kind in smaller windows too**, also with the Details pane open.
+
 ## 0.4.0 (2026-12-23)
 
 - **Every drive shows**: built-in partitions that aren't mounted yet are listed like in Dolphin,

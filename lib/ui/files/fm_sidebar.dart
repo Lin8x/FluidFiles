@@ -13,9 +13,9 @@ import '../layout.dart';
 import '../widgets.dart' show deviceIcon;
 import 'controller.dart';
 import 'fm_cloud.dart';
+import 'fm_drag.dart';
 import 'fm_drives.dart';
 import 'fm_theme.dart';
-import 'fm_widgets.dart';
 
 /// What the sidebar asks the window to do.
 abstract class SidebarHost {
@@ -462,10 +462,11 @@ class _Item extends StatelessWidget {
     );
     Widget w = onDrop == null
         ? tile(false)
-        : DragTarget<FmDrag>(
-            onWillAcceptWithDetails: (d) => dropKey == null || d.data.paths.every((x) => !p.equals(x, dropKey!) && !p.equals(p.dirname(x), dropKey!)),
-            onAcceptWithDetails: (d) => onDrop!(d.data.paths),
-            builder: (context, cand, _) => tile(cand.isNotEmpty),
+        : FmDropTarget(
+            dir: dropKey == 'trash' ? null : dropKey,
+            accepts: (d) => dropKey == null || d.paths.every((x) => !p.equals(x, dropKey!) && !p.equals(p.dirname(x), dropKey!)),
+            onDrop: (d) => onDrop!(d.paths),
+            builder: (context, dropping) => tile(dropping),
           );
     w = Semantics(button: true, selected: current, label: label, child: w);
     return Padding(

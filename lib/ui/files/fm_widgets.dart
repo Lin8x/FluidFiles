@@ -9,12 +9,6 @@ import '../../files/ops.dart';
 import '../layout.dart';
 import 'fm_theme.dart';
 
-/// What's being dragged inside the file manager.
-class FmDrag {
-  final List<String> paths;
-  const FmDrag(this.paths);
-}
-
 /// Ctrl (Cmd on macOS) copies instead of moving; Shift forces a move.
 bool get ctrlDown {
   final k = HardwareKeyboard.instance;

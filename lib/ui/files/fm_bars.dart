@@ -7,6 +7,7 @@ import 'package:path/path.dart' as p;
 import '../../files/ops.dart';
 import '../layout.dart';
 import 'controller.dart';
+import 'fm_drag.dart';
 import 'fm_theme.dart';
 import 'fm_widgets.dart';
 
@@ -82,26 +83,27 @@ class _TabStripState extends State<TabStrip> {
               padding: EdgeInsets.only(top: barH - tabH - 1),
               children: [
                 for (final (i, t) in ctl.tabs.indexed)
-                  DragTarget<FmDrag>(
-                    onWillAcceptWithDetails: (d) {
+                  FmDropTarget(
+                    dir: t.pane.loc.isDir ? t.pane.loc.path : null,
+                    accepts: (d) {
                       // Hovering a dragged file over a tab opens it.
                       _spring?.cancel();
                       _spring = Timer(const Duration(milliseconds: 600), () => ctl.selectTab(i));
                       return t.pane.loc.isDir;
                     },
-                    onLeave: (_) => _spring?.cancel(),
-                    onAcceptWithDetails: (d) {
+                    onLeave: () => _spring?.cancel(),
+                    onDrop: (d) {
                       _spring?.cancel();
-                      widget.onDrop(d.data.paths, t.pane.loc.path!);
+                      widget.onDrop(d.paths, t.pane.loc.path!);
                     },
-                    builder: (context, cand, _) => _Tab(
+                    builder: (context, dropping) => _Tab(
                       height: tabH,
                       maxWidth: fit.compact ? 130 : 200,
                       key: ValueKey('tab-$i'),
                       label: ctl.locName(t.pane.loc),
                       icon: locIcon(t.pane.loc),
                       current: i == ctl.tab,
-                      dropping: cand.isNotEmpty,
+                      dropping: dropping,
                       canClose: ctl.tabs.length > 1,
                       onTap: () => ctl.selectTab(i),
                       onClose: () => ctl.closeTab(i),
@@ -305,10 +307,11 @@ class _PathBarState extends State<PathBar> {
                     constraints: BoxConstraints(maxWidth: room),
                     child: !to.isDir
                         ? _Crumb(label: name, onTap: to.isArc ? () => ctl.go(to) : null)
-                        : DragTarget<FmDrag>(
-                            onWillAcceptWithDetails: (d) => d.data.paths.every((x) => !p.equals(p.dirname(x), to.path!) && !p.equals(x, to.path!)),
-                            onAcceptWithDetails: (d) => widget.onDrop(d.data.paths, to.path!),
-                            builder: (context, cand, _) => _Crumb(label: name, dropping: cand.isNotEmpty, onTap: () => ctl.go(to)),
+                        : FmDropTarget(
+                            dir: to.path,
+                            accepts: (d) => d.paths.every((x) => !p.equals(p.dirname(x), to.path!) && !p.equals(x, to.path!)),
+                            onDrop: (d) => widget.onDrop(d.paths, to.path!),
+                            builder: (context, dropping) => _Crumb(label: name, dropping: dropping, onTap: () => ctl.go(to)),
                           ),
                   ),
                 ),
