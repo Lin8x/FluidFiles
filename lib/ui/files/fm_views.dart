@@ -128,7 +128,7 @@ class FilesView extends StatelessWidget {
   HiddenState.old => ('This version of Shizuku is too old. Update it, start it again, then come back here.', 'Open Shizuku', HiddenFolders.backend.openManager),
   HiddenState.denied => ('FluidFiles isn’t allowed to use Shizuku. Turn it on in Shizuku under Authorized applications.', 'Open Shizuku', HiddenFolders.backend.openManager),
   HiddenState.ask => ('Shizuku is running. Allow FluidFiles to use it, and this folder opens.', 'Allow access', HiddenFolders.backend.ask),
-  _ => ('Shizuku isn’t running. Start it, then come back here. It has to be started again after the phone restarts.', 'Open Shizuku', HiddenFolders.backend.openManager),
+  _ => ('Shizuku isn’t running. Start it, then come back here. If nothing changes, close FluidFiles and open it again. Shizuku has to be started again after the phone restarts.', 'Open Shizuku', HiddenFolders.backend.openManager),
 };
 
 class _Empty extends StatelessWidget {
