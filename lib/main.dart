@@ -2,25 +2,43 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
 
 import 'app.dart';
 import 'cloud/command.dart';
 import 'cloud/oauth.dart';
+import 'core/handover.dart';
 import 'files/apps.dart';
+import 'files/clipboard.dart';
 import 'files/drives.dart';
 
 Future<void> main([List<String> args = const []]) async {
   runZonedGuarded(() async {
     WidgetsFlutterBinding.ensureInitialized();
     if (args.firstOrNull == 'cloud') exit(await cloudCommand(args.sublist(1)));
+    final asked = pathsIn(args);
+    final state = p.join((await getApplicationSupportDirectory()).path, 'state');
+    final door = Platform.isLinux || Platform.isWindows ? Handover(state) : null;
+    // FluidFiles is open already: the folder shows there.
+    if (asked.isNotEmpty && door != null && await door.give(asked)) exit(0);
     await engine.init();
     shellChannel.setMethodCallHandler((call) async {
       // The system calls: a drive came or went, or a sign-in in the browser is done.
       if (call.method == 'devicesChanged') DriveWatcher.deviceChanged?.call();
+      if (call.method == 'open') openFromOutside((call.arguments as List).cast<String>());
       if (call.method == 'link') finishSignIn(Uri.parse('${call.arguments}'));
     });
     unawaited(startCloud());
     runApp(const FluidApp());
+    if (Platform.isMacOS) asked.addAll(await shellChannel.invokeListMethod<String>('opened').catchError((_) => null) ?? const []);
+    if (asked.isNotEmpty) openFromOutside(asked);
+    unawaited(
+      door?.listen((paths) {
+        openFromOutside(paths);
+        unawaited(FileClipboard.instance.raise());
+      }),
+    );
     unawaited(startUpdates());
   }, (e, st) => debugPrint('FluidFiles: $e'));
 }

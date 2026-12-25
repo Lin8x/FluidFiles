@@ -886,6 +886,7 @@ class _ConflictDialogState extends State<ConflictDialog> {
             ),
             const SizedBox(height: 2),
             Text('${it.isDir ? 'Folder' : fileSize(it.size)} · ${fileDate(it.modified)}', textAlign: TextAlign.center, style: TextStyle(fontSize: 11.5, color: c.mut)),
+            if (!it.isDir && it.modified.isAfter((it == k.existing ? k.incoming : k.existing).modified)) Text('Newer', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: c.ok)),
           ],
         ),
       ),
@@ -903,17 +904,48 @@ class _ConflictDialogState extends State<ConflictDialog> {
             style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: c.ink),
           ),
           const SizedBox(height: 4),
-          Text('Replace it, keep both (the new one gets a number), or skip it?', style: TextStyle(fontSize: 12.5, color: c.mut)),
+          Text(k.folders ? 'Merge puts the files of both in one folder. Replace moves the old folder to the Trash.' : 'Replace it, keep both (the new one gets a number), or skip it?', style: TextStyle(fontSize: 12.5, color: c.mut)),
           const SizedBox(height: 14),
           IntrinsicHeight(child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [side('Already there', k.existing), const SizedBox(width: 10), side('New', k.incoming)])),
           if (widget.remaining > 1) Padding(padding: const EdgeInsets.only(top: 10), child: FmCheck('Do this for the other ${widget.remaining - 1}', all, (v) => setState(() => all = v))),
           FmButtons(lead: FmBtn('Cancel', onTap: () => Navigator.of(context).pop()), [
             FmBtn('Skip', onTap: () => answer(ConflictChoice.skip)),
             FmBtn('Keep both', onTap: () => answer(ConflictChoice.keepBoth)),
-            FmBtn('Replace', primary: true, onTap: () => answer(ConflictChoice.replace)),
+            FmBtn('Replace', primary: !k.folders, onTap: () => answer(ConflictChoice.replace)),
+            if (k.folders) FmBtn('Merge', primary: true, onTap: () => answer(ConflictChoice.merge)),
           ]),
         ],
       ),
+    );
+  }
+}
+
+/// One file of a copy failed: try again, skip it, or stop.
+class TroubleDialog extends StatefulWidget {
+  final String name, message;
+  const TroubleDialog({super.key, required this.name, required this.message});
+  @override
+  State<TroubleDialog> createState() => _TroubleDialogState();
+}
+
+class _TroubleDialogState extends State<TroubleDialog> {
+  bool all = false;
+  @override
+  Widget build(BuildContext context) {
+    void answer(TroubleChoice t) => Navigator.of(context).pop(t);
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        FmTitle('“${widget.name}” couldn’t be copied', icon: Icons.error_outline_rounded),
+        Text(widget.message, style: TextStyle(fontSize: 12.5, color: context.fm.mut)),
+        const SizedBox(height: 8),
+        FmCheck('Skip every other file that fails', all, (v) => setState(() => all = v)),
+        FmButtons(lead: FmBtn('Stop', onTap: () => answer(TroubleChoice.stop)), [
+          FmBtn('Skip', onTap: () => answer(all ? TroubleChoice.skipAll : TroubleChoice.skip)),
+          FmBtn('Try again', primary: true, onTap: () => answer(TroubleChoice.retry)),
+        ]),
+      ],
     );
   }
 }

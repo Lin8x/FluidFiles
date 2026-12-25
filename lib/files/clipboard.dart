@@ -43,6 +43,13 @@ class FileClipboard {
     return null;
   }
 
+  /// Brings the window to the front (Linux; the others do it themselves).
+  Future<void> raise() async {
+    try {
+      if (Platform.isLinux) await _linux.invokeMethod<void>('raise');
+    } catch (_) {}
+  }
+
   /// Empties it, once cut files were pasted.
   Future<void> clear() async {
     try {

@@ -210,6 +210,13 @@ final _files = GlobalKey<FileManagerState>(debugLabel: 'files');
 /// The first screen after setup: the file manager, on every system.
 Widget homeScreen() => FileManager(key: _files);
 
+/// Shows folders and files another app asked to open, as soon as the window is there.
+void openFromOutside(List<String> paths, [int tries = 0]) {
+  final w = _files.currentState;
+  if (w != null) return unawaitedSafe(w.openPaths(paths));
+  if (tries < 100) Timer(const Duration(milliseconds: 100), () => openFromOutside(paths, tries + 1));
+}
+
 /// Rebuilds when the engine (or a transfer) changes.
 class Watch extends StatelessWidget {
   final Listenable? also;

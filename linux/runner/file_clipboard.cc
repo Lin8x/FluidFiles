@@ -6,6 +6,7 @@
 
 namespace {
 
+GtkWidget* g_view = nullptr;
 FlMethodChannel* g_channel = nullptr;
 
 enum Format : guint { kUris, kGnome, kKdeCut, kText };
@@ -155,6 +156,10 @@ void on_method_call(FlMethodChannel* channel, FlMethodCall* call, gpointer data)
     reading->paths = fl_value_new_list();
     gtk_clipboard_request_contents(clipboard(), gdk_atom_intern_static_string("x-special/gnome-copied-files"),
                                    on_gnome, reading);
+  } else if (strcmp(method, "raise") == 0) {
+    // A folder was opened from another app: its window comes to the front.
+    gtk_window_present(GTK_WINDOW(gtk_widget_get_toplevel(g_view)));
+    fl_method_call_respond_success(call, nullptr, nullptr);
   } else if (strcmp(method, "clear") == 0) {
     gtk_clipboard_clear(clipboard());
     fl_method_call_respond_success(call, nullptr, nullptr);
@@ -166,6 +171,7 @@ void on_method_call(FlMethodChannel* channel, FlMethodCall* call, gpointer data)
 }  // namespace
 
 void file_clipboard_init(FlView* view) {
+  g_view = GTK_WIDGET(view);
   g_autoptr(FlStandardMethodCodec) codec = fl_standard_method_codec_new();
   g_channel = fl_method_channel_new(fl_engine_get_binary_messenger(fl_view_get_engine(view)),
                                     "fluidtransfer/clipboard", FL_METHOD_CODEC(codec));

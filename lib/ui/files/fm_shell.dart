@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/gestures.dart' show kBackMouseButton, kForwardMouseButton;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
@@ -46,8 +47,11 @@ import 'fm_drag.dart';
 import 'fm_drives.dart';
 import 'fm_icons.dart';
 import 'fm_keys.dart';
+import 'fm_palette.dart';
 import 'fm_places.dart';
 import 'fm_props.dart';
+import 'fm_quicklook.dart';
+import 'fm_rename.dart';
 import 'fm_sidebar.dart';
 import 'fm_space.dart';
 import 'fm_status.dart';
@@ -159,12 +163,14 @@ class FileManagerState extends State<FileManager> implements FmHost, SidebarHost
       cloud.touched(dirs.isEmpty ? [for (final a in cloud.accounts) a.root] : dirs);
     }, notes: notes);
     c = ctl = FmController(ops: ops, prefs: engine.settings.fm, onPrefs: () => unawaited(engine.store.saveSettings()), dirs: widget.dirs, home: widget.home, start: widget.start == null ? null : Loc.dir(widget.start!));
+    ops.onTrouble = _askTrouble;
     ctl
       ..asker = _askConflict
       ..passwordAsker = ((a, wrong) => mounted ? askArchivePassword(context, a, wrong) : Future.value())
       ..opener = _openFile
       ..opensAsFolder = opensLikeFolder
       ..drivesRefresher = drives.refresh
+      ..deleteAsker = deleteNow
       ..init();
     drives
       ..onNew = _newDrive
@@ -420,6 +426,27 @@ class FileManagerState extends State<FileManager> implements FmHost, SidebarHost
     return showFmDialog<ConflictAnswer>(context, (_) => ConflictDialog(conflict: c, remaining: remaining, icon: (it, s) => BigIcon(it, size: s)));
   }
 
+  Future<TroubleChoice> _askTrouble(String path, String message) async {
+    if (!mounted) return TroubleChoice.stop;
+    return await showFmDialog<TroubleChoice>(context, width: 420, dismissible: false, (_) => TroubleDialog(name: p.basename(path), message: message)) ?? TroubleChoice.stop;
+  }
+
+  /// Opens folders other apps asked for, each in a tab, and shows files in theirs.
+  Future<void> openPaths(List<String> paths) async {
+    for (final x in paths) {
+      final l = await FileSystemEntity.isDirectory(x) ? Loc.dir(p.normalize(x)) : null;
+      if (!mounted) return;
+      if (l != null && ctl.tabs.length == 1 && ctl.pane.loc == Loc.dir(ctl.home) && ctl.pane.back.isEmpty) {
+        ctl.go(l); // just started: no need for a second tab
+      } else if (l != null) {
+        ctl.newTab(l);
+      } else if (await FileSystemEntity.isFile(x)) {
+        ctl.newTab(Loc.dir(p.dirname(x)));
+        await ctl.reveal(x);
+      }
+    }
+  }
+
   /// Opens a file with what was remembered for it, else with the system's choice.
   Future<void> _openFile(String path) async {
     final a = openChoices.of(path);
@@ -621,6 +648,71 @@ class FileManagerState extends State<FileManager> implements FmHost, SidebarHost
     if (await _confirm(n == 1 ? 'Delete “${ctl.pane.trash[ctl.selection.first]?.name ?? p.basename(ctl.selection.first)}” for good?' : 'Delete $n items for good?', 'This can’t be undone.', 'Delete')) await ctl.deleteForeverSel();
   }
 
+  /// Shift+Delete: asks, then deletes without the Trash.
+  Future<void> deleteNow() async {
+    if (_inTrash) return deleteForever();
+    final s = ctl.selection, n = s.length;
+    if (n == 0 || ctl.fixed) return;
+    if (await _confirm(n == 1 ? 'Delete “${p.basename(s.first)}” for good?' : 'Delete $n items for good?', 'It won’t go to the Trash. This can’t be undone.', 'Delete')) await ctl.deleteNowSel();
+  }
+
+  /// One item is renamed in place, several in the Rename window.
+  void rename() {
+    final s = _sel;
+    if (s.length < 2) return ctl.startRename();
+    if (ctl.fixed) return;
+    if (s.any((i) => i.online)) return ctl.say('Files that are only in the cloud are renamed one at a time.');
+    unawaited(showRenameAll(context, ctl, s));
+  }
+
+  void quickLook() {
+    if (!canQuickLook(ctl.pane) || _inTrash && _sel.isEmpty) return;
+    unawaited(showQuickLook(context, ctl, onShare: engine.settings.feature('send') && !_inTrash ? share : null));
+  }
+
+  /// Selects what fits a pattern.
+  Future<void> selectMatching() async {
+    final t = TextEditingController(text: '*');
+    final q = await showFmDialog<String>(
+      context,
+      width: 380,
+      (c) => Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const FmTitle('Select by pattern'),
+          Text('* stands for any text and ? for one letter, like *.jpg', style: TextStyle(fontSize: 12.5, color: c.fm.mut)),
+          const SizedBox(height: 10),
+          FmField(t, label: 'Pattern', autofocus: true, onSubmitted: (v) => Navigator.of(c).pop(v)),
+          FmButtons([FmBtn('Cancel', onTap: () => Navigator.of(c).pop()), FmBtn('Select', primary: true, onTap: () => Navigator.of(c).pop(t.text))]),
+        ],
+      ),
+    );
+    if (q == null || q.trim().isEmpty) return;
+    final n = ctl.selectMatching(q);
+    ctl.say(n == 0 ? 'Nothing here fits “$q”.' : 'Selected $n item${n == 1 ? '' : 's'}');
+  }
+
+  /// Every command and place, to find by typing.
+  void palette() {
+    final files = ctl.pane.loc.hasFiles;
+    void to(Loc l) => ctl.go(l);
+    unawaited(
+      showPalette(context, ctl, [
+        for (final c in fmCommands)
+          if ((files || !c.files) && c.id != 'palette') PaletteEntry(c.label, Icons.bolt_rounded, () => run(c.id), keys: _k(c.id)),
+        PaletteEntry('Go to ${ctl.locName(Loc.dir(ctl.home))}', Icons.home_rounded, () => to(Loc.dir(ctl.home))),
+        for (final e in ctl.dirs.entries)
+          if (Directory(e.value).existsSync()) PaletteEntry('Go to ${ctl.locName(Loc.dir(e.value))}', Icons.folder_rounded, () => to(Loc.dir(e.value))),
+        for (final x in ctl.pins) PaletteEntry('Go to ${ctl.locName(Loc.dir(x))}', Icons.folder_rounded, () => to(Loc.dir(x))),
+        for (final d in ctl.drives.where((d) => d.mounted)) PaletteEntry('Go to ${d.name}', driveIcon(d.kind), () => to(Loc.dir(d.path))),
+        for (final l in const [Loc.recent(), Loc.trash(), Loc.app('pc'), Loc.app('network'), Loc.app('activity')]) PaletteEntry('Go to ${ctl.locName(l)}', locIcon(l), () => to(l)),
+        if (engine.settings.feature('send')) PaletteEntry('Go to Nearby', Icons.cell_tower_rounded, () => to(const Loc.app('nearby'))),
+        if (_cloudPage) PaletteEntry('Go to Cloud and backup', Icons.cloud_rounded, openCloud),
+      ]),
+    );
+  }
+
   Future<void> emptyTrash() async {
     if (await _confirm('Empty the Trash?', 'Everything in the Trash is deleted for good. This can’t be undone.', 'Empty Trash')) await ctl.emptyTrash();
   }
@@ -728,11 +820,27 @@ class FileManagerState extends State<FileManager> implements FmHost, SidebarHost
       case 'paste':
         ctl.paste();
       case 'rename':
-        ctl.startRename();
+        rename();
       case 'delete':
         _inTrash ? deleteForever() : ctl.trashSel();
+      case 'deleteNow':
+        deleteNow();
+      case 'duplicate':
+        if (!ctl.fixed) ctl.duplicate();
+      case 'link':
+        if (!ctl.fixed && !Platform.isAndroid) ctl.linkSel();
       case 'undo':
         ctl.undo();
+      case 'redo':
+        ctl.redo();
+      case 'invert':
+        ctl.invertSelection();
+      case 'match':
+        selectMatching();
+      case 'look':
+        quickLook();
+      case 'palette':
+        palette();
       case 'newFolder':
         ctl.newFolder();
       case 'selectAll':
@@ -837,18 +945,29 @@ class FileManagerState extends State<FileManager> implements FmHost, SidebarHost
         LogicalKeyboardKey.equal || LogicalKeyboardKey.add || LogicalKeyboardKey.numpadAdd => go(() => ctl.setIconSize(ctl.iconSize + 16)),
         LogicalKeyboardKey.minus || LogicalKeyboardKey.numpadSubtract => go(() => ctl.setIconSize(ctl.iconSize - 16)),
         LogicalKeyboardKey.arrowUp => go(ctl.up),
+        LogicalKeyboardKey.arrowDown when files => go(ctl.openSelected),
+        LogicalKeyboardKey.keyY => go(ctl.redo),
+        LogicalKeyboardKey.enter when files => go(_openInTabs),
         _ => false,
       };
+      // Ctrl+1 to 5 are the views; Alt+1 to 9 the tabs.
     } else if (altDown) {
-      handled = k == LogicalKeyboardKey.arrowUp && go(ctl.up);
+      final n = k.keyId - LogicalKeyboardKey.digit1.keyId;
+      handled = k == LogicalKeyboardKey.arrowUp ? go(ctl.up) : n >= 0 && n < 9 && go(() => ctl.selectTab(n == 8 ? ctl.tabs.length - 1 : n));
     } else if (files) {
-      final grid = ctl.view == ViewMode.icons;
-      final sideways = grid || ctl.view == ViewMode.gallery || ctl.view == ViewMode.list;
+      final pn = ctl.pane, x = pn.stepX, y = pn.stepY;
       handled = switch (k) {
-        LogicalKeyboardKey.arrowDown => go(() => ctl.moveFocus(grid ? ctl.gridColumns : 1, shift: shift)),
-        LogicalKeyboardKey.arrowUp => go(() => ctl.moveFocus(grid ? -ctl.gridColumns : -1, shift: shift)),
-        LogicalKeyboardKey.arrowRight when sideways => go(() => ctl.moveFocus(1, shift: shift)),
-        LogicalKeyboardKey.arrowLeft when sideways => go(() => ctl.moveFocus(-1, shift: shift)),
+        LogicalKeyboardKey.arrowDown => go(() => ctl.moveFocus(y, shift: shift)),
+        LogicalKeyboardKey.arrowUp => go(() => ctl.moveFocus(-y, shift: shift)),
+        LogicalKeyboardKey.arrowRight when x > 0 => go(() => ctl.moveFocus(x, shift: shift)),
+        // In columns, like Finder: into the folder, and back out of it.
+        LogicalKeyboardKey.arrowRight when ctl.view == ViewMode.columns => go(() {
+          if (_sel.length == 1 && _sel.first.isDir) ctl.openSelected();
+        }),
+        LogicalKeyboardKey.arrowLeft when ctl.view == ViewMode.columns => go(ctl.up),
+        LogicalKeyboardKey.pageDown => go(() => ctl.moveFocus(pn.page, shift: shift)),
+        LogicalKeyboardKey.pageUp => go(() => ctl.moveFocus(-pn.page, shift: shift)),
+        LogicalKeyboardKey.arrowLeft when x > 0 => go(() => ctl.moveFocus(-x, shift: shift)),
         LogicalKeyboardKey.home => go(() => ctl.focusEdge(false, shift: shift)),
         LogicalKeyboardKey.end => go(() => ctl.focusEdge(true, shift: shift)),
         LogicalKeyboardKey.enter || LogicalKeyboardKey.numpadEnter => go(ctl.openSelected),
@@ -866,6 +985,13 @@ class FileManagerState extends State<FileManager> implements FmHost, SidebarHost
       }
     }
     return handled ? KeyEventResult.handled : KeyEventResult.ignored;
+  }
+
+  /// Ctrl+Enter opens folders in new tabs.
+  void _openInTabs() {
+    for (final it in _sel.where((i) => i.isDir && i.archive == null)) {
+      ctl.newTab(Loc.dir(it.path), true);
+    }
   }
 
   void _menuFromKeys() {
@@ -914,7 +1040,12 @@ class FileManagerState extends State<FileManager> implements FmHost, SidebarHost
           },
           child: FmFocus(
             node: _focus,
-            child: Focus(
+            child: Listener(
+              onPointerDown: (e) {
+                if (e.buttons & kBackMouseButton != 0) _onBack();
+                if (e.buttons & kForwardMouseButton != 0) ctl.forward();
+              },
+              child: Focus(
               focusNode: _focus,
               autofocus: true,
               onKeyEvent: _onKey,
@@ -929,6 +1060,7 @@ class FileManagerState extends State<FileManager> implements FmHost, SidebarHost
                   ),
                 ),
               ),
+            ),
             ),
           ),
         ),
@@ -1009,7 +1141,7 @@ class FileManagerState extends State<FileManager> implements FmHost, SidebarHost
         _toolbar(c, fit),
         // The app's own pages have their buttons on the page.
         if (l.hasFiles) _commandBar(c, fit),
-        if (l.hasFiles && ctl.pane.query.isNotEmpty) SearchScope(ctl: ctl),
+        if (l.hasFiles && (ctl.pane.query.isNotEmpty || !ctl.pane.filter.isEmpty)) SearchScope(ctl: ctl),
         if (l.isArc) _archiveBar(c, l),
         Expanded(child: middle),
         if (fit.statusBar) _status(c),
@@ -1157,8 +1289,8 @@ class FileManagerState extends State<FileManager> implements FmHost, SidebarHost
           TbButton(icon: Icons.ios_share_rounded, label: fit.tiny || picking ? null : 'Share', primary: true, tooltip: 'Send to people nearby or your devices (${_k('share')})', onTap: sel ? share : null),
         if (on.contains('cut')) TbButton(icon: Icons.content_cut_rounded, label: wide('Cut'), tooltip: 'Cut (${_k('cut')})', onTap: sel && !fixed ? () => ctl.copySel(cut: true) : null),
         if (on.contains('copy')) TbButton(icon: Icons.content_copy_rounded, label: wide('Copy'), tooltip: 'Copy (${_k('copy')})', onTap: sel ? () => ctl.copySel() : null),
-        if (on.contains('paste')) TbButton(icon: Icons.content_paste_rounded, label: wide('Paste'), tooltip: 'Paste (${_k('paste')})', onTap: ctl.clip != null && dir ? () => ctl.paste() : null),
-        if (on.contains('rename')) TbButton(icon: Icons.edit_rounded, label: wide('Rename'), tooltip: 'Rename (${_k('rename')})', onTap: sel && !fixed ? () => ctl.startRename() : null),
+        if (on.contains('paste')) TbButton(icon: Icons.content_paste_rounded, label: wide('Paste'), tooltip: 'Paste (${_k('paste')})', onTap: ctl.canPaste && dir ? () => ctl.paste() : null),
+        if (on.contains('rename')) TbButton(icon: Icons.edit_rounded, label: wide('Rename'), tooltip: 'Rename (${_k('rename')})', onTap: sel && !fixed ? rename : null),
         if (on.contains('delete') || picking) TbButton(icon: Icons.delete_outline_rounded, label: wide('Delete'), tooltip: 'Move to Trash (${_k('delete')})', onTap: sel && !fixed ? ctl.trashSel : null),
         if (on.contains('organize')) TbButton(icon: Icons.auto_awesome_mosaic_rounded, label: wide('Organize'), tooltip: 'Organize (${_k('organize')})', onTap: dir ? organize : null),
       ],
@@ -1374,9 +1506,7 @@ class FileManagerState extends State<FileManager> implements FmHost, SidebarHost
 
   /// Opens the folder a file is in, with the file selected.
   Future<void> _reveal(String path) async {
-    ctl.go(Loc.dir(p.dirname(path)));
-    await ctl.load(ctl.pane);
-    ctl.selectPaths([path]);
+    await ctl.reveal(path);
   }
 
   Widget _status(FmColors c) {
@@ -1390,7 +1520,7 @@ class FileManagerState extends State<FileManager> implements FmHost, SidebarHost
       left.add(text('${pn.visible.length} item${pn.visible.length == 1 ? '' : 's'}'));
       final sel = pn.selected;
       if (sel.isNotEmpty) {
-        final bytes = sel.fold<int>(0, (a, i) => a + i.size);
+        final bytes = sel.fold<int>(0, (a, i) => a + (i.isDir ? ctl.sizeOf(i) ?? 0 : i.size));
         left.add(text('${sel.length} selected${bytes > 0 ? ' · ${fileSize(bytes)}' : ''}'));
       }
       if (ctl.clip != null) left.add(text('${ctl.clip!.paths.length} on the clipboard (${ctl.clip!.cut ? 'cut' : 'copy'})'));
@@ -1423,6 +1553,7 @@ class FileManagerState extends State<FileManager> implements FmHost, SidebarHost
           ),
         );
       }
+      if (ctl.showHidden) right.add(text('Hidden files shown'));
       if (here != null) {
         final free = _free[here];
         if (free == null) {

@@ -81,7 +81,6 @@ class FilesView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ctl = host.ctl;
     final c = context.fm;
     if (pane.loading && pane.visible.isEmpty) {
       return Center(
@@ -97,8 +96,8 @@ class FilesView extends StatelessWidget {
         onAction: pane.loc.isArc ? null : host.askAccess,
       );
     }
-    if (pane.visible.isEmpty && ctl.view != ViewMode.columns) {
-      final searching = pane.query.isNotEmpty;
+    if (pane.visible.isEmpty && (pane.look.view != ViewMode.columns || pane.found != null)) {
+      final searching = pane.query.isNotEmpty || !pane.filter.isEmpty;
       return _Background(
         host: host,
         pane: pane,
@@ -119,7 +118,7 @@ class FilesView extends StatelessWidget {
         ),
       );
     }
-    return switch (ctl.view) {
+    return switch (pane.look.view) {
       ViewMode.details => _DetailsList(host: host, pane: pane, active: active),
       ViewMode.list => _ListView(host: host, pane: pane, active: active),
       ViewMode.icons => _IconsView(host: host, pane: pane, active: active),
@@ -174,33 +173,108 @@ class _Empty extends StatelessWidget {
 /// Set by an item's pointer-down so the background underneath knows not to clear the selection.
 bool _itemHit = false;
 
-/// Empty space: a click clears the selection, a right-click opens the folder's menu, and
-/// files dropped here go into the open folder.
-class _Background extends StatelessWidget {
+/// Set by an item's pointer-down on an empty part of its row: dragging from there draws a box.
+bool _bandOk = false;
+
+/// What was selected before that press.
+Set<String> _before = const {};
+
+/// Empty space: a click clears the selection, dragging draws a box that selects, a right-click
+/// opens the folder's menu, and files dropped here go into the open folder.
+class _Background extends StatefulWidget {
   final FmHost host;
   final PaneState pane;
   final Widget child;
   const _Background({required this.host, required this.pane, required this.child});
+  @override
+  State<_Background> createState() => _BackgroundState();
+}
+
+class _BackgroundState extends State<_Background> {
+  FmHost get host => widget.host;
+  PaneState get pane => widget.pane;
+
+  Offset? _from, _at; // where the box started (in the list) and where the pointer is (in view)
+  bool _band = false;
+  Set<String> _base = const {};
+  Timer? _scroll;
+
+  Offset get _offset {
+    if (!pane.scroll.hasClients) return Offset.zero;
+    final at = pane.scroll.position;
+    return at.axis == Axis.horizontal ? Offset(at.pixels, 0) : Offset(0, at.pixels);
+  }
+
+  void _down(PointerDownEvent e) {
+    final item = _itemHit, blank = _bandOk;
+    _itemHit = _bandOk = false;
+    if (e.kind == PointerDeviceKind.touch) return;
+    if (e.buttons == kPrimaryButton && (!item || blank)) {
+      _from = e.localPosition + _offset;
+      _base = !ctrlDown && !shiftDown ? const {} : item ? _before : {...pane.sel};
+    }
+    if (item) return;
+    if (e.buttons == kSecondaryMouseButton) {
+      host.ctl.activate(pane);
+      host.backgroundMenu(e.position, pane);
+    } else if (e.buttons == kPrimaryButton && !ctrlDown && !shiftDown) {
+      host.ctl.clearSelection(pane);
+    }
+    FocusScope.of(context).requestFocus(FmFocus.of(context));
+  }
+
+  void _move(PointerMoveEvent e) {
+    final from = _from;
+    if (from == null || pane.rectOf == null) return;
+    if (!_band && (e.localPosition + _offset - from).distance < 5) return;
+    _band = true;
+    _at = e.localPosition;
+    _select();
+    _scroll ??= Timer.periodic(const Duration(milliseconds: 16), (_) => _creep());
+  }
+
+  /// Past the edge of the list, the list moves along.
+  void _creep() {
+    final size = context.size, p = _at;
+    if (size == null || p == null || !pane.scroll.hasClients) return;
+    final at = pane.scroll.position, side = at.axis == Axis.horizontal;
+    final x = side ? p.dx : p.dy, end = side ? size.width : size.height;
+    final by = x < 0 ? x : x > end ? x - end : 0.0;
+    if (by == 0) return;
+    final to = (at.pixels + by.clamp(-60, 60) / 2).clamp(0.0, at.maxScrollExtent);
+    if (to == at.pixels) return;
+    pane.scroll.jumpTo(to);
+    _select();
+  }
+
+  void _select() {
+    host.ctl.selectBox(pane, Rect.fromPoints(_from!, _at! + _offset), _base, toggle: ctrlDown);
+    setState(() {});
+  }
+
+  void _up(PointerEvent _) {
+    _from = null;
+    _scroll?.cancel();
+    _scroll = null;
+    if (_band && mounted) setState(() => _band = false);
+  }
+
+  @override
+  void dispose() {
+    _scroll?.cancel();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
+    final c = context.fm;
     final dir = pane.loc.isDir ? pane.loc.path : null;
     final Widget body = Listener(
       behavior: HitTestBehavior.translucent,
-      onPointerDown: (e) {
-        if (_itemHit) {
-          _itemHit = false;
-          return;
-        }
-        if (e.kind == PointerDeviceKind.touch) return;
-        if (e.buttons == kSecondaryMouseButton) {
-          host.ctl.activate(pane);
-          host.backgroundMenu(e.position, pane);
-        } else if (!ctrlDown && !shiftDown) {
-          host.ctl.clearSelection(pane);
-        }
-        FocusScope.of(context).requestFocus(FmFocus.of(context));
-      },
+      onPointerDown: _down,
+      onPointerMove: _move,
+      onPointerUp: _up,
+      onPointerCancel: _up,
       child: GestureDetector(
         behavior: HitTestBehavior.translucent,
         supportedDevices: const {PointerDeviceKind.touch},
@@ -209,7 +283,26 @@ class _Background extends StatelessWidget {
           host.ctl.activate(pane);
           host.backgroundMenu(d.globalPosition, pane);
         },
-        child: child,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            widget.child,
+            if (_band)
+              Positioned.fromRect(
+                rect: Rect.fromPoints(_from! - _offset, _at!),
+                child: IgnorePointer(
+                  child: DecoratedBox(
+                    key: const ValueKey('fm-band'),
+                    decoration: BoxDecoration(
+                      color: c.acc.withValues(alpha: .16),
+                      border: Border.all(color: c.acc),
+                      borderRadius: BorderRadius.circular(3),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
       ),
     );
     if (dir == null) return body;
@@ -221,7 +314,7 @@ class _Background extends StatelessWidget {
         foregroundDecoration: !dropping
             ? null
             : BoxDecoration(
-                border: Border.all(color: context.fm.selBorder, width: 2),
+                border: Border.all(color: c.selBorder, width: 2),
                 borderRadius: BorderRadius.circular(8),
               ),
         child: body,
@@ -245,7 +338,10 @@ class ItemGestures extends StatefulWidget {
   final PaneState pane;
   final FsItem item;
   final Widget Function(BuildContext context, bool dropping) builder;
-  const ItemGestures({super.key, required this.host, required this.pane, required this.item, required this.builder});
+
+  /// Whether a spot is beside the item's icon and name: dragging from there selects with a box.
+  final bool Function(Offset at)? blank;
+  const ItemGestures({super.key, required this.host, required this.pane, required this.item, required this.builder, this.blank});
   @override
   State<ItemGestures> createState() => _ItemGesturesState();
 }
@@ -257,8 +353,19 @@ class _ItemGesturesState extends State<ItemGestures> {
   bool _pending = false;
   bool _dragged = false;
   bool _out = false; // being dragged by the system
+  bool _blank = false; // pressed beside the name, where a drag draws a box
+  Timer? _spring;
+
+  @override
+  void dispose() {
+    _spring?.cancel();
+    super.dispose();
+  }
+
+  bool _tapped = false;
 
   FmController get ctl => widget.host.ctl;
+  PaneState get pane => widget.pane;
 
   /// Touch: a tap opens, or picks once picking has started; touch-and-hold picks and shows
   /// the menu.
@@ -291,12 +398,21 @@ class _ItemGesturesState extends State<ItemGestures> {
       widget.host.itemMenu(it, e.position, widget.pane);
       return;
     }
+    if (e.buttons == kMiddleMouseButton) {
+      // Like a link in a browser: a new tab, behind this one.
+      if (it.isDir && it.archive == null && pane.loc.kind != 'trash') ctl.newTab(Loc.dir(it.path), true);
+      return;
+    }
     if (e.buttons != kPrimaryButton) return;
+    _blank = !widget.pane.sel.contains(it.path) && (widget.blank?.call(e.localPosition) ?? false);
+    _bandOk = _blank;
+    if (_blank) _before = {...pane.sel};
+    _tapped = !ctrlDown && !shiftDown;
     final now = DateTime.now();
     final dbl = _lastDownPath == it.path && now.difference(_lastDown) < kDoubleTapTimeout && !ctrlDown && !shiftDown;
     _lastDown = now;
     _lastDownPath = it.path;
-    if (dbl) {
+    if (dbl && !ctl.oneClick) {
       _lastDownPath = null;
       ctl.open(it, on: widget.pane);
       return;
@@ -315,12 +431,26 @@ class _ItemGesturesState extends State<ItemGestures> {
   void _up(PointerUpEvent e) {
     if (_pending && !_dragged) ctl.click(widget.item, on: widget.pane);
     _pending = false;
+    if (!mounted) return; // dragged into another folder
+    final size = context.size;
+    if (ctl.oneClick && _tapped && !_dragged && !_blank && ctl.renaming != widget.item.path && size != null && size.contains(e.localPosition)) ctl.open(widget.item, on: widget.pane);
+    _tapped = false;
   }
 
   List<String> get _paths => widget.pane.sel.contains(widget.item.path) ? widget.pane.selected.map((i) => i.path).toList() : [widget.item.path];
 
-  /// Hands the drag to the system, so the files can go to other windows too.
+  /// Holding files over a folder opens it, to drop them further inside.
+  void _springOpen() {
+    _spring?.cancel();
+    _spring = Timer(const Duration(milliseconds: 1000), () {
+      if (mounted) ctl.go(Loc.dir(widget.item.path), on: widget.pane);
+    });
+  }
+
+  /// Hands the drag to the system, so the files can go to other windows too. True as well when
+  /// this isn't a drag of files at all, but a box being drawn.
   bool _dragOut() {
+    if (_blank) return true;
     final paths = _paths;
     if (!SystemDrag.instance.available || !widget.host.canDragOut(paths)) return false;
     _dragged = true;
@@ -345,8 +475,16 @@ class _ItemGesturesState extends State<ItemGestures> {
     Widget w = it.isDir && !trash
         ? FmDropTarget(
             dir: it.path,
-            accepts: (d) => !d.paths.contains(it.path) && d.paths.every((x) => !p.equals(p.dirname(x), it.path) && !p.isWithin(x, it.path)),
-            onDrop: (d) => widget.host.dropPaths(d.paths, it.path),
+            accepts: (d) {
+              if (d.paths.contains(it.path) || d.paths.any((x) => p.isWithin(x, it.path))) return false;
+              if (it.archive == null) _springOpen();
+              return d.paths.every((x) => !p.equals(p.dirname(x), it.path));
+            },
+            onLeave: () => _spring?.cancel(),
+            onDrop: (d) {
+              _spring?.cancel();
+              widget.host.dropPaths(d.paths, it.path);
+            },
             builder: (context, dropping) => body(dropping),
           )
         : body(false);
@@ -392,7 +530,38 @@ class _MouseDraggable extends Draggable<FmDrag> {
   const _MouseDraggable({required this.dragOut, required super.data, required super.feedback, required super.child, super.childWhenDragging, super.dragAnchorStrategy, super.onDragStarted});
   @override
   MultiDragGestureRecognizer createRecognizer(GestureMultiDragStartCallback onStart) =>
-      ImmediateMultiDragGestureRecognizer(supportedDevices: const {PointerDeviceKind.mouse, PointerDeviceKind.stylus, PointerDeviceKind.trackpad})..onStart = (at) => dragOut() ? null : onStart(at);
+      _MoveToDrag(supportedDevices: const {PointerDeviceKind.mouse, PointerDeviceKind.stylus, PointerDeviceKind.trackpad})..onStart = (at) => dragOut() ? null : onStart(at);
+}
+
+/// Starts a drag once the pointer moved a little. Flutter's own starts one with the press when
+/// nothing else wants it, so a plain click would count as a drag.
+class _MoveToDrag extends MultiDragGestureRecognizer {
+  _MoveToDrag({super.supportedDevices}) : super(debugOwner: null);
+  @override
+  MultiDragPointerState createNewPointerState(PointerDownEvent event) => _MoveToDragState(event.position, event.kind, gestureSettings);
+  @override
+  String get debugDescription => 'move to drag';
+}
+
+class _MoveToDragState extends MultiDragPointerState {
+  _MoveToDragState(super.initialPosition, super.kind, super.gestureSettings);
+  GestureMultiDragStartCallback? _start;
+
+  bool get _moved => pendingDelta!.distance > 4;
+
+  @override
+  void checkForResolutionAfterMove() {
+    if (!_moved) return;
+    final f = _start;
+    if (f == null) return resolve(GestureDisposition.accepted);
+    _start = null;
+    f(initialPosition);
+  }
+
+  @override
+  void accepted(GestureMultiDragStartCallback starter) {
+    _moved ? starter(initialPosition) : _start = starter;
+  }
 }
 
 /// The tick box in front of a row while picking.
@@ -551,8 +720,58 @@ class _RenameFieldState extends State<RenameField> {
   }
 }
 
+/// How wide a name is drawn.
+double _nameWidth(BuildContext context, String name, double size) {
+  final tp = TextPainter(
+    text: TextSpan(text: name, style: DefaultTextStyle.of(context).style.merge(TextStyle(fontSize: size))),
+    textScaler: MediaQuery.textScalerOf(context),
+    textDirection: TextDirection.ltr,
+    maxLines: 1,
+  )..layout();
+  final w = tp.width;
+  tp.dispose();
+  return w;
+}
+
+/// A heading among grouped files.
+class _GroupHead extends StatelessWidget {
+  final String text;
+  final int count;
+  const _GroupHead(this.text, this.count);
+  @override
+  Widget build(BuildContext context) {
+    final c = context.fm;
+    return Semantics(
+      header: true,
+      child: Container(
+        alignment: Alignment.bottomLeft,
+        padding: const EdgeInsets.fromLTRB(12, 0, 12, 4),
+        child: Text.rich(
+          TextSpan(
+            text: text,
+            children: [TextSpan(text: '  $count', style: TextStyle(color: c.faint, fontWeight: FontWeight.w400))],
+          ),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: c.mut),
+        ),
+      ),
+    );
+  }
+}
+
+/// How many items the group that starts at [i] has.
+int _groupSize(PaneState pane, int i) => (i + 1 < pane.groups.length ? pane.groups[i + 1].$2 : pane.visible.length) - pane.groups[i].$2;
+
+/// Where a file found by a search is, seen from where the search started.
+String _foundIn(FmController ctl, PaneState pane, FsItem it) {
+  final from = pane.everywhere ? ctl.home : pane.loc.path ?? '', dir = p.dirname(it.path);
+  return p.equals(from, dir) ? 'Here' : p.relative(dir, from: from);
+}
+
 String sizeCell(FmHost host, FsItem it) {
   if (!it.isDir) return fileSize(it.size);
+  if (host.ctl.sizeOf(it) case final b?) return fileSize(b);
   final n = host.folderCount(it);
   return n == null ? '—' : (n == 1 ? '1 item' : '$n items');
 }
@@ -597,10 +816,31 @@ class _DetailsListState extends State<_DetailsList> {
     return LayoutBuilder(
       builder: (context, box) {
         final cols = DetailCols.forWidth(box.maxWidth, status: host.statusColumn, compact: big, text: context.tall(1), off: host.columnsOff);
+        // Headings take a row of their own.
+        final heads = {for (final (i, g) in pane.groups.indexed) g.$2 + i: i};
+        int rowOf(int item) {
+          var n = 0;
+          while (n < pane.groups.length && pane.groups[n].$2 <= item) {
+            n++;
+          }
+          return item + n;
+        }
+
+        final items = [for (var r = 0, i = 0; r < pane.visible.length + heads.length; r++) heads.containsKey(r) ? -1 : i++];
+        pane
+          ..stepY = 1
+          ..stepX = 0
+          ..rectOf = (i) => Rect.fromLTWH(4, 2 + rowOf(i) * rowH, box.maxWidth - 8, rowH);
+        final found = pane.found != null;
         Widget head(String label, SortKey? k, {double? w, bool flex = false}) {
-          final on = k != null && ctl.sortKey == k;
+          final on = k != null && pane.look.sort == k;
           final cell = InkWell(
-            onTap: k == null ? null : () => ctl.sortBy(k),
+            onTap: k == null
+                ? null
+                : () {
+                    ctl.activate(pane);
+                    ctl.sortBy(k);
+                  },
             hoverColor: c.hover,
             child: Container(
               height: context.tall(28),
@@ -617,7 +857,7 @@ class _DetailsListState extends State<_DetailsList> {
                       style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w500, color: on ? c.ink : c.mut),
                     ),
                   ),
-                  if (on) Icon(ctl.sortAsc ? Icons.arrow_upward_rounded : Icons.arrow_downward_rounded, size: 13, color: c.mut),
+                  if (on) Icon(pane.look.asc ? Icons.arrow_upward_rounded : Icons.arrow_downward_rounded, size: 13, color: c.mut),
                 ],
               ),
             ),
@@ -637,7 +877,7 @@ class _DetailsListState extends State<_DetailsList> {
               if (cols.status > 0) head('Status', null, w: cols.status),
               if (cols.date > 0) head(trash ? 'Date deleted' : 'Date modified', SortKey.date, w: cols.date),
               if (cols.size > 0) head('Size', SortKey.size, w: cols.size),
-              if (cols.kind > 0) head(trash ? 'From' : 'Kind', SortKey.kind, w: cols.kind),
+              if (cols.kind > 0) head(trash ? 'From' : found ? 'Folder' : 'Kind', SortKey.kind, w: cols.kind),
             ],
           ),
         );
@@ -654,15 +894,17 @@ class _DetailsListState extends State<_DetailsList> {
                     controller: pane.scroll,
                     padding: const EdgeInsets.only(top: 2, bottom: 40),
                     itemExtent: rowH,
-                    itemCount: pane.visible.length,
-                    itemBuilder: (context, i) {
-                      final it = pane.visible[i];
+                    itemCount: items.length,
+                    itemBuilder: (context, r) {
+                      if (heads[r] case final g?) return _GroupHead(pane.groups[g].$1, _groupSize(pane, g));
+                      final it = pane.visible[items[r]];
                       final sel = pane.sel.contains(it.path);
                       return ItemGestures(
                         key: ValueKey(it.path),
                         host: host,
                         pane: pane,
                         item: it,
+                        blank: (at) => at.dx > 4 + 8 + (big ? 24 : 18) + 8 + _nameWidth(context, trash ? pane.trash[it.path]?.name ?? it.name : it.name, big ? 14 : 13) + 10,
                         builder: (context, dropping) {
                           final onSel = sel && active;
                           final ink = sel ? c.selInk(active) : c.ink, mut = sel ? c.selMut(active) : c.mut;
@@ -727,7 +969,7 @@ class _DetailsListState extends State<_DetailsList> {
                                       ),
                                     if (cols.date > 0) cell(rec == null && it.modified.year < 1971 ? '' : fileDate(rec?.deletedAt ?? it.modified), cols.date),
                                     if (cols.size > 0) cell(sizeCell(host, it), cols.size),
-                                    if (cols.kind > 0) cell(rec != null ? p.dirname(rec.originalPath) : kindText(it.name, dir: it.isDir), cols.kind),
+                                    if (cols.kind > 0) cell(rec != null ? p.dirname(rec.originalPath) : found ? _foundIn(ctl, pane, it) : kindText(it.name, dir: it.isDir), cols.kind),
                                   ],
                                 ),
                               ),
@@ -801,7 +1043,11 @@ class _ListView extends StatelessWidget {
         builder: (context, box) {
           final perCol = math.max(1, ((box.maxHeight - 16) / rowH).floor());
           final cols = (pane.visible.length / perCol).ceil();
-          ctl.gridColumns = 1;
+          final colW = math.min(context.tall(240), box.maxWidth - 16);
+          pane
+            ..stepY = 1
+            ..stepX = perCol
+            ..rectOf = (i) => Rect.fromLTWH(8 + (i ~/ perCol) * colW, 8 + (i % perCol) * rowH, colW - 6, rowH);
           return Scrollbar(
             controller: pane.scroll,
             child: ListView.builder(
@@ -809,8 +1055,8 @@ class _ListView extends StatelessWidget {
               scrollDirection: Axis.horizontal,
               padding: const EdgeInsets.all(8),
               itemCount: cols,
+              itemExtent: colW,
               itemBuilder: (context, col) => SizedBox(
-                width: math.min(context.tall(240), box.maxWidth - 16),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -822,6 +1068,7 @@ class _ListView extends StatelessWidget {
                           host: host,
                           pane: pane,
                           item: pane.visible[i],
+                          blank: (at) => at.dx > 8 + 18 + 8 + _nameWidth(context, pane.visible[i].name, 13) + 10,
                           builder: (context, dropping) {
                             final it = pane.visible[i];
                             final sel = pane.sel.contains(it.path);
@@ -874,26 +1121,36 @@ class _IconsView extends StatelessWidget {
     final c = context.fm;
     final cell = ctl.iconSize;
     final cut = ctl.clip?.cut == true ? ctl.clip!.paths.toSet() : const <String>{};
+    final headH = context.tall(34);
     return _Background(
       host: host,
       pane: pane,
       child: LayoutBuilder(
         builder: (context, box) {
-          final ext = cell + 28;
-          ctl.gridColumns = math.max(1, ((box.maxWidth - 16) / (ext + 4)).ceil());
-          return Scrollbar(
-            controller: pane.scroll,
-            child: GridView.builder(
-              controller: pane.scroll,
-              padding: const EdgeInsets.fromLTRB(8, 8, 8, 40),
-              gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
-                maxCrossAxisExtent: ext,
-                mainAxisExtent: cell * .84 + 20 + context.tall(54),
-                crossAxisSpacing: 4,
-                mainAxisSpacing: 4,
-              ),
-              itemCount: pane.visible.length,
-              itemBuilder: (context, i) {
+          final ext = cell + 28, cols = math.max(1, ((box.maxWidth - 16) / (ext + 4)).ceil());
+          final tileH = cell * .84 + 20 + context.tall(54), tileW = (box.maxWidth - 16 - (cols - 1) * 4) / cols;
+          final groups = pane.groups.isEmpty ? [('', 0)] : pane.groups, headed = pane.groups.isNotEmpty;
+          int count(int g) => headed ? _groupSize(pane, g) : pane.visible.length;
+          // Where each group's icons start.
+          final tops = <double>[];
+          var y = 8.0;
+          for (var g = 0; g < groups.length; g++) {
+            if (headed) y += headH;
+            tops.add(y);
+            y += (count(g) / cols).ceil() * (tileH + 4);
+          }
+          pane
+            ..stepY = cols
+            ..stepX = 1
+            ..rectOf = (i) {
+              var g = groups.length - 1;
+              while (g > 0 && groups[g].$2 > i) {
+                g--;
+              }
+              final n = i - groups[g].$2;
+              return Rect.fromLTWH(8 + (n % cols) * (tileW + 4), tops[g] + (n ~/ cols) * (tileH + 4), tileW, tileH);
+            };
+          Widget tile(BuildContext context, int i) {
                 final it = pane.visible[i];
                 final sel = pane.sel.contains(it.path);
                 return ItemGestures(
@@ -901,6 +1158,7 @@ class _IconsView extends StatelessWidget {
                   host: host,
                   pane: pane,
                   item: it,
+                  blank: (at) => at.dy < cell * .84 + 10 && (at.dx - tileW / 2).abs() > cell / 2,
                   builder: (context, dropping) => Opacity(
                     opacity: cut.contains(it.path) ? .45 : 1,
                     child: _Hover(
@@ -958,7 +1216,27 @@ class _IconsView extends StatelessWidget {
                     ),
                   ),
                 );
-              },
+          }
+
+          return Scrollbar(
+            controller: pane.scroll,
+            child: CustomScrollView(
+              controller: pane.scroll,
+              slivers: [
+                const SliverPadding(padding: EdgeInsets.only(top: 8)),
+                for (final (g, (title, from)) in groups.indexed) ...[
+                  if (headed) SliverToBoxAdapter(child: SizedBox(height: headH, child: _GroupHead(title, count(g)))),
+                  SliverPadding(
+                    padding: const EdgeInsets.fromLTRB(8, 0, 8, 4),
+                    sliver: SliverGrid.builder(
+                      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: cols, mainAxisExtent: tileH, crossAxisSpacing: 4, mainAxisSpacing: 4),
+                      itemCount: count(g),
+                      itemBuilder: (context, i) => tile(context, from + i),
+                    ),
+                  ),
+                ],
+                const SliverPadding(padding: EdgeInsets.only(bottom: 32)),
+              ],
             ),
           );
         },
@@ -1013,7 +1291,7 @@ class _ColumnsView extends StatelessWidget {
     final c = context.fm;
     final rowH = rowHeight(context);
     final here = pane.loc.isDir ? pane.loc.path : null;
-    if (here == null) return _DetailsList(host: host, pane: pane, active: active);
+    if (here == null || pane.found != null) return _DetailsList(host: host, pane: pane, active: active);
     final top = p.isWithin(ctl.home, here) || p.equals(ctl.home, here)
         ? ctl.home
         : p.rootPrefix(here).isEmpty
@@ -1023,6 +1301,10 @@ class _ColumnsView extends StatelessWidget {
     while (!p.equals(chain.first, top) && p.dirname(chain.first) != chain.first) {
       chain.insert(0, p.dirname(chain.first));
     }
+    pane
+      ..stepY = 1
+      ..stepX = 0
+      ..rectOf = (i) => Rect.fromLTWH(4, 4 + i * rowH, 212, rowH);
     final sel = pane.selected;
     final preview = sel.length == 1 && !sel.first.isDir ? sel.first : null;
     Widget row(FsItem it, {required bool onPath, required bool selected, required VoidCallback onTap}) => Container(
@@ -1166,9 +1448,11 @@ class _GalleryView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.fm;
-    final ctl = host.ctl;
     final cur = pane.focused ?? (pane.selected.isNotEmpty ? pane.selected.first : pane.visible.first);
-    ctl.gridColumns = 1;
+    pane
+      ..stepY = 1
+      ..stepX = 1
+      ..rectOf = (i) => Rect.fromLTWH(12 + i * 80, 8, 76, 90);
     return _Background(
       host: host,
       pane: pane,

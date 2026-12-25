@@ -3,6 +3,8 @@ import 'dart:io';
 
 import 'package:fluidtransfer/app.dart';
 import 'package:fluidtransfer/files/apps.dart';
+import 'package:fluidtransfer/files/clipboard.dart';
+import 'package:fluidtransfer/files/item.dart';
 import 'package:fluidtransfer/files/status.dart';
 import 'package:fluidtransfer/ui/files/controller.dart';
 import 'package:fluidtransfer/ui/files/fm_drag.dart';
@@ -37,6 +39,8 @@ void main() {
   Future<void> open(WidgetTester t, {Size size = const Size(1400, 860), EncryptionService encryption = const NoEncryption(), BackupScope Function()? backup}) => openFiles(t, h, size: size, encryption: encryption, backup: backup);
 
   Finder row(String name) => find.descendant(of: find.byType(ItemGestures), matching: find.text(name));
+  /// Where a mouse picks a file up: on its name, not beside it.
+  Offset grab(WidgetTester t, String name) => t.getRect(row(name)).centerLeft + const Offset(12, 0);
   Finder place(String name) => find.descendant(of: find.byType(FmSidebar), matching: find.text(name));
   Finder menu(String name) => find.descendant(of: find.byKey(const ValueKey('fm-menu')), matching: find.text(name));
 
@@ -184,7 +188,7 @@ void main() {
 
   testWidgets('dragging a file onto a folder moves it', (t) async {
     await open(t);
-    final from = t.getCenter(row('Budget 2025.xlsx'));
+    final from = grab(t, 'Budget 2025.xlsx');
     final to = t.getCenter(row('Documents'));
     final g = await t.startGesture(from, kind: PointerDeviceKind.mouse);
     await g.moveBy(const Offset(0, 20));
@@ -194,6 +198,346 @@ void main() {
     await g.up();
     await until(t, () => File(p.join(docs, 'Budget 2025.xlsx')).existsSync());
     expect(File(h.at('Budget 2025.xlsx')).existsSync(), isFalse);
+    await finish(t);
+  });
+
+  testWidgets('dragging beside the names draws a box that selects; Ctrl adds to it', (t) async {
+    await open(t);
+    final ctl = fm(t).ctl;
+    Future<void> box(String from, String to) async {
+      final g = await t.startGesture(t.getRect(row(from)).centerRight, kind: PointerDeviceKind.mouse);
+      await g.moveTo(t.getRect(row(to)).center);
+      await t.pump();
+      expect(find.byKey(const ValueKey('fm-band')), findsOneWidget);
+      await g.up();
+      await t.pump(const Duration(milliseconds: 350));
+      expect(find.byKey(const ValueKey('fm-band')), findsNothing);
+    }
+
+    await box('Holiday photos.zip', 'Notes.txt');
+    expect(ctl.selection.map(p.basename), ['Holiday photos.zip', 'Lease agreement.pdf', 'Notes.txt']);
+    await t.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await box('Song.mp3', 'Trip.jpg');
+    await t.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    expect(ctl.selection.length, 5);
+    ctl.setView(ViewMode.icons);
+    await idle(t);
+    final g = await t.startGesture(t.getBottomRight(find.byType(FilesView)) - const Offset(5, 5), kind: PointerDeviceKind.mouse);
+    await g.moveTo(t.getTopLeft(find.byType(FilesView)) + const Offset(2, 2));
+    await t.pump();
+    await g.up();
+    expect(ctl.selection.length, 11);
+    expect(File(h.at('Notes.txt')).existsSync(), isTrue, reason: 'nothing was moved');
+    await finish(t);
+  });
+
+  testWidgets('the list follows the arrow keys, Page Down and typed names', (t) async {
+    for (var i = 0; i < 120; i++) {
+      File(h.at('file ${i.toString().padLeft(3, '0')}.txt')).writeAsStringSync('$i');
+    }
+    await open(t);
+    final ctl = fm(t).ctl;
+    void visible() {
+      final list = t.getRect(find.byType(FilesView)), at = t.getRect(row(p.basename(ctl.selection.single)));
+      expect(list.contains(at.center), isTrue, reason: '${ctl.selection.single} at $at in $list');
+    }
+
+    for (final v in [ViewMode.details, ViewMode.icons, ViewMode.list, ViewMode.columns]) {
+      ctl.setView(v);
+      await idle(t);
+      await key(t, LogicalKeyboardKey.end);
+      await t.pump();
+      visible();
+      await key(t, LogicalKeyboardKey.home);
+      await key(t, LogicalKeyboardKey.pageDown);
+      await key(t, LogicalKeyboardKey.pageDown);
+      await t.pump();
+      visible();
+      await key(t, LogicalKeyboardKey.pageUp);
+      await t.pump();
+      visible();
+    }
+    await key(t, LogicalKeyboardKey.keyT);
+    await t.pump();
+    expect(ctl.selection.map(p.basename), ['Trip.jpg']);
+    visible();
+    await finish(t);
+  });
+
+  testWidgets('Quick Look shows the file, the arrows go on, Space closes it', (t) async {
+    File(h.at('Notes.txt')).writeAsStringSync('Remember the milk');
+    await open(t);
+    final ctl = fm(t).ctl;
+    await click(t, row('Notes.txt'));
+    await key(t, LogicalKeyboardKey.space);
+    await idle(t);
+    expect(find.text('Remember the milk'), findsOneWidget);
+    await key(t, LogicalKeyboardKey.arrowDown);
+    await idle(t);
+    expect(find.text('Remember the milk'), findsNothing);
+    expect(ctl.selection.map(p.basename), ['Song.mp3']);
+    await key(t, LogicalKeyboardKey.space);
+    await idle(t);
+    expect(find.byKey(const ValueKey('quick-look')), findsNothing);
+    ctl.selectPaths([docs]);
+    await key(t, LogicalKeyboardKey.space);
+    await idle(t);
+    expect(find.text('Letter.pdf'), findsOneWidget, reason: 'what is in a folder');
+    await key(t, LogicalKeyboardKey.space);
+    await idle(t);
+    await finish(t);
+  });
+
+  testWidgets('F2 with several files renames them all, after a look at the names', (t) async {
+    await open(t);
+    fm(t).ctl.selectPaths([h.at('Notes.txt'), h.at('Trip.jpg')]);
+    await key(t, LogicalKeyboardKey.f2);
+    await idle(t);
+    await t.enterText(find.widgetWithText(TextField, '{name}'), 'Summer {n}');
+    await t.pump();
+    expect(find.text('Summer 02.jpg'), findsOneWidget);
+    await t.tap(find.text('Rename').last);
+    await until(t, () => File(h.at('Summer 02.jpg')).existsSync() && File(h.at('Summer 01.txt')).existsSync());
+    fm(t).ctl.undo();
+    await until(t, () => File(h.at('Notes.txt')).existsSync() && File(h.at('Trip.jpg')).existsSync());
+    fm(t).ctl.redo();
+    await until(t, () => File(h.at('Summer 01.txt')).existsSync());
+    await finish(t);
+  });
+
+  testWidgets('Shift+Delete asks, and then doesn’t use the Trash', (t) async {
+    await open(t);
+    await click(t, row('Trip.jpg'));
+    await key(t, LogicalKeyboardKey.delete, shift: true);
+    await idle(t);
+    expect(File(h.at('Trip.jpg')).existsSync(), isTrue);
+    await t.tap(find.text('Delete'));
+    await until(t, () => !File(h.at('Trip.jpg')).existsSync());
+    expect(fm(t).ctl.trashCount, 0);
+    await finish(t);
+  });
+
+  testWidgets('copy and paste go through the system’s clipboard, both ways', (t) async {
+    final board = _FakeClipboard();
+    final was = FileClipboard.instance;
+    FileClipboard.instance = board;
+    addTearDown(() => FileClipboard.instance = was);
+    await open(t);
+    final ctl = fm(t).ctl;
+    await click(t, row('Notes.txt'));
+    await key(t, LogicalKeyboardKey.keyX, ctrl: true);
+    await idle(t);
+    expect(board.now!.paths, [h.at('Notes.txt')]);
+    expect(board.now!.cut, isTrue);
+    // Another app copies something else: that's what gets pasted.
+    final other = File(p.join(h.root.path, 'other.txt'))..writeAsStringSync('hi');
+    board.now = (paths: [other.path], cut: false);
+    ctl.go(Loc.dir(docs));
+    await idle(t);
+    await key(t, LogicalKeyboardKey.keyV, ctrl: true);
+    await until(t, () => File(p.join(docs, 'other.txt')).existsSync());
+    expect(other.existsSync(), isTrue);
+    expect(File(h.at('Notes.txt')).existsSync(), isTrue, reason: 'the old cut is forgotten');
+    // Cut there, pasted here: moved, and only once.
+    board.now = (paths: [other.path], cut: true);
+    ctl.go(Loc.dir(h.at('Music')));
+    await idle(t);
+    await key(t, LogicalKeyboardKey.keyV, ctrl: true);
+    await until(t, () => !other.existsSync());
+    expect(board.now!.paths, isEmpty);
+    // Text was copied since: nothing to paste.
+    await key(t, LogicalKeyboardKey.keyV, ctrl: true);
+    await idle(t);
+    expect(find.text('There are no files to paste.'), findsOneWidget);
+    await finish(t);
+  });
+
+  testWidgets('two folders with the same name can be merged', (t) async {
+    File(h.at('Pictures/Documents/New.pdf'))
+      ..createSync(recursive: true)
+      ..writeAsStringSync('x');
+    await open(t);
+    fm(t).ctl.transfer([h.at('Pictures/Documents')], home, move: false);
+    await idle(t);
+    await t.tap(find.text('Merge'));
+    await until(t, () => File(p.join(docs, 'New.pdf')).existsSync());
+    expect(File(p.join(docs, 'Letter.pdf')).existsSync(), isTrue);
+    await finish(t);
+  });
+
+  testWidgets('a middle click opens a folder in a tab behind; the mouse’s Back goes back', (t) async {
+    await open(t);
+    final ctl = fm(t).ctl;
+    await click(t, row('Documents'), buttons: kMiddleMouseButton);
+    await idle(t);
+    expect(ctl.tabs.length, 2);
+    expect(ctl.tab, 0);
+    expect(ctl.tabs[1].pane.loc, Loc.dir(docs));
+    ctl.go(Loc.dir(docs));
+    await idle(t);
+    await click(t, find.byType(FilesView).first, buttons: kBackMouseButton);
+    await idle(t);
+    expect(ctl.pane.loc, Loc.dir(home));
+    await click(t, find.byType(FilesView).first, buttons: kForwardMouseButton);
+    await idle(t);
+    expect(ctl.pane.loc, Loc.dir(docs));
+    await finish(t);
+  });
+
+  testWidgets('folders pinned to Favourites stay in the sidebar', (t) async {
+    await open(t);
+    final ctl = fm(t).ctl;
+    expect(place('Projects'), findsNothing);
+    ctl.pin([h.at('Projects'), h.at('Notes.txt')]);
+    await idle(t);
+    expect(place('Projects'), findsOneWidget);
+    expect(engine.settings.fm['pins'], [h.at('Projects')], reason: 'only folders');
+    await click(t, place('Projects'), buttons: kSecondaryMouseButton);
+    await idle(t);
+    await t.tap(menu('Remove from Favourites'));
+    await idle(t);
+    expect(place('Projects'), findsNothing);
+    await finish(t);
+  });
+
+  testWidgets('search looks in subfolders and in text, with filters', (t) async {
+    File(h.at('Projects/plan.md')).writeAsStringSync('The secret word is BANANA.');
+    File(h.at('Projects/banana.jpg')).writeAsBytesSync([1, 2, 3]);
+    await open(t);
+    final ctl = fm(t).ctl;
+    await t.enterText(find.byKey(const ValueKey('search-field')), 'banana');
+    await idle(t);
+    expect(ctl.pane.visible, isEmpty);
+    await t.tap(find.text('Subfolders too'));
+    await until(t, () => ctl.pane.found != null && !ctl.pane.searching);
+    expect(ctl.pane.visible.map((i) => i.name), ['banana.jpg']);
+    expect(find.text('Folder'), findsWidgets, reason: 'a column that says where it is');
+    await t.tap(find.text('In the text of files'));
+    await until(t, () => ctl.pane.visible.length == 2 && !ctl.pane.searching);
+    await t.tap(find.text('Any kind ▾'));
+    await idle(t);
+    await t.tap(menu('Images'));
+    await until(t, () => ctl.pane.visible.length == 1 && !ctl.pane.searching);
+    ctl.clearSearch();
+    await idle(t);
+    expect(ctl.pane.visible.length, 11);
+    await finish(t);
+  });
+
+  testWidgets('Group by puts headings in Details and Icons', (t) async {
+    await open(t);
+    final ctl = fm(t).ctl;
+    ctl.setGroup(GroupKey.kind);
+    await idle(t);
+    for (final v in [ViewMode.details, ViewMode.icons]) {
+      ctl.setView(v);
+      await idle(t);
+      expect(ctl.pane.groups.map((g) => g.$1), ['Folders', 'Archive', 'Audio', 'Image', 'PDF document', 'Spreadsheet', 'Text']);
+      expect(find.textContaining('Folders  5', findRichText: true), findsOneWidget, reason: v.name);
+      // The boxes the keys and the mouse go by are where the items are drawn.
+      final view = t.getRect(find.byType(FilesView)), i = ctl.pane.visible.indexWhere((x) => x.name == 'Music');
+      final at = ctl.pane.rectOf!(i).shift(view.topLeft + Offset(0, v == ViewMode.details ? 28 : 0));
+      expect(at.contains(t.getCenter(row('Music'))), isTrue, reason: '${v.name}: $at');
+    }
+    await finish(t);
+  });
+
+  testWidgets('a folder can keep a view of its own; tabs come back', (t) async {
+    await open(t);
+    final ctl = fm(t).ctl;
+    ctl.go(Loc.dir(docs));
+    await idle(t);
+    ctl
+      ..toggleOwnLook()
+      ..setView(ViewMode.icons);
+    ctl.go(Loc.dir(home));
+    await idle(t);
+    expect(ctl.view, ViewMode.details);
+    ctl.go(Loc.dir(docs));
+    await idle(t);
+    expect(ctl.view, ViewMode.icons);
+    ctl.newTab(const Loc.trash());
+    await t.pump(const Duration(seconds: 1));
+    final again = FmController(ops: fm(t).ops, prefs: Map.of(engine.settings.fm), home: home);
+    expect(again.tabs.map((x) => x.pane.loc), [Loc.dir(docs), const Loc.trash()]);
+    expect(again.tab, 1);
+    expect(again.tabs.first.pane.look.view, ViewMode.icons);
+    again.dispose();
+    await idle(t); // the settings are being written
+    await finish(t);
+  });
+
+  testWidgets('folder sizes show in the Size column and sort', (t) async {
+    await open(t);
+    final ctl = fm(t).ctl..toggleFolderSizes();
+    await until(t, () => ctl.pane.visible.where((i) => i.isDir).every((i) => ctl.sizeOf(i) != null));
+    expect(ctl.sizeOf(ctl.pane.visible.firstWhere((i) => i.name == 'Documents')), 20 << 10);
+    ctl.sortBy(SortKey.size, ascending: false);
+    expect(ctl.pane.visible.first.name, 'Documents');
+    await idle(t); // the settings are being written
+    await finish(t);
+  });
+
+  testWidgets('the path bar suggests folders', (t) async {
+    await open(t);
+    await key(t, LogicalKeyboardKey.keyL, ctrl: true);
+    await idle(t);
+    await t.enterText(find.byKey(const ValueKey('path-field')), p.join(home, 'do'));
+    await idle(t);
+    expect(find.descendant(of: find.byKey(const ValueKey('path-options')), matching: find.byType(Text)), findsNWidgets(2));
+    await t.tap(find.text(docs));
+    await idle(t);
+    expect(fm(t).ctl.pane.loc, Loc.dir(docs));
+    await finish(t);
+  });
+
+  testWidgets('Ctrl+K finds commands, places and files', (t) async {
+    await open(t);
+    Future<void> find_(String q) async {
+      await key(t, LogicalKeyboardKey.keyK, ctrl: true);
+      await idle(t);
+      await t.enterText(find.descendant(of: find.byKey(const ValueKey('fm-palette')), matching: find.byType(TextField)), q);
+      await t.pump(const Duration(milliseconds: 250));
+      await idle(t);
+    }
+
+    await find_('split');
+    await t.testTextInput.receiveAction(TextInputAction.done);
+    await idle(t);
+    expect(fm(t).ctl.split, isTrue);
+    await find_('letter');
+    await t.tap(find.text('Letter.pdf'));
+    await idle(t);
+    expect(fm(t).ctl.pane.loc, Loc.dir(docs));
+    expect(fm(t).ctl.selection.map(p.basename), ['Letter.pdf']);
+    await finish(t);
+  });
+
+  testWidgets('one click opens when Settings say so', (t) async {
+    engine.settings.fm['oneClick'] = true;
+    await open(t);
+    await click(t, row('Documents'), ctrl: true);
+    expect(fm(t).ctl.pane.loc, Loc.dir(home));
+    final g = await t.startGesture(grab(t, 'Documents'), kind: PointerDeviceKind.mouse);
+    await g.up();
+    await idle(t);
+    expect(fm(t).ctl.pane.loc, Loc.dir(docs));
+    await finish(t);
+  });
+
+  testWidgets('holding files over a folder opens it', (t) async {
+    await open(t);
+    final g = await t.startGesture(grab(t, 'Notes.txt'), kind: PointerDeviceKind.mouse);
+    await g.moveBy(const Offset(0, 20));
+    await t.pump();
+    await g.moveTo(t.getCenter(row('Documents')));
+    await t.pump(const Duration(milliseconds: 1100));
+    await idle(t);
+    expect(fm(t).ctl.pane.loc, Loc.dir(docs));
+    await g.moveTo(t.getCenter(find.byType(FilesView)));
+    await t.pump();
+    await g.up();
+    await until(t, () => File(p.join(docs, 'Notes.txt')).existsSync());
     await finish(t);
   });
 
@@ -243,7 +587,7 @@ void main() {
     });
     await open(t);
     await t.pump();
-    final g = await t.startGesture(t.getCenter(row('Budget 2025.xlsx')), kind: PointerDeviceKind.mouse);
+    final g = await t.startGesture(grab(t, 'Budget 2025.xlsx'), kind: PointerDeviceKind.mouse);
     await g.moveBy(const Offset(0, 20));
     await g.up();
     await t.pump();
@@ -529,6 +873,20 @@ void main() {
     expect(place('Nearby'), findsNothing, reason: 'gone from the sidebar');
     await finish(t);
   });
+}
+
+class _FakeClipboard extends FileClipboard {
+  ClipFiles? now;
+  @override
+  Future<bool> write(List<String> paths, {required bool cut}) async {
+    now = (paths: paths, cut: cut);
+    return true;
+  }
+
+  @override
+  Future<ClipFiles?> read() async => now;
+  @override
+  Future<void> clear() async => now = (paths: const [], cut: false);
 }
 
 class _FakeLocks implements EncryptionService {

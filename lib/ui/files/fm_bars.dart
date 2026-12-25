@@ -1,14 +1,17 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 
 import '../../files/ops.dart';
+import '../../files/search.dart';
 import '../layout.dart';
 import 'controller.dart';
 import 'fm_drag.dart';
 import 'fm_theme.dart';
+import 'fm_views.dart' show FmFocus;
 import 'fm_widgets.dart';
 
 IconData locIcon(Loc l) => switch (l.kind) {
@@ -226,6 +229,8 @@ class PathBar extends StatefulWidget {
 class _PathBarState extends State<PathBar> {
   final _t = TextEditingController();
   final _focus = FocusNode();
+  String _was = '';
+  List<String> _last = const [];
 
   @override
   void initState() {
@@ -250,6 +255,8 @@ class _PathBarState extends State<PathBar> {
     _t.text = l.isDir ? l.path! : '';
     _t.selection = TextSelection(baseOffset: 0, extentOffset: _t.text.length);
     widget.ctl.editingPath = true;
+    _was = _t.text;
+    _last = const [];
     setState(() {});
     WidgetsBinding.instance.addPostFrameCallback((_) => _focus.requestFocus());
   }
@@ -262,19 +269,86 @@ class _PathBarState extends State<PathBar> {
     if (ctl.editingPath && !_focus.hasFocus && _t.text.isEmpty) WidgetsBinding.instance.addPostFrameCallback((_) => _edit());
     final Widget inner;
     if (ctl.editingPath) {
-      inner = TextField(
-        key: const ValueKey('path-field'),
-        controller: _t,
+      Future<void> submit(String v) async {
+        final files = FmFocus.of(context);
+        final ok = await ctl.goToTyped(v);
+        files?.requestFocus();
+        if (!ok) ctl.say('There’s no folder at “$v”.', error: true);
+        ctl.editingPath = false;
+        _t.clear();
+        if (mounted) setState(() {});
+      }
+
+      inner = RawAutocomplete<String>(
+        textEditingController: _t,
         focusNode: _focus,
-        style: TextStyle(fontSize: 12.5, color: c.ink),
-        decoration: const InputDecoration.collapsed(hintText: null),
-        onSubmitted: (v) async {
-          final ok = await ctl.goToTyped(v);
-          if (!ok) ctl.say('There’s no folder at “$v”.', error: true);
-          ctl.editingPath = false;
-          _t.clear();
-          if (mounted) setState(() {});
-        },
+        // Not for the path that's there already, only for what's typed.
+        optionsBuilder: (v) async => v.text == _was ? const [] : _last = await ctl.suggest(v.text),
+        onSelected: submit,
+        fieldViewBuilder: (context, t, focus, _) => Focus(
+          onKeyEvent: (_, e) {
+            // Tab fills in the first folder, ready to type on.
+            if (e is! KeyDownEvent) return KeyEventResult.ignored;
+            if (e.logicalKey == LogicalKeyboardKey.escape) {
+              FmFocus.of(context)?.requestFocus();
+              return KeyEventResult.handled;
+            }
+            if (e.logicalKey != LogicalKeyboardKey.tab || _last.isEmpty) return KeyEventResult.ignored;
+            final to = '${_last.first}${p.separator}';
+            t.value = TextEditingValue(text: to, selection: TextSelection.collapsed(offset: to.length));
+            return KeyEventResult.handled;
+          },
+          child: TextField(
+            key: const ValueKey('path-field'),
+            controller: t,
+            focusNode: focus,
+            style: TextStyle(fontSize: 12.5, color: c.ink),
+            decoration: const InputDecoration.collapsed(hintText: null),
+            onSubmitted: submit,
+          ),
+        ),
+        optionsViewBuilder: (context, pick, options) => Align(
+          alignment: Alignment.topLeft,
+          child: Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Material(
+              key: const ValueKey('path-options'),
+              color: c.light ? c.bg : c.bar,
+              elevation: 8,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(9),
+                side: BorderSide(color: c.line),
+              ),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 420, maxHeight: 300),
+                child: ListView(
+                  shrinkWrap: true,
+                  padding: const EdgeInsets.all(5),
+                  children: [
+                    for (final o in options)
+                      InkWell(
+                        borderRadius: BorderRadius.circular(6),
+                        onTap: () => pick(o),
+                        child: Container(
+                          height: context.tall(context.fit.compact ? Breakpoints.finger : 30),
+                          padding: const EdgeInsets.symmetric(horizontal: 8),
+                          child: Row(
+                            children: [
+                              Icon(Icons.folder_rounded, size: 16, color: c.folder),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(o, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12.5, color: c.ink)),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
       );
     } else {
       final crumbs = ctl.crumbs(l);
@@ -485,7 +559,12 @@ class SearchScope extends StatelessWidget {
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 FmChip('This folder', on: !pn.deep, onTap: () => ctl.setDeep(false)),
-                if (pn.loc.isDir) FmChip('Subfolders too', on: pn.deep, onTap: () => ctl.setDeep(true)),
+                if (pn.loc.isDir) FmChip('Subfolders too', on: pn.deep && !pn.everywhere, onTap: () => ctl.setDeep(true)),
+                FmChip('Everywhere', on: pn.everywhere, onTap: () => ctl.setSearch(deep: true, everywhere: true)),
+                if (pn.deep) FmChip('In the text of files', on: pn.inFiles, onTap: () => ctl.setSearch(inFiles: !pn.inFiles)),
+                _Pick('Kind', FindKind.values, pn.filter.kind, (k) => k.label, (k) => ctl.setSearch(filter: pn.filter.copyWith(kind: k))),
+                _Pick('Date', FindDate.values, pn.filter.date, (k) => k.label, (k) => ctl.setSearch(filter: pn.filter.copyWith(date: k))),
+                _Pick('Size', FindSize.values, pn.filter.size, (k) => k.label, (k) => ctl.setSearch(filter: pn.filter.copyWith(size: k))),
                 if (pn.searching) SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2, color: c.acc)),
               ],
             ),
@@ -496,6 +575,25 @@ class SearchScope extends StatelessWidget {
       ),
     );
   }
+}
+
+/// A filter that opens a menu; the first choice means "any".
+class _Pick<T> extends StatelessWidget {
+  final String name;
+  final List<T> all;
+  final T now;
+  final String Function(T v) label;
+  final void Function(T v) onPick;
+  const _Pick(this.name, this.all, this.now, this.label, this.onPick);
+  @override
+  Widget build(BuildContext context) => FmChip(
+    '${label(now)} ▾',
+    on: now != all.first,
+    onTap: () {
+      final box = context.findRenderObject() as RenderBox;
+      showFmMenu(context, box.localToGlobal(Offset(0, box.size.height + 4)), [for (final v in all) MenuSpec(label(v), checked: v == now, onTap: () => onPick(v))]);
+    },
+  );
 }
 
 // ------------------------------------------------------------------ status bar, toast, copy queue
@@ -644,7 +742,9 @@ class JobsView extends StatelessWidget {
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    j.paused ? 'Paused' : '${fileSizeShort(j.done)} of ${fileSizeShort(j.total)}${j.current.isEmpty ? '' : ' · ${j.current}'}',
+                    j.paused
+                        ? 'Paused'
+                        : ['${fileSizeShort(j.done)} of ${fileSizeShort(j.total)}', if (j.speed > 0) '${fileSizeShort(j.speed.round())}/s', if (j.left case final t?) timeLeft(t) else if (j.current.isNotEmpty) j.current].join(' · '),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(fontSize: 11.5, color: c.mut),
@@ -656,6 +756,15 @@ class JobsView extends StatelessWidget {
       ],
     );
   }
+}
+
+/// "about 2 min left".
+String timeLeft(Duration t) {
+  if (t.inSeconds < 5) return 'a few seconds left';
+  if (t.inSeconds < 60) return '${(t.inSeconds / 5).ceil() * 5} s left';
+  if (t.inMinutes < 60) return 'about ${(t.inSeconds / 60).round()} min left';
+  final h = t.inMinutes ~/ 60, m = t.inMinutes % 60;
+  return 'about $h h${m == 0 ? '' : ' $m min'} left';
 }
 
 String fileSizeShort(int b) {

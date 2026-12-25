@@ -309,6 +309,8 @@ class IntegrationScreen extends StatelessWidget {
             title: 'Properties opens',
             control: SelectBtn(value: s.propsOpens, options: [('app', 'FluidFiles Properties'), ('system', d.properties)], onChanged: (v) => _set(() => s.propsOpens = v)),
           ),
+        SettingRow.toggle(title: 'Open with one click', sub: 'A click opens files and folders. Ctrl+click or a box selects them.', value: s.fm['oneClick'] ?? false, onChanged: (v) => _set(() => s.fm['oneClick'] = v)),
+        SettingRow.toggle(title: 'Open the last tabs again', sub: 'FluidFiles starts with the folders that were open', value: s.fm['restoreTabs'] ?? true, onChanged: (v) => _set(() => s.fm['restoreTabs'] = v)),
         SettingRow.toggle(title: 'Offer the system menu', sub: '“Show more options” at the bottom of the FluidFiles menu', value: s.feature('osmenu'), onChanged: (v) => _set(() => v ? s.featuresOff.remove('osmenu') : s.featuresOff.add('osmenu'))),
       ]),
     ];

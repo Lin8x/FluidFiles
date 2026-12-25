@@ -65,6 +65,17 @@ class FmSidebar extends StatelessWidget {
     final fit = context.fit;
     final cur = ctl.pane.loc;
     final d = ctl.dirs;
+    _Item pinned(String path) => _Item(
+      label: ctl.locName(Loc.dir(path)),
+      icon: Icons.folder_rounded,
+      rail: rail,
+      big: drawer,
+      current: cur == Loc.dir(path),
+      onTap: () => ctl.go(Loc.dir(path)),
+      onMenu: (at) => host.placeMenu(Loc.dir(path), at),
+      onDrop: (paths) => host.dropPaths(paths, path),
+      dropKey: path,
+    );
     Widget head(String t, {Widget? trail}) => rail ? Divider(height: 11, indent: 8, endIndent: 8, color: c.line) : _Head(t, trail: trail);
     _Item place(Loc l, String label, IconData icon) => _Item(
       label: label,
@@ -105,7 +116,16 @@ class FmSidebar extends StatelessWidget {
               children: [
                 if (rail) const SizedBox(height: 4),
                 if (!hide.contains('fav')) ...[
-                if (!rail) head('Favourites'),
+                // Folders dropped on the heading become favourites.
+                if (!rail)
+                  FmDropTarget(
+                    accepts: (d) => d.external && d.paths.isEmpty || d.paths.any((x) => !ctl.isPinned(x) && FileSystemEntity.isDirectorySync(x)),
+                    onDrop: (d) => ctl.pin(d.paths),
+                    builder: (context, dropping) => DecoratedBox(
+                      decoration: BoxDecoration(color: dropping ? c.drop : null, borderRadius: BorderRadius.circular(6)),
+                      child: head('Favourites'),
+                    ),
+                  ),
                 place(const Loc.recent(), 'Recent', Icons.schedule_rounded),
                 place(Loc.dir(ctl.home), ctl.locName(Loc.dir(ctl.home)), Platform.isAndroid ? Icons.smartphone_rounded : Icons.home_rounded),
                 for (final (k, label, icon) in const [
@@ -118,6 +138,7 @@ class FmSidebar extends StatelessWidget {
                   ('videos', 'Videos', Icons.movie_rounded),
                 ])
                   if (d[k] != null && Directory(d[k]!).existsSync()) place(Loc.dir(d[k]!), label, icon),
+                for (final x in ctl.pins) pinned(x),
                 if (received != null) place(Loc.dir(received), 'Received', Icons.download_done_rounded),
                 ],
                 if (!hide.contains('devices')) ...[

@@ -1,15 +1,18 @@
 import 'dart:async';
 import 'dart:io';
-import 'dart:isolate';
+import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
 import 'package:path/path.dart' as p;
 
 import '../../files/archives.dart';
+import '../../files/clipboard.dart';
 import '../../files/drives.dart';
 import '../../files/item.dart';
 import '../../files/ops.dart';
 import '../../files/places.dart';
+import '../../files/props.dart' show folderSize;
+import '../../files/search.dart';
 import '../../files/trash.dart';
 
 /// Where a pane is: a folder, a folder inside an archive, Recent, the Trash, or one of the
@@ -39,9 +42,36 @@ class Loc {
   int get hashCode => Object.hash(kind, path, app, inner);
   @override
   String toString() => 'Loc($kind ${path ?? app ?? ''})';
+
+  /// Kept to open the same tabs next time. Archives and pages open as the folder they were in.
+  String? get saved => isDir ? path : isArc ? p.dirname(path!) : isApp ? null : kind;
+  static Loc? fromSaved(Object? s) => switch (s) {
+    'recent' => const Loc.recent(),
+    'trash' => const Loc.trash(),
+    final String x when p.isAbsolute(x) => Loc.dir(x),
+    _ => null,
+  };
 }
 
 enum ViewMode { details, list, icons, columns, gallery }
+
+/// How a folder shows: its view, order and headings.
+class FolderLook {
+  final ViewMode view;
+  final SortKey sort;
+  final bool asc;
+  final GroupKey group;
+  const FolderLook({this.view = ViewMode.details, this.sort = SortKey.name, this.asc = true, this.group = GroupKey.none});
+  FolderLook copyWith({ViewMode? view, SortKey? sort, bool? asc, GroupKey? group}) => FolderLook(view: view ?? this.view, sort: sort ?? this.sort, asc: asc ?? this.asc, group: group ?? this.group);
+
+  Map<String, dynamic> toJson() => {'view': view.name, 'sort': sort.name, 'asc': asc, 'group': group.name};
+  static FolderLook fromJson(Map j) => FolderLook(
+    view: ViewMode.values.asNameMap()[j['view']] ?? ViewMode.details,
+    sort: SortKey.values.asNameMap()[j['sort']] ?? SortKey.name,
+    asc: j['asc'] is bool ? j['asc'] : true,
+    group: GroupKey.values.asNameMap()[j['group']] ?? GroupKey.none,
+  );
+}
 
 /// One pane: a location, its history, what's in it and what's selected.
 class PaneState {
@@ -58,8 +88,22 @@ class PaneState {
   String? anchor;
   String query = '';
   bool deep = false; // search inside subfolders too
+  bool everywhere = false; // ... of the whole home folder
+  bool inFiles = false; // ... and in the text of files
+  FindFilter filter = const FindFilter();
   List<FsItem>? found;
   bool searching = false;
+  DeepSearch? _search;
+  FolderLook look = const FolderLook();
+
+  /// Headings among [visible]: what they say, and the item they come before.
+  List<(String, int)> groups = const [];
+
+  /// Set by the view: where an item is in the list, from the top left of everything in it.
+  Rect Function(int i)? rectOf;
+
+  /// How many items one step up or down, and left or right, is.
+  int stepY = 1, stepX = 1;
   StreamSubscription<FileSystemEvent>? _watch;
   Timer? _reloadSoon;
   int _gen = 0;
@@ -71,11 +115,35 @@ class PaneState {
     for (final i in visible)
       if (sel.contains(i.path)) i,
   ];
+
+  /// Scrolls just far enough to show item [i].
+  void show(int i) {
+    final r = i < 0 || i >= visible.length ? null : rectOf?.call(i);
+    if (r == null || !scroll.hasClients) return;
+    final at = scroll.position, side = at.axis == Axis.horizontal;
+    final from = side ? r.left : r.top, to = side ? r.right : r.bottom, room = at.viewportDimension;
+    final want = from < at.pixels
+        ? from - 4
+        : to > at.pixels + room
+        ? to - room + 4
+        : at.pixels;
+    if (want != at.pixels) scroll.jumpTo(want.clamp(0, math.max(0, at.maxScrollExtent)));
+  }
+
+  /// Items a Page Down goes past.
+  int get page {
+    final r = visible.isEmpty ? null : rectOf?.call(0);
+    if (r == null || !scroll.hasClients) return 10;
+    final at = scroll.position, side = at.axis == Axis.horizontal, one = side ? r.width : r.height;
+    return one <= 0 ? 10 : math.max(1, (at.viewportDimension / one).floor() - 1) * (side ? stepX : stepY);
+  }
+
   FsItem? get focused => focus == null ? null : visible.where((i) => i.path == focus).firstOrNull;
 
   void dispose() {
     _watch?.cancel();
     _reloadSoon?.cancel();
+    _search?.cancel();
     scroll.dispose();
   }
 }
@@ -102,7 +170,10 @@ class Toast {
 class FmClip {
   final List<String> paths;
   final bool cut;
-  const FmClip(this.paths, {required this.cut});
+
+  /// Also on the system's clipboard, so other apps can paste it and copying there replaces it.
+  final bool shared;
+  const FmClip(this.paths, {required this.cut, this.shared = false});
 }
 
 /// Everything the file manager window shows, and every command it runs.
@@ -117,10 +188,16 @@ class FmController extends ChangeNotifier {
   final List<Loc> _closed = [];
   int tab = 0;
 
-  ViewMode view;
-  SortKey sortKey;
-  bool sortAsc;
+  /// How folders show that have no look of their own.
+  FolderLook usual;
+  ViewMode get view => pane.look.view;
+  SortKey get sortKey => pane.look.sort;
+  bool get sortAsc => pane.look.asc;
+  GroupKey get groupBy => pane.look.group;
   bool showHidden;
+
+  /// Counts what's in folders, for the Size column.
+  bool folderSizes;
   bool detailsPane;
   double iconSize;
 
@@ -172,24 +249,37 @@ class FmController extends ChangeNotifier {
   final Map<String, (DateTime, ArcListing)> _arcs = {};
   final Map<String, String> _passwords = {};
 
-  /// Grid columns in the icons view, so arrow keys move by rows.
-  int gridColumns = 1;
-
   FmController({required this.ops, Map<String, dynamic>? prefs, this.onPrefs, Map<String, String>? dirs, String? home, Loc? start})
     : prefs = prefs ?? {},
       dirs = dirs ?? userDirs(),
       home = home ?? homePath,
-      view = ViewMode.values.asNameMap()[prefs?['view']] ?? ViewMode.details,
-      sortKey = SortKey.values.asNameMap()[prefs?['sort']] ?? SortKey.name,
-      sortAsc = prefs?['asc'] ?? true,
+      usual = FolderLook.fromJson(prefs ?? const {}),
+      folderSizes = prefs?['folderSizes'] ?? false,
       showHidden = prefs?['hidden'] ?? false,
       detailsPane = prefs?['details'] ?? true,
       iconSize = (prefs?['iconSize'] as num?)?.toDouble() ?? 96,
       statusCol = prefs?['statusCol'] ?? false {
-    tabs.add(TabState([PaneState(start ?? Loc.dir(this.home))]));
+    final last = start == null && restoreTabs ? [for (final x in this.prefs['tabs'] as List? ?? const []) ?Loc.fromSaved(x)] : const <Loc>[];
+    tabs.addAll([
+      for (final l in last)
+        if (!l.isDir || Directory(l.path!).existsSync()) TabState([_pane(l)]),
+    ]);
+    if (tabs.isEmpty) tabs.add(TabState([_pane(start ?? Loc.dir(this.home))]));
+    tab = ((this.prefs['tab'] as num?)?.toInt() ?? 0).clamp(0, tabs.length - 1);
   }
 
+  /// Open the last tabs again when the app starts.
+  bool get restoreTabs => prefs['restoreTabs'] ?? true;
+
+  /// Folders and files open with one click.
+  bool get oneClick => prefs['oneClick'] ?? false;
+
+  PaneState _pane(Loc l) => PaneState(l)..look = lookOf(l);
+
   Future<void> init() async {
+    for (final t in tabs) {
+      if (t != current) unawaited(load(t.pane));
+    }
     await load(pane);
     unawaited(refreshDrives());
     unawaited(_countTrash());
@@ -206,11 +296,23 @@ class FmController extends ChangeNotifier {
     } catch (_) {}
   }
 
+  Timer? _tabsT;
+
+  /// Remembers the open tabs, a moment after the last change.
+  void _keepTabs() {
+    if (!restoreTabs || _disposed) return;
+    _tabsT?.cancel();
+    _tabsT = Timer(const Duration(milliseconds: 800), () {
+      prefs['tabs'] = [for (final t in tabs) ?t.pane.loc.saved];
+      prefs['tab'] = tab;
+      onPrefs?.call();
+    });
+  }
+
   void _savePrefs() {
     prefs
-      ..['view'] = view.name
-      ..['sort'] = sortKey.name
-      ..['asc'] = sortAsc
+      ..addAll(usual.toJson())
+      ..['folderSizes'] = folderSizes
       ..['hidden'] = showHidden
       ..['details'] = detailsPane
       ..['iconSize'] = iconSize
@@ -236,6 +338,9 @@ class FmController extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _notifyT?.cancel();
+    _tabsT?.cancel();
+    _searchT?.cancel();
+    _sizeQueue.clear();
     for (final t in tabs) {
       for (final pn in t.panes) {
         pn.dispose();
@@ -332,12 +437,17 @@ class FmController extends ChangeNotifier {
         }
         _watchDir(pn, l.path!);
       }
+      final found = pn.found == null ? null : [for (final i in pn.found!) ?await FsItem.stat(i.path)];
       if (gen != pn._gen) return;
+      if (found != null && !pn.searching) pn.found = found;
       pn.all = items;
       pn.trash = trash;
       pn.loading = false;
       _recompute(pn);
-      if (keepSel) pn.sel.removeWhere((s) => !items.any((i) => i.path == s));
+      if (keepSel) {
+        final there = {for (final i in pn.found ?? items) i.path};
+        pn.sel.removeWhere((s) => !there.contains(s));
+      }
       _countFolders(pn);
     } catch (e) {
       if (gen != pn._gen) return;
@@ -420,6 +530,35 @@ class FmController extends ChangeNotifier {
     }
   }
 
+  /// Bytes in folders, by path, with the folder's date then.
+  final Map<String, (DateTime, int)> _sizes = {};
+  final List<FsItem> _sizeQueue = [];
+  int _sizing = 0;
+
+  /// What's in a folder, in bytes; null while that isn't known.
+  int? sizeOf(FsItem it) => folderSizes ? _sizes[it.path]?.$2 : null;
+
+  void _sizeFolders(PaneState pn) {
+    if (!folderSizes || pn.loc.isArc) return;
+    _sizeQueue.addAll(pn.visible.where((i) => i.isDir && !i.isLink && !i.online && _sizes[i.path]?.$1 != i.modified && !_sizeQueue.contains(i)));
+    while (_sizing < 2 && _sizeQueue.isNotEmpty) {
+      _sizing++;
+      unawaited(_nextSize());
+    }
+  }
+
+  Future<void> _nextSize() async {
+    while (_sizeQueue.isNotEmpty && !_disposed) {
+      final it = _sizeQueue.removeAt(0);
+      try {
+        _sizes[it.path] = (it.modified, (await folderSize(it.path)).$1);
+        _notifySoon();
+      } catch (_) {}
+    }
+    _sizing--;
+    if (sortKey == SortKey.size && !_disposed) _recomputeAll();
+  }
+
   Timer? _notifyT;
   void _notifySoon() {
     _notifyT ??= Timer(const Duration(milliseconds: 60), () {
@@ -430,17 +569,32 @@ class FmController extends ChangeNotifier {
 
   void _recompute(PaneState pn) {
     Iterable<FsItem> it = pn.found ?? pn.all;
+    final sortKey = pn.look.sort, sortAsc = pn.look.asc, group = pn.loc.kind == 'trash' ? GroupKey.none : pn.look.group;
     if (pn.sel.isEmpty) picking = false;
     if (!showHidden && pn.loc.kind != 'trash') it = it.where((i) => !i.hidden);
-    final q = pn.query.trim().toLowerCase();
-    if (q.isNotEmpty && pn.found == null) it = it.where((i) => i.name.toLowerCase().contains(q));
+    if (pn.found == null) {
+      if (pn.query.trim().isNotEmpty) {
+        final fits = nameTest(pn.query);
+        it = it.where((i) => fits(pn.trash[i.path]?.name ?? i.name));
+      }
+      if (!pn.filter.isEmpty) it = it.where(pn.filter.fits);
+    }
     final l = it.toList();
-    if (pn.loc.kind == 'recent' && sortKey == SortKey.name && pn.query.isEmpty) {
+    if (pn.loc.kind == 'recent' && sortKey == SortKey.name && pn.query.isEmpty && group == GroupKey.none) {
       // Recent keeps the order things were used in.
     } else {
-      sortItems(l, sortKey, sortAsc);
+      sortItems(l, sortKey, sortAsc, group: group, sizeOf: sizeOf);
     }
     pn.visible = l;
+    final heads = <(String, int)>[], now = DateTime.now();
+    if (group != GroupKey.none) {
+      for (final (i, x) in l.indexed) {
+        final (_, name) = group.of(x, now);
+        if (heads.isEmpty || heads.last.$1 != name) heads.add((name, i));
+      }
+    }
+    pn.groups = heads;
+    _sizeFolders(pn);
   }
 
   /// Every folder (or file) reload after a change on disk.
@@ -455,7 +609,10 @@ class FmController extends ChangeNotifier {
     for (final d in dirs ?? const <String>{}) {
       counts.remove(d);
       _colCache.remove(d);
+      // Everything above it changed size too.
+      _sizes.removeWhere((k, _) => k == d || p.isWithin(k, d));
     }
+    if (dirs == null || dirs.isEmpty) _sizes.clear();
     if (dirs == null || dirs.isEmpty) _colCache.clear();
     _countTrash();
   }
@@ -487,9 +644,9 @@ class FmController extends ChangeNotifier {
     }
     final from = pn.loc;
     pn.loc = l;
-    pn.query = '';
-    pn.found = null;
-    pn.deep = false;
+    pn.look = lookOf(l);
+    _endSearch(pn);
+    _keepTabs();
     renaming = null;
     editingPath = false;
     detailsOver = false;
@@ -510,6 +667,7 @@ class FmController extends ChangeNotifier {
             ..add(child.path);
           pn.focus = pn.anchor = child.path;
           notifyListeners();
+          _showSoon(pn, child.path);
         }
       }
     });
@@ -557,14 +715,41 @@ class FmController extends ChangeNotifier {
       return true;
     }
     if (await FileSystemEntity.isFile(t)) {
-      go(Loc.dir(p.dirname(t)));
+      await reveal(t);
       return true;
     }
     return false;
   }
 
+  /// Opens the folder [path] is in, with it selected.
+  Future<void> reveal(String path) async {
+    if (p.basename(path).startsWith('.') && !showHidden) toggleHidden();
+    go(Loc.dir(p.dirname(path)));
+    await load(pane);
+    selectPaths([path]);
+  }
+
+  /// Folders that start with what's typed in the path bar.
+  Future<List<String>> suggest(String text) async {
+    final short = text.startsWith('~');
+    final t = short ? text.replaceFirst('~', home) : text;
+    if (!p.isAbsolute(t)) return const [];
+    final open = t.endsWith('/') || t.endsWith(p.separator), dir = open ? t : p.dirname(t), start = open ? '' : p.basename(t).toLowerCase();
+    try {
+      final l = [
+        for (final i in await listFolder(dir))
+          if (i.isDir && i.name.toLowerCase().startsWith(start) && (start.startsWith('.') || !i.hidden)) i,
+      ];
+      sortItems(l, SortKey.name, true);
+      return [for (final i in l.take(8)) short ? '~${p.join(dir, i.name).substring(home.length)}' : p.join(dir, i.name)];
+    } catch (_) {
+      return const [];
+    }
+  }
+
   void refresh() {
     counts.clear();
+    _sizes.clear();
     _colCache.clear();
     _arcs.clear();
     load(pane, keepSel: true);
@@ -573,10 +758,17 @@ class FmController extends ChangeNotifier {
 
   // ------------------------------------------------------------ tabs and panes
 
-  void newTab([Loc? l]) {
-    tabs.add(TabState([PaneState(l ?? Loc.dir(home))]));
-    tab = tabs.length - 1;
-    load(pane);
+  /// [behind] leaves the open tab in front, like a middle click does.
+  void newTab([Loc? l, bool behind = false]) {
+    final t = TabState([_pane(l ?? Loc.dir(home))]);
+    if (behind) {
+      tabs.insert(tab + 1, t);
+    } else {
+      tabs.add(t);
+      tab = tabs.length - 1;
+    }
+    load(t.pane);
+    _keepTabs();
     notifyListeners();
   }
 
@@ -589,6 +781,7 @@ class FmController extends ChangeNotifier {
     }
     if (tab >= tabs.length) tab = tabs.length - 1;
     if (i < tab) tab--;
+    _keepTabs();
     notifyListeners();
   }
 
@@ -608,6 +801,7 @@ class FmController extends ChangeNotifier {
     tab = i;
     renaming = null;
     editingPath = false;
+    _keepTabs();
     notifyListeners();
   }
 
@@ -623,7 +817,7 @@ class FmController extends ChangeNotifier {
         ..add(keep);
       t.active = 0;
     } else {
-      final pn = PaneState(t.pane.loc.isApp ? Loc.dir(home) : t.pane.loc);
+      final pn = _pane(t.pane.loc.isApp ? Loc.dir(home) : t.pane.loc);
       t.panes.add(pn);
       load(pn);
     }
@@ -643,21 +837,51 @@ class FmController extends ChangeNotifier {
 
   // ------------------------------------------------------------ view
 
-  void setView(ViewMode v) {
-    view = v;
+  Map get _looks => prefs['looks'] is Map ? prefs['looks'] as Map : const {};
+
+  /// How a place shows: its own way, or the usual one.
+  FolderLook lookOf(Loc l) => _looks[l.path] is Map && l.isDir ? FolderLook.fromJson(_looks[l.path] as Map) : usual;
+
+  /// Whether the open folder has a look of its own.
+  bool get ownLook => here != null && _looks[here] is Map;
+
+  /// Gives the open folder a look of its own, or lets it follow the others again.
+  void toggleOwnLook() {
+    final dir = here;
+    if (dir == null) return;
+    final all = Map<String, dynamic>.from(_looks), own = all.remove(dir) != null;
+    if (!own) all[dir] = pane.look.toJson();
+    prefs['looks'] = all;
     _savePrefs();
-    notifyListeners();
+    _relook();
   }
 
-  void sortBy(SortKey k, {bool? ascending}) {
-    if (ascending != null) {
-      sortAsc = ascending;
-    } else if (sortKey == k) {
-      sortAsc = !sortAsc;
+  void _setLook(FolderLook l) {
+    if (ownLook) {
+      prefs['looks'] = {..._looks, here!: l.toJson()};
     } else {
-      sortAsc = k == SortKey.name || k == SortKey.kind;
+      usual = l;
     }
-    sortKey = k;
+    _savePrefs();
+    _relook();
+  }
+
+  void _relook() {
+    for (final t in tabs) {
+      for (final pn in t.panes) {
+        pn.look = lookOf(pn.loc);
+      }
+    }
+    _recomputeAll();
+  }
+
+  void setView(ViewMode v) => _setLook(pane.look.copyWith(view: v));
+  void setGroup(GroupKey g) => _setLook(pane.look.copyWith(group: g));
+
+  void sortBy(SortKey k, {bool? ascending}) => _setLook(pane.look.copyWith(sort: k, asc: ascending ?? (sortKey == k ? !sortAsc : k == SortKey.name || k == SortKey.kind)));
+
+  void toggleFolderSizes() {
+    folderSizes = !folderSizes;
     _savePrefs();
     _recomputeAll();
   }
@@ -707,50 +931,93 @@ class FmController extends ChangeNotifier {
   void setQuery(String q, {PaneState? on}) {
     final pn = on ?? pane;
     pn.query = q;
+    _searchAgain(pn);
+  }
+
+  /// Where and how to look; what isn't given stays.
+  void setSearch({bool? deep, bool? everywhere, bool? inFiles, FindFilter? filter}) {
+    final pn = pane;
+    pn
+      ..deep = deep ?? pn.deep
+      ..everywhere = everywhere ?? pn.everywhere
+      ..inFiles = inFiles ?? pn.inFiles
+      ..filter = filter ?? pn.filter;
+    _searchAgain(pn);
+  }
+
+  void setDeep(bool deep) => setSearch(deep: deep, everywhere: false, inFiles: deep ? null : false);
+
+  void _searchAgain(PaneState pn) {
     if (pn.deep) {
       _deepSearch(pn);
     } else {
+      pn._search?.cancel();
+      pn.searching = false;
       pn.found = null;
       _recompute(pn);
       notifyListeners();
     }
   }
 
-  void setDeep(bool deep) {
-    pane.deep = deep;
-    if (!deep) pane.found = null;
-    setQuery(pane.query);
+  void _endSearch(PaneState pn) {
+    pn._search?.cancel();
+    pn
+      .._search = null
+      ..searching = false
+      ..query = ''
+      ..found = null
+      ..filter = const FindFilter()
+      ..deep = false
+      ..everywhere = false
+      ..inFiles = false;
   }
 
   void clearSearch([PaneState? on]) {
     final pn = on ?? pane;
-    pn.query = '';
-    pn.found = null;
-    pn.deep = false;
+    _endSearch(pn);
     _recompute(pn);
     notifyListeners();
   }
 
-  Future<void> _deepSearch(PaneState pn) async {
-    final q = pn.query.trim().toLowerCase();
-    final root = pn.loc.path;
-    if (q.isEmpty || root == null) {
+  Timer? _searchT;
+  void _deepSearch(PaneState pn) {
+    pn._search?.cancel();
+    _searchT?.cancel();
+    final root = pn.everywhere ? home : pn.loc.path;
+    if (pn.query.trim().isEmpty && pn.filter.isEmpty || root == null) {
       pn.found = null;
       pn.searching = false;
       _recompute(pn);
       notifyListeners();
       return;
     }
-    final gen = ++pn._gen;
     pn.searching = true;
     notifyListeners();
-    final hidden = showHidden;
-    final paths = await Isolate.run(() => _searchSync(root, q, hidden));
-    if (gen != pn._gen) return;
-    pn.found = [for (final x in paths) ?await FsItem.stat(x)];
-    pn.searching = false;
-    _recompute(pn);
-    notifyListeners();
+    // A moment after the last letter, not for every one.
+    _searchT = Timer(const Duration(milliseconds: 180), () {
+      if (_disposed) return;
+      pn.found = [];
+      pn._search = DeepSearch(
+        root,
+        pn.query,
+        pn.filter,
+        hidden: showHidden,
+        inside: pn.inFiles,
+        onFound: (l) {
+          pn.found = [...?pn.found, ...l];
+          _recompute(pn);
+          _notifySoon();
+        },
+        onDone: (more) {
+          pn.searching = false;
+          _recompute(pn);
+          notifyListeners();
+          if (more) say('Showing the first ${DeepSearch.max}. Type more of the name to find less.');
+        },
+      );
+      _recompute(pn);
+      notifyListeners();
+    });
   }
 
   // ------------------------------------------------------------ selection
@@ -831,33 +1098,114 @@ class FmController extends ChangeNotifier {
       ..addAll(paths);
     if (paths.isNotEmpty) pn.focus = pn.anchor = paths.first;
     notifyListeners();
+    if (paths.isNotEmpty) _showSoon(pn, paths.first);
   }
 
-  /// Arrow keys: [delta] items (rows in the icons view move by [gridColumns]).
+  /// Scrolls to [path] once the list is drawn.
+  void _showSoon(PaneState pn, String path) => WidgetsBinding.instance.addPostFrameCallback((_) {
+    if (!_disposed) pn.show(pn.visible.indexWhere((i) => i.path == path));
+  });
+
+  void invertSelection() {
+    final was = pane.sel.toSet();
+    pane.sel
+      ..clear()
+      ..addAll(pane.visible.map((i) => i.path).where((x) => !was.contains(x)));
+    notifyListeners();
+  }
+
+  /// Selects what fits a pattern like *.jpg. Returns how many that are.
+  int selectMatching(String pattern) {
+    final fits = nameTest(pattern), hit = [for (final i in pane.visible) if (fits(i.name)) i.path];
+    selectPaths(hit);
+    return hit.length;
+  }
+
+  /// Selecting with a box drawn around items: [base] was selected before it, and with
+  /// [toggle] what's in the box changes sides.
+  void selectBox(PaneState pn, Rect box, Set<String> base, {bool toggle = false}) {
+    final rect = pn.rectOf;
+    if (rect == null) return;
+    final now = {...base};
+    String? last;
+    for (final (i, it) in pn.visible.indexed) {
+      if (!rect(i).overlaps(box)) continue;
+      last = it.path;
+      if (toggle && base.contains(it.path)) {
+        now.remove(it.path);
+      } else {
+        now.add(it.path);
+      }
+    }
+    if (now.length == pn.sel.length && now.containsAll(pn.sel)) return;
+    pn.sel
+      ..clear()
+      ..addAll(now);
+    if (last != null) pn.focus = pn.anchor = last;
+    notifyListeners();
+  }
+
+  /// Arrow keys: [delta] items on. [shift] selects up to there.
   void moveFocus(int delta, {bool shift = false}) {
     final pn = pane;
     if (pn.visible.isEmpty) return;
-    var i = pn.visible.indexWhere((x) => x.path == pn.focus);
-    i = i < 0 ? (delta > 0 ? 0 : pn.visible.length - 1) : (i + delta).clamp(0, pn.visible.length - 1);
+    final was = pn.visible.indexWhere((x) => x.path == pn.focus);
+    var i = was < 0 ? (delta > 0 ? 0 : pn.visible.length - 1) : (was + delta).clamp(0, pn.visible.length - 1);
+    if (was >= 0 && pn.groups.isNotEmpty && delta.abs() > 1 && delta.abs() == pn.stepY) i = _rowAcross(pn, was, delta);
     click(pn.visible[i], shift: shift);
+    pn.show(i);
+  }
+
+  /// Up or down a row of icons, where rows under a heading may be shorter.
+  int _rowAcross(PaneState pn, int from, int delta) {
+    final rect = pn.rectOf;
+    if (rect == null) return from;
+    final at = rect(from).center, down = delta > 0;
+    var best = from, far = double.infinity;
+    for (var i = from; i >= 0 && i < pn.visible.length; i += down ? 1 : -1) {
+      final c = rect(i).center, dy = (c.dy - at.dy).abs();
+      if (dy < 1) continue;
+      final d = dy * 1000 + (c.dx - at.dx).abs();
+      if (d < far) {
+        far = d;
+        best = i;
+      } else if (dy * 1000 > far + 100000) {
+        break;
+      }
+    }
+    return best;
   }
 
   void focusEdge(bool end, {bool shift = false}) {
     if (pane.visible.isEmpty) return;
     click(end ? pane.visible.last : pane.visible.first, shift: shift);
+    pane.show(end ? pane.visible.length - 1 : 0);
   }
 
   String _typed = '';
   DateTime _typedAt = DateTime(0);
 
-  /// Typing a name jumps to it.
+  /// Typing a name jumps to it; the same letter again goes to the next one.
   void typeAhead(String ch) {
-    final now = DateTime.now();
+    final now = DateTime.now(), l = pane.visible;
     _typed = now.difference(_typedAt).inMilliseconds > 900 ? ch : _typed + ch;
     _typedAt = now;
-    final t = _typed.toLowerCase();
-    final hit = pane.visible.where((i) => i.name.toLowerCase().startsWith(t)).firstOrNull;
-    if (hit != null) click(hit);
+    final t = _typed.toLowerCase(), same = t.split('').toSet().length == 1;
+    var from = l.indexWhere((i) => i.path == pane.focus);
+    int find(String s, int start) {
+      for (var n = 0; n < l.length; n++) {
+        final i = (start + n) % l.length;
+        if (l[i].name.toLowerCase().startsWith(s)) return i;
+      }
+      return -1;
+    }
+
+    if (from < 0) from = 0;
+    var hit = l.isEmpty ? -1 : find(t, t.length == 1 && pane.sel.isNotEmpty ? from + 1 : from);
+    if (hit < 0 && same && l.isNotEmpty) hit = find(t[0], from + 1);
+    if (hit < 0) return;
+    click(l[hit]);
+    pane.show(hit);
   }
 
   // ------------------------------------------------------------ toasts
@@ -911,21 +1259,62 @@ class FmController extends ChangeNotifier {
 
   List<String> get selection => pane.selected.map((i) => i.path).toList();
 
-  void copySel({bool cut = false}) {
+  /// Whether there may be something to paste. What other apps copied is only looked at then.
+  bool get canPaste => clip != null || Platform.isLinux || Platform.isWindows || Platform.isMacOS;
+
+  Future<void> copySel({bool cut = false}) async {
     final s = selection;
     if (s.isEmpty || pane.loc.kind == 'trash') return;
     if (cut && pane.loc.isArc) return say('Files inside an archive can be copied out, not moved.');
     clip = FmClip(s, cut: cut);
     say(s.length == 1 ? '${cut ? 'Cut' : 'Copied'} “${p.basename(s.first)}”' : '${cut ? 'Cut' : 'Copied'} ${s.length} items');
+    // Other apps can't open what's only in an archive or in the cloud.
+    if (pane.loc.isArc || pane.selected.any((i) => i.online)) return;
+    final mine = clip;
+    if (await FileClipboard.instance.write(s, cut: cut) && clip == mine) clip = FmClip(s, cut: cut, shared: true);
+  }
+
+  /// What a paste would paste: the files another app copied last, or the app's own.
+  Future<FmClip?> _clipNow() async {
+    final mine = clip;
+    if (mine != null && !mine.shared) return mine;
+    final sys = await FileClipboard.instance.read();
+    if (sys == null) return mine;
+    if (mine != null && sys.paths.length == mine.paths.length && sys.paths.toSet().containsAll(mine.paths)) return mine;
+    // Something else was copied since.
+    clip = null;
+    return sys.paths.isEmpty ? null : FmClip(sys.paths, cut: sys.cut, shared: true);
   }
 
   Future<void> paste({String? into}) async {
-    final c = clip;
     final dest = into ?? here;
-    if (c == null || dest == null) return;
+    if (dest == null) return;
+    final c = await _clipNow();
+    if (c == null) return say('There are no files to paste.');
     final r = await transfer(c.paths, dest, move: c.cut);
-    if (c.cut && r != null && !r.canceled) clip = null;
+    if (c.cut && r != null && !r.canceled) {
+      clip = null;
+      if (c.shared) await FileClipboard.instance.clear();
+    }
     notifyListeners();
+  }
+
+  /// A copy of the selection right here, numbered.
+  Future<void> duplicate() async {
+    final s = selection, dir = here;
+    if (s.isEmpty || dir == null) return;
+    await transfer(s, dir, move: false);
+  }
+
+  /// Links to the selection, right here or in [into].
+  Future<void> linkSel({String? into}) async {
+    final s = selection, dir = into ?? here;
+    if (s.isEmpty || dir == null) return;
+    final made = await _guard(() async => [for (final x in s) await ops.link(x, dir)]);
+    if (made == null) return;
+    say(made.length == 1 ? 'Made “${p.basename(made.first)}”' : 'Made ${made.length} links', undo: made.length == 1);
+    await load(pane, keepSel: true);
+    selectPaths(made);
   }
 
   /// The archive a path from [_arcItems] is in, and its place inside.
@@ -976,11 +1365,12 @@ class FmController extends ChangeNotifier {
       return r;
     }
     if (r.created.isEmpty) {
+      if (r.failed > 0) say(r.failed == 1 ? 'The file couldn’t be read.' : '${r.failed} files couldn’t be read.', error: true);
       if (r.skipped > 0) say('Skipped ${r.skipped == 1 ? '1 item' : '${r.skipped} items'}.');
       return r;
     }
     final what = r.created.length == 1 ? '“${p.basename(r.created.first)}”' : '${r.created.length} items';
-    say('${move ? 'Moved' : 'Copied'} $what to ${locName(Loc.dir(dest))}', undo: true);
+    say('${move ? 'Moved' : 'Copied'} $what to ${locName(Loc.dir(dest))}${r.failed == 0 ? '' : '. ${r.failed == 1 ? '1 file' : '${r.failed} files'} couldn’t be read'}', undo: true);
     if (here != null && p.equals(here!, dest)) {
       await load(pane, keepSel: true);
       selectPaths(r.created);
@@ -1005,10 +1395,37 @@ class FmController extends ChangeNotifier {
         return;
       }
     }
-    final recs = await _guard(() => ops.moveToTrash(s));
-    if (recs == null || recs.isEmpty) return;
+    List<TrashRecord>? recs;
+    try {
+      recs = await ops.moveToTrash(s);
+    } on FileSystemException catch (e) {
+      // Some drives (network folders, cards) have no trash.
+      if (await FileSystemEntity.type(s.first, followLinks: false) == FileSystemEntityType.notFound) return say(_fsMessage(e), error: true);
+      say('This can’t go to the Trash. ${_fsMessage(e)}', error: true, action: 'Delete for good…', onAction: () => deleteAsker?.call());
+      return;
+    }
+    if (recs.isEmpty) return;
     pn.sel.clear();
     say(recs.length == 1 ? 'Moved “${recs.first.name}” to the Trash' : 'Moved ${recs.length} items to the Trash', undo: true);
+  }
+
+  /// Set by the window: asks, then deletes the selection for good.
+  VoidCallback? deleteAsker;
+
+  /// Deletes the selection at once, without the Trash. The window asks first.
+  Future<void> deleteNowSel() async {
+    final pn = pane;
+    var s = selection;
+    if (s.isEmpty || fixed) return;
+    if (deleteOnline case final f?) {
+      final left = await f(s);
+      if (left == null) return;
+      s = left;
+    }
+    final n = await _guard(() => ops.deleteNow(s));
+    pn.sel.clear();
+    if (n != null && n > 0) say(n == 1 ? 'Deleted “${p.basename(s.first)}”' : 'Deleted $n items');
+    await load(pn);
   }
 
   Future<void> restoreSel() async {
@@ -1075,6 +1492,16 @@ class FmController extends ChangeNotifier {
     say('Renamed to “${p.basename(to)}”', undo: !online);
   }
 
+  /// Renames many at once, from the Rename window.
+  Future<bool> renameAll(Map<String, String> names) async {
+    final made = await _guard(() => ops.renameAll(names));
+    if (made == null) return false;
+    await load(pane, keepSel: true);
+    selectPaths(made);
+    say('Renamed ${made.length == 1 ? '1 item' : '${made.length} items'}', undo: true);
+    return true;
+  }
+
   Future<void> newFolder() async {
     final dir = here;
     if (dir == null) return;
@@ -1097,14 +1524,45 @@ class FmController extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> undo() async {
-    final label = await _guard(() => ops.undo());
-    if (label == null) {
-      say('Nothing to undo.');
-      return;
-    }
-    say('Undid ${label[0].toLowerCase()}${label.substring(1)}');
+  Future<void> undo() => _step(ops.undo, 'Nothing to undo.', 'Undid');
+  Future<void> redo() => _step(ops.redo, 'Nothing to redo.', 'Did again:');
+
+  Future<void> _step(Future<String?> Function() run, String none, String did) async {
+    final label = await _guard(() async => await run() ?? '');
+    if (label == null) return; // it said why
+    if (label.isEmpty) return say(none);
+    say('$did ${label[0].toLowerCase()}${label.substring(1)}');
     reloadAll();
+  }
+
+  // ------------------------------------------------------------ favourites
+
+  /// Folders the person added to Favourites.
+  List<String> get pins => [for (final x in prefs['pins'] as List? ?? const []) '$x'];
+  bool isPinned(String path) => pins.any((x) => p.equals(x, path));
+
+  void pin(Iterable<String> paths) {
+    final add = [for (final x in paths) if (!isPinned(x) && FileSystemEntity.isDirectorySync(x)) x];
+    if (add.isEmpty) return;
+    prefs['pins'] = [...pins, ...add];
+    _savePrefs();
+    say(add.length == 1 ? 'Added “${p.basename(add.first)}” to Favourites' : 'Added ${add.length} folders to Favourites');
+  }
+
+  void unpin(String path) {
+    prefs['pins'] = pins.where((x) => !p.equals(x, path)).toList();
+    _savePrefs();
+    notifyListeners();
+  }
+
+  /// Moves a favourite up (-1) or down (1).
+  void movePin(String path, int by) {
+    final l = pins, i = l.indexWhere((x) => p.equals(x, path)), to = i + by;
+    if (i < 0 || to < 0 || to >= l.length) return;
+    l.insert(to, l.removeAt(i));
+    prefs['pins'] = l;
+    _savePrefs();
+    notifyListeners();
   }
 
   /// Opens a folder here, an archive like a folder, or a file in its app.
@@ -1151,25 +1609,4 @@ class FmController extends ChangeNotifier {
       it.online ? _openOnline(it, null) : it.archive != null ? _openInside(it, null) : opener(it.path);
     }
   }
-}
-
-List<String> _searchSync(String root, String q, bool hidden) {
-  final out = <String>[];
-  final stack = [Directory(root)];
-  while (stack.isNotEmpty && out.length < 2000) {
-    final d = stack.removeLast();
-    List<FileSystemEntity> kids;
-    try {
-      kids = d.listSync(followLinks: false);
-    } catch (_) {
-      continue;
-    }
-    for (final e in kids) {
-      final n = p.basename(e.path);
-      if (!hidden && n.startsWith('.')) continue;
-      if (n.toLowerCase().contains(q)) out.add(e.path);
-      if (e is Directory && n != 'node_modules') stack.add(e);
-    }
-  }
-  return out;
 }

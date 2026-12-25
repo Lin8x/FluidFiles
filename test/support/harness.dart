@@ -218,6 +218,11 @@ Future<void> until(WidgetTester t, bool Function() cond, {String? reason}) async
 /// Ends with no timers left (toasts, reloads).
 Future<void> finish(WidgetTester t) async {
   await t.pumpWidget(const SizedBox());
+  // Settings that are still being written would hold up the next test's.
+  for (var i = 0; i < 5; i++) {
+    await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 10)));
+    await t.pump();
+  }
   await t.pump(const Duration(seconds: 40));
   failIfCutOff();
 }

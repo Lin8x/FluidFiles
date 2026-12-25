@@ -27,6 +27,19 @@ class ShellIntegration: NSObject {
   private let view: NSView
   private var channel: FlutterMethodChannel?
   private var picked: String?
+
+  /// What was opened before the app was ready to show it.
+  private static var waiting: [String] = []
+  private static weak var ready: FlutterMethodChannel?
+
+  static func open(_ paths: [String]) {
+    if let channel = ready {
+      channel.invokeMethod("open", arguments: paths)
+    } else {
+      waiting += paths
+    }
+  }
+
   private var disks: DASession?
 
   init(controller: FlutterViewController) {
@@ -53,6 +66,10 @@ class ShellIntegration: NSObject {
       case "openWith":
         self.openWith(
           args["path"] as? String ?? "", app: args["app"] as? String ?? "", result: result)
+      case "opened":
+        result(ShellIntegration.waiting)
+        ShellIntegration.waiting = []
+        ShellIntegration.ready = self.channel
       case "clipWrite":
         let board = NSPasteboard.general
         board.clearContents()

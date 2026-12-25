@@ -8,12 +8,19 @@ extension FmMenus on FileManagerState {
     const MenuSpec.divider(),
     MenuSpec('Ascending', checked: ctl.sortAsc, onTap: () => ctl.sortBy(ctl.sortKey, ascending: true)),
     MenuSpec('Descending', checked: !ctl.sortAsc, onTap: () => ctl.sortBy(ctl.sortKey, ascending: false)),
+    if (!_inTrash) ...[const MenuSpec.divider(), MenuSpec('Group by', icon: Icons.splitscreen_rounded, sub: _groupItems())],
+  ];
+
+  List<MenuSpec> _groupItems() => [
+    for (final g in GroupKey.values) MenuSpec(g.label, checked: ctl.groupBy == g, onTap: () => ctl.setGroup(g)),
   ];
 
   List<MenuSpec> _viewItems() => [
     for (final v in ViewMode.values) MenuSpec(FileManagerState._viewName(v), icon: FileManagerState._viewIcon(v), shortcut: _k('view.${v.name}'), checked: ctl.view == v, onTap: () => ctl.setView(v)),
     const MenuSpec.divider(),
     MenuSpec('Show hidden files', shortcut: _k('hidden'), checked: ctl.showHidden, onTap: ctl.toggleHidden),
+    MenuSpec('Folder sizes', checked: ctl.folderSizes, onTap: ctl.toggleFolderSizes),
+    if (ctl.here != null) MenuSpec('Own view for this folder', checked: ctl.ownLook, onTap: ctl.toggleOwnLook),
     MenuSpec('Details pane', shortcut: _k('details'), checked: context.fit.detailsBeside ? ctl.detailsPane : ctl.detailsOver, onTap: toggleDetails),
     if (_showBackup && !context.fit.large) MenuSpec('Status column', checked: ctl.statusCol, onTap: ctl.toggleStatus),
     if (!context.fit.compact) MenuSpec('Split view', shortcut: _k('split'), checked: ctl.split, onTap: ctl.toggleSplit),
@@ -33,15 +40,22 @@ extension FmMenus on FileManagerState {
       const MenuSpec.divider(),
       MenuSpec('Cut', icon: Icons.content_cut_rounded, shortcut: _k('cut'), onTap: sel && !fixed ? () => ctl.copySel(cut: true) : null),
       MenuSpec('Copy', icon: Icons.content_copy_rounded, shortcut: _k('copy'), onTap: sel && !_inTrash ? () => ctl.copySel() : null),
-      MenuSpec('Paste', icon: Icons.content_paste_rounded, shortcut: _k('paste'), onTap: ctl.clip != null && dir ? () => ctl.paste() : null),
-      MenuSpec('Rename', icon: Icons.edit_rounded, shortcut: _k('rename'), onTap: sel && !fixed ? () => ctl.startRename() : null),
+      MenuSpec('Paste', icon: Icons.content_paste_rounded, shortcut: _k('paste'), onTap: ctl.canPaste && dir ? () => ctl.paste() : null),
+      MenuSpec('Rename', icon: Icons.edit_rounded, shortcut: _k('rename'), onTap: sel && !fixed ? rename : null),
       MenuSpec('Move to Trash', icon: Icons.delete_outline_rounded, shortcut: _k('delete'), onTap: sel && !fixed ? ctl.trashSel : null),
       const MenuSpec.divider(),
+      MenuSpec('Quick Look', icon: Icons.visibility_rounded, shortcut: _k('look'), onTap: sel ? quickLook : null),
+      MenuSpec('Duplicate', icon: Icons.copy_all_rounded, shortcut: _k('duplicate'), onTap: sel && dir ? ctl.duplicate : null),
       MenuSpec('Compress…', icon: Icons.folder_zip_rounded, onTap: sel && !fixed ? compress : null),
       if (_inArc) MenuSpec('Extract all', icon: Icons.unarchive_rounded, onTap: () => extractAll(ctl.pane.loc.path!)),
       MenuSpec('Select all', icon: Icons.select_all_rounded, shortcut: _k('selectAll'), onTap: ctl.selectAll),
-      MenuSpec('Undo', icon: Icons.undo_rounded, shortcut: _k('undo'), onTap: ops.undoStack.isEmpty ? null : ctl.undo),
+      MenuSpec('Invert selection', icon: Icons.flip_rounded, shortcut: _k('invert'), onTap: ctl.invertSelection),
+      MenuSpec('Select by pattern…', icon: Icons.checklist_rounded, shortcut: _k('match'), onTap: selectMatching),
       const MenuSpec.divider(),
+      MenuSpec('Undo', icon: Icons.undo_rounded, shortcut: _k('undo'), onTap: ops.undoStack.isEmpty ? null : ctl.undo),
+      MenuSpec('Redo', icon: Icons.redo_rounded, shortcut: _k('redo'), onTap: ops.redoStack.isEmpty ? null : ctl.redo),
+      const MenuSpec.divider(),
+      MenuSpec('Find a command…', icon: Icons.manage_search_rounded, shortcut: _k('palette'), onTap: palette),
       MenuSpec('Refresh', icon: Icons.refresh_rounded, shortcut: _k('refresh'), onTap: ctl.refresh),
       if (!Platform.isAndroid) MenuSpec('Open terminal here', icon: Icons.terminal_rounded, shortcut: _k('terminal'), onTap: dir ? terminal : null),
       MenuSpec('Properties', icon: Icons.info_outline_rounded, shortcut: _k('props'), onTap: fixed ? null : properties),
@@ -141,21 +155,34 @@ extension FmMenus on FileManagerState {
       quick: [
         QuickSpec(Icons.content_cut_rounded, 'Cut', () => ctl.copySel(cut: true)),
         QuickSpec(Icons.content_copy_rounded, 'Copy', () => ctl.copySel()),
-        QuickSpec(Icons.edit_rounded, 'Rename', one ? () => ctl.startRename(it.path) : null),
+        QuickSpec(Icons.edit_rounded, one ? 'Rename' : 'Rename all', one ? () => ctl.startRename(it.path) : rename),
         if (send) QuickSpec(Icons.ios_share_rounded, 'Share', share),
         QuickSpec(Icons.delete_outline_rounded, 'Move to Trash', ctl.trashSel),
       ],
       [
         MenuSpec('Open', icon: Icons.open_in_new_rounded, shortcut: 'Enter', onTap: ctl.openSelected),
+        MenuSpec('Quick Look', icon: Icons.visibility_rounded, shortcut: _k('look'), onTap: quickLook),
         if (one && !it.isDir) _openWith(it.path, apps),
         if (it.isDir && one) MenuSpec('Open in new tab', icon: Icons.tab_rounded, onTap: () => ctl.newTab(Loc.dir(it.path))),
         if (it.isDir && one && ctl.split) MenuSpec('Open in other pane', icon: Icons.vertical_split_rounded, onTap: () => ctl.go(Loc.dir(it.path), on: ctl.otherPane)),
-        if (ctl.pane.loc.kind == 'recent') MenuSpec('Show in folder', icon: Icons.folder_open_rounded, onTap: () => _reveal(it.path)),
+        if (one && (ctl.pane.loc.kind == 'recent' || ctl.pane.found != null)) MenuSpec('Show in folder', icon: Icons.folder_open_rounded, onTap: () => _reveal(it.path)),
         if (arc) ...[MenuSpec('Extract all', icon: Icons.unarchive_rounded, onTap: () => extractAll(it.path)), MenuSpec('Extract to…', icon: Icons.drive_file_move_rounded, onTap: () => _extractTo(it.path))],
         const MenuSpec.divider(),
         ...sharing,
-        MenuSpec('Copy to…', icon: Icons.file_copy_outlined, onTap: () => _toFolder(move: false)),
-        MenuSpec('Move to…', icon: Icons.drive_file_move_outlined, onTap: () => _toFolder(move: true)),
+        MenuSpec(
+          'Copy, move or link',
+          icon: Icons.drive_file_move_outlined,
+          sub: [
+            MenuSpec('Copy to…', icon: Icons.file_copy_outlined, onTap: () => _toFolder(move: false)),
+            MenuSpec('Move to…', icon: Icons.drive_file_move_outlined, onTap: () => _toFolder(move: true)),
+            if (ctl.split && ctl.otherPane!.loc.isDir) ...[
+              MenuSpec('Copy to other pane', icon: Icons.vertical_split_rounded, onTap: () => ctl.transfer(ctl.selection, ctl.otherPane!.loc.path!, move: false)),
+              MenuSpec('Move to other pane', icon: Icons.vertical_split_rounded, onTap: () => ctl.transfer(ctl.selection, ctl.otherPane!.loc.path!, move: true)),
+            ],
+            if (ctl.here != null) MenuSpec('Duplicate', icon: Icons.copy_all_rounded, shortcut: _k('duplicate'), onTap: ctl.duplicate),
+            if (ctl.here != null && !Platform.isAndroid) MenuSpec('Create link', icon: Icons.add_link_rounded, onTap: ctl.linkSel),
+          ],
+        ),
         MenuSpec('Compress…', icon: Icons.folder_zip_rounded, shortcut: _k('compress'), onTap: compress),
         MenuSpec(
           'Tag',
@@ -168,6 +195,10 @@ extension FmMenus on FileManagerState {
         ),
         MenuSpec('Copy path', icon: Icons.link_rounded, onTap: copyPath),
         if (it.isDir && one) ...[
+          MenuSpec('Paste into folder', icon: Icons.content_paste_rounded, onTap: ctl.canPaste ? () => ctl.paste(into: it.path) : null),
+          ctl.isPinned(it.path)
+              ? MenuSpec('Remove from Favourites', icon: Icons.star_rounded, onTap: () => ctl.unpin(it.path))
+              : MenuSpec('Add to Favourites', icon: Icons.star_outline_rounded, onTap: () => ctl.pin([it.path])),
           MenuSpec('Organize…', icon: Icons.auto_awesome_mosaic_rounded, onTap: () => organize(it.path)),
           MenuSpec('See what takes space', icon: Icons.donut_large_rounded, onTap: () => openSpace(it.path)),
           if (!Platform.isAndroid) MenuSpec('Open terminal here', icon: Icons.terminal_rounded, shortcut: _k('terminal'), onTap: terminal),
@@ -189,7 +220,7 @@ extension FmMenus on FileManagerState {
       if (dir) ...[
         MenuSpec('New folder', icon: Icons.create_new_folder_rounded, shortcut: _k('newFolder'), onTap: ctl.newFolder),
         MenuSpec('New text document', icon: Icons.note_add_rounded, onTap: ctl.newFile),
-        MenuSpec('Paste', icon: Icons.content_paste_rounded, shortcut: _k('paste'), onTap: ctl.clip == null ? null : () => ctl.paste()),
+        MenuSpec('Paste', icon: Icons.content_paste_rounded, shortcut: _k('paste'), onTap: ctl.canPaste ? () => ctl.paste() : null),
       ],
       if (_inArc) MenuSpec('Extract all', icon: Icons.unarchive_rounded, onTap: () => extractAll(pane.loc.path!)),
       MenuSpec('Select all', icon: Icons.select_all_rounded, shortcut: _k('selectAll'), onTap: ctl.selectAll),
@@ -218,6 +249,14 @@ extension FmMenus on FileManagerState {
       MenuSpec('Open', icon: Icons.open_in_new_rounded, onTap: () => ctl.go(l)),
       MenuSpec('Open in new tab', icon: Icons.tab_rounded, onTap: () => ctl.newTab(l)),
       if (ctl.split) MenuSpec('Open in other pane', icon: Icons.vertical_split_rounded, onTap: () => ctl.go(l, on: ctl.otherPane)),
+      if (ctl.isPinned(l.path!)) ...[
+        const MenuSpec.divider(),
+        if (ctl.pins.length > 1) ...[
+          MenuSpec('Move up', icon: Icons.arrow_upward_rounded, onTap: () => ctl.movePin(l.path!, -1)),
+          MenuSpec('Move down', icon: Icons.arrow_downward_rounded, onTap: () => ctl.movePin(l.path!, 1)),
+        ],
+        MenuSpec('Remove from Favourites', icon: Icons.star_rounded, onTap: () => ctl.unpin(l.path!)),
+      ],
       const MenuSpec.divider(),
       MenuSpec('See what takes space', icon: Icons.donut_large_rounded, onTap: () => openSpace(l.path!)),
       if (!Platform.isAndroid) MenuSpec('Open terminal here', icon: Icons.terminal_rounded, onTap: () => terminal(l.path)),
@@ -352,7 +391,7 @@ extension FmMenus on FileManagerState {
       it == null
           ? [
               MenuSpec('Create folder…', icon: Icons.create_new_folder_outlined, onTap: ctl.newFolder),
-              MenuSpec('Paste', icon: Icons.content_paste_rounded, onTap: ctl.clip == null ? null : () => ctl.paste()),
+              MenuSpec('Paste', icon: Icons.content_paste_rounded, onTap: ctl.canPaste ? () => ctl.paste() : null),
               MenuSpec('Select all', onTap: ctl.selectAll),
               const MenuSpec.divider(),
               MenuSpec('Open terminal here', icon: Icons.terminal_rounded, onTap: terminal),
@@ -412,7 +451,7 @@ extension FmMenus on FileManagerState {
               const NativeItem.line(),
               const NativeItem('info', 'Get Info'),
               const NativeItem.line(),
-              NativeItem('paste', 'Paste Item', enabled: ctl.clip != null),
+              NativeItem('paste', 'Paste Item', enabled: ctl.canPaste),
               const NativeItem('reveal', 'Show in Finder'),
               const NativeItem('app', 'FluidFiles Menu'),
             ]

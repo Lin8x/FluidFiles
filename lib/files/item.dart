@@ -79,15 +79,68 @@ Future<int?> countItems(String dir, {int cap = 10000}) async {
 
 enum SortKey { name, date, size, kind, status }
 
+/// What files are put together by, under headings.
+enum GroupKey {
+  none('None'),
+  kind('Kind'),
+  date('Date modified'),
+  size('Size'),
+  letter('First letter');
+
+  final String label;
+  const GroupKey(this.label);
+
+  /// The heading [it] goes under, with its place among the others.
+  (int, String) of(FsItem it, DateTime now) {
+    switch (this) {
+      case none:
+        return (0, '');
+      case kind:
+        return (it.isDir ? -1 : 0, it.isDir ? 'Folders' : it.kind.label);
+      case date:
+        final t = it.modified, days = DateTime(now.year, now.month, now.day).difference(DateTime(t.year, t.month, t.day)).inDays;
+        if (days <= 0) return (0, 'Today');
+        if (days == 1) return (1, 'Yesterday');
+        if (days < 7) return (2, 'Earlier this week');
+        if (days < 31) return (3, 'Earlier this month');
+        if (t.year == now.year) return (4, 'Earlier this year');
+        return (5 + now.year - t.year, '${t.year}');
+      case size:
+        if (it.isDir) return (-1, 'Folders');
+        return it.size >= 1 << 30
+            ? (0, 'Over 1 GB')
+            : it.size >= 100 << 20
+            ? (1, '100 MB to 1 GB')
+            : it.size >= 1 << 20
+            ? (2, '1 to 100 MB')
+            : it.size > 0
+            ? (3, 'Under 1 MB')
+            : (4, 'Empty');
+      case letter:
+        final c = it.name.isEmpty ? '' : it.name[0].toUpperCase();
+        return RegExp(r'\p{L}', unicode: true).hasMatch(c) ? (1, c) : (0, '0 to 9 and signs');
+    }
+  }
+}
+
 /// Folders first, then by [key]. Names compare like people expect: "File 2" before "File 10".
-void sortItems(List<FsItem> items, SortKey key, bool ascending) {
+/// [sizeOf] knows the size of folders, when those were counted.
+void sortItems(List<FsItem> items, SortKey key, bool ascending, {GroupKey group = GroupKey.none, int? Function(FsItem it)? sizeOf, DateTime? now}) {
   int byName(FsItem a, FsItem b) => naturalCompare(a.name, b.name);
+  int size(FsItem it) => it.isDir ? sizeOf?.call(it) ?? 0 : it.size;
+  final today = now ?? DateTime.now();
+  final groups = group == GroupKey.none ? null : {for (final it in items) it: group.of(it, today)};
   items.sort((a, b) {
+    if (groups != null) {
+      final x = groups[a]!, y = groups[b]!;
+      final g = x.$1 != y.$1 ? x.$1.compareTo(y.$1) : naturalCompare(x.$2, y.$2);
+      if (g != 0) return g;
+    }
     if (a.isDir != b.isDir) return a.isDir ? -1 : 1;
     final c = switch (key) {
       SortKey.name || SortKey.status => byName(a, b),
       SortKey.date => a.modified.compareTo(b.modified),
-      SortKey.size => a.size.compareTo(b.size),
+      SortKey.size => size(a).compareTo(size(b)),
       SortKey.kind => a.kind.label.compareTo(b.kind.label),
     };
     final r = c != 0 ? c : byName(a, b);
