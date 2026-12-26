@@ -55,6 +55,8 @@ Download from the [latest release](https://github.com/Lin8x/FluidFiles/releases/
   access to photos, videos, music and files when you start it. Android hides `Android/data` and
   `Android/obb` from every app; to open them, install [Shizuku](https://shizuku.rikka.app/), start it,
   and allow FluidFiles in it. Shizuku has to be started again after the phone restarts.
+  On GrapheneOS, [Shizuku's guide](https://shizuku.rikka.app/guide/setup/) says Settings → Security →
+  Secure app spawning may have to be off. That weakens a protection, so try without it first.
 - **USB cable** transfers need [adb](https://developer.android.com/tools/releases/platform-tools)
   on the computer (`apt install adb`, `brew install android-platform-tools`) and USB debugging
   turned on in the phone's Developer options. USB tethering and Wi-Fi need neither.
