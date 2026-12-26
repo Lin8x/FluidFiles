@@ -5,6 +5,8 @@ downloads are on each [release page](https://github.com/Lin8x/FluidFiles/release
 
 ## Unreleased
 
+## 0.6.2 (2026-12-26)
+
 - **Home always opens on Android.** When Android refuses the storage itself, Home shows the folders that
   do open, like DCIM and Download, and you can add your own. If none does, it's a folder of FluidFiles' own.
 - In a second user or profile, Android/data says that only the phone's main user can open it, instead of

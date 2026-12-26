@@ -72,7 +72,7 @@ sha256sum --check --ignore-missing SHA256SUMS
 
 The key's fingerprint is also in [`docs/release-signing-key.asc`](docs/release-signing-key.asc).
 
-## Not in 0.6.1 yet
+## Not in 0.6.2 yet
 
 - Google Drive, OneDrive and Dropbox show as Coming soon: the app has to be registered with them.
 - On Android, network folders and SFTP accounts aren't available, and syncing and automatic backup
