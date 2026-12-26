@@ -67,6 +67,26 @@ Future<List<FsItem>> listFolder(String dir) async {
   return out;
 }
 
+/// The folders to show as Home when Android refuses [home] itself but not what's in it: the usual
+/// ones and the [added] ones that open, else the app's [own] folder.
+Future<List<FsItem>> homeParts(String home, {List<String> added = const [], Future<String?> Function()? own}) async {
+  const usual = ['DCIM', 'Pictures', 'Download', 'Documents', 'Movies', 'Music', 'Recordings', 'Podcasts', 'Audiobooks', 'Ringtones', 'Notifications', 'Alarms'];
+  Future<FsItem?> look(String path) async {
+    try {
+      await Directory(path).list(followLinks: false).take(1).drain<void>();
+      return await FsItem.stat(path);
+    } on FileSystemException {
+      return null;
+    }
+  }
+
+  final out = (await Future.wait([for (final x in {for (final n in usual) p.join(home, n), ...added}) look(x)])).nonNulls.toList();
+  if (out.isEmpty) {
+    if (await own?.call() case final x?) out.addAll([?await look(x)]);
+  }
+  return out;
+}
+
 /// How many things a folder holds (shown as "12 items"), or null when it can't be read.
 Future<int?> countItems(String dir, {int cap = 10000}) async {
   try {

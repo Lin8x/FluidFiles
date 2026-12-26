@@ -167,6 +167,8 @@ class FileManagerState extends State<FileManager> implements FmHost, SidebarHost
     ops.onTrouble = _askTrouble;
     ctl
       ..asker = _askConflict
+      ..homeInstead = Platform.isAndroid ? _homeInstead : null
+      ..onHomeInstead = _saidHome
       ..passwordAsker = ((a, wrong) => mounted ? askArchivePassword(context, a, wrong) : Future.value())
       ..opener = _openFile
       ..opensAsFolder = opensLikeFolder
@@ -250,6 +252,24 @@ class FileManagerState extends State<FileManager> implements FmHost, SidebarHost
       ctl.say('Got ${done.title} from ${done.peerName}', action: at == null ? null : 'Show', onAction: at == null ? null : () => ctl.go(Loc.dir(FileSystemEntity.isDirectorySync(at) ? at : p.dirname(at))));
     }
     _redraw();
+  }
+
+  /// Android refuses the storage itself although all files are allowed: show the folders that do open.
+  Future<List<FsItem>> _homeInstead() async =>
+      await Sys.hasAllFilesAccess() ? homeParts(ctl.home, added: _homeAdded, own: Sys.ownFolder) : const [];
+
+  List<String> get _homeAdded => (engine.settings.fm['homeFolders'] as List? ?? const []).cast<String>();
+
+  void _saidHome() => ctl.say('Android doesn’t show all of this storage. These are the folders FluidFiles can open.', action: 'Add a folder', onAction: _addHome);
+
+  Future<void> _addHome() async {
+    // ignore: deprecated_member_use
+    final dir = await FilePicker.getDirectoryPath(dialogTitle: 'Pick a folder for Home');
+    if (dir == null || _homeAdded.contains(dir)) return;
+    engine.settings.fm['homeFolders'] = [..._homeAdded, dir];
+    await engine.save();
+    ctl.go(Loc.dir(ctl.home));
+    ctl.refresh();
   }
 
   late final AppLifecycleListener _resumed;

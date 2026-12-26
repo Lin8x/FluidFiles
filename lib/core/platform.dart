@@ -80,6 +80,16 @@ class Sys {
     }
   }
 
+  /// A folder of the app's own that Android always lets it use, or null. It goes when the app is removed.
+  static Future<String?> ownFolder() async {
+    if (!Platform.isAndroid) return null;
+    try {
+      return await _ch.invokeMethod<String>('ownFolder');
+    } catch (_) {
+      return null;
+    }
+  }
+
   /// Android's page about this app: its permissions, and Storage Scopes on GrapheneOS.
   static Future<void> openAppSettings() async {
     try {

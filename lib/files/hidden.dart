@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 
 import '../core/categories.dart' show androidStorage;
+import '../core/platform.dart';
 import 'item.dart';
 
 /// What's still missing before `Android/data` can be opened.
@@ -29,6 +30,9 @@ enum HiddenState {
 
   /// Not one of the hidden folders: everything is allowed, yet Android refuses this one.
   blocked,
+
+  /// Only the phone's main user can have these opened: adb, and so Shizuku, can't see other users' storage.
+  otherUser,
 }
 
 /// Runs one piece of file work somewhere that may touch the hidden folders. Replaced in tests.
@@ -58,7 +62,10 @@ class HiddenFolders {
   static final changed = ValueNotifier(0);
 
   static final _place = RegExp(r'^/(storage/(emulated/\d+|[^/]+)|sdcard)/Android/(data|obb)(/|$)', caseSensitive: false);
-  static bool _covers(String path) => _on && _place.hasMatch(p.normalize(path));
+  static bool _covers(String path) => _on && _place.hasMatch(p.normalize(path)) && !(_own != null && (p.equals(_own!, path) || p.isWithin(_own!, path)));
+
+  /// The app's own folder in there, which it may always use.
+  static String? _own;
 
   /// `Android/data` or `Android/obb` itself. It's never moved, renamed or deleted: every app needs it.
   static bool isTop(String path) => covers(path) && !covers(p.dirname(path));
@@ -74,6 +81,7 @@ class HiddenFolders {
   static Future<void> init() async {
     if (!Platform.isAndroid) return;
     outside = p.join(androidStorage, '.FluidFiles', 'Open');
+    _own = await Sys.ownFolder();
     try {
       _on = await backend.state() != HiddenState.open;
     } catch (_) {}

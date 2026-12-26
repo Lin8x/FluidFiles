@@ -446,7 +446,7 @@ class FmController extends ChangeNotifier {
           final s = await HiddenFolders.state();
           if (s != HiddenState.ready && s != HiddenState.open) throw _Needs(s);
         }
-        items = await listFolder(l.path!);
+        items = p.equals(l.path!, home) ? await _homeItems() : await listFolder(l.path!);
         if (onlineIn?.call(l.path!) case final more? when more.isNotEmpty) {
           final here = {for (final i in items) i.name};
           items.addAll(more.where((i) => !here.contains(i.name)));
@@ -489,6 +489,27 @@ class FmController extends ChangeNotifier {
           : 'This folder can’t be opened. ${e is FileSystemException ? e.osError?.message ?? '' : ''}';
     }
     notifyListeners();
+  }
+
+  /// Set by the window on Android: what to show as Home when the real one is refused.
+  Future<List<FsItem>> Function()? homeInstead;
+
+  /// Called the first time Home is made of [homeInstead].
+  void Function()? onHomeInstead;
+  bool _toldHome = false;
+
+  Future<List<FsItem>> _homeItems() async {
+    try {
+      return await listFolder(home);
+    } on FileSystemException {
+      final parts = await homeInstead?.call() ?? const <FsItem>[];
+      if (parts.isEmpty) rethrow;
+      if (!_toldHome) {
+        _toldHome = true;
+        onHomeInstead?.call();
+      }
+      return parts;
+    }
   }
 
   /// What's in a folder inside an archive. Asks for a password when it needs one.

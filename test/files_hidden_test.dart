@@ -171,4 +171,28 @@ void main() {
     expect(c.pane.needs, isNull);
     expect(c.pane.visible.single.name, 'com.example.game');
   });
+
+  test('Home is made of the folders that open when Android refuses the storage itself', () async {
+    HiddenFolders.covers = realCovers;
+    final home = p.join(tmp.path, 'storage'), own = p.join(tmp.path, 'own');
+    Directory(own).createSync();
+    for (final d in ['DCIM', 'Download', 'Mine', 'Other']) {
+      Directory(p.join(home, d)).createSync(recursive: true);
+    }
+    expect({for (final i in await homeParts(home, added: [p.join(home, 'Mine')])) i.name}, {'DCIM', 'Download', 'Mine'});
+    expect((await homeParts(p.join(tmp.path, 'gone'), own: () async => own)).single.path, own);
+
+    // No folder at all behaves like a refused one: both throw when they're listed.
+    final c = FmController(ops: ops, home: p.join(tmp.path, 'gone'));
+    addTearDown(c.dispose);
+    var told = 0;
+    c
+      ..homeInstead = (() => homeParts(home))
+      ..onHomeInstead = () => told++;
+    await c.load(c.pane);
+    await c.load(c.pane);
+    expect(c.pane.error, isNull);
+    expect({for (final i in c.pane.visible) i.name}, {'DCIM', 'Download'});
+    expect(told, 1);
+  });
 }

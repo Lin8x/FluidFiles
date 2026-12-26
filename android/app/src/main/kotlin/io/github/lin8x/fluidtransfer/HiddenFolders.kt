@@ -10,6 +10,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.Process
 import android.os.RemoteException
 import android.system.OsConstants
 import io.flutter.plugin.common.BinaryMessenger
@@ -92,6 +93,8 @@ class HiddenFolders(private val activity: Activity, messenger: BinaryMessenger) 
     /** What's missing before the helper can work. "open" means Android doesn't hide the folders. */
     private fun state(): String = when {
         Build.VERSION.SDK_INT < Build.VERSION_CODES.R -> "open"
+        // Shizuku works with the rights of adb, which can only see the main user's storage.
+        Process.myUid() / 100000 != 0 -> "otherUser"
         !Shizuku.pingBinder() -> if (manager() == null) "missing" else "stopped"
         Shizuku.isPreV11() || Shizuku.getVersion() < 10 -> "old"
         Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED -> "ready"

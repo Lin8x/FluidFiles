@@ -92,6 +92,8 @@ class MainActivity : FlutterActivity() {
                     }
                     // Every user of the phone has their own: /storage/emulated/0 is only the owner's.
                     "storageRoot" -> result.success(Environment.getExternalStorageDirectory().path)
+                    // This app's own folder on shared storage: Android always lets it in.
+                    "ownFolder" -> result.success(File(getExternalFilesDir(null) ?: filesDir, "My files").apply { mkdirs() }.path)
                     "appSettings" -> {
                         startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
                         result.success(null)

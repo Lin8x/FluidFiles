@@ -135,7 +135,8 @@ class FilesView extends StatelessWidget {
 }
 
 /// What to do about an Android folder that only opens with Shizuku, and the button for it.
-(String, String, VoidCallback) needsHelp(HiddenState s) => switch (s) {
+(String, String, VoidCallback?) needsHelp(HiddenState s) => switch (s) {
+  HiddenState.otherUser => ('Without root, it can only be opened in the phone’s main user. Android keeps it closed in other users and profiles, also for Shizuku.', '', null),
   HiddenState.missing => ('Shizuku, a free app, can open it for FluidFiles without root. Install it, start it with Wireless debugging as it explains, then come back here.', 'Get Shizuku', HiddenFolders.backend.openManager),
   HiddenState.old => ('This version of Shizuku is too old. Update it, start it again, then come back here.', 'Open Shizuku', HiddenFolders.backend.openManager),
   HiddenState.denied => ('FluidFiles isn’t allowed to use Shizuku. Turn it on in Shizuku under Authorized applications.', 'Open Shizuku', HiddenFolders.backend.openManager),
