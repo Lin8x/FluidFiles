@@ -169,6 +169,7 @@ class MainActivity : FlutterActivity() {
                     startActivity(Intent.createChooser(i, null))
                     result.success(true)
                 }
+                "mayInstall" -> result.success(Build.VERSION.SDK_INT < Build.VERSION_CODES.O || packageManager.canRequestPackageInstalls())
                 "installApk" -> {
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !packageManager.canRequestPackageInstalls()) {
                         startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")))

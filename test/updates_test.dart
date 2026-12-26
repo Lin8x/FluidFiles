@@ -95,6 +95,10 @@ void main() {
       server = await HttpServer.bind('127.0.0.1', 0);
       server.listen((rq) async {
         final b = files[rq.uri.path];
+        if (rq.uri.path == '/page') {
+          await rq.response.redirect(Uri.parse('http://127.0.0.1:${server.port}/releases/tag/v0.4.0'));
+          return;
+        }
         rq.response.statusCode = b == null ? 404 : 200;
         if (b != null) rq.response.contentLength = b.length;
         rq.response.add(b ?? const []);
@@ -105,7 +109,7 @@ void main() {
 
     Future<Updates> make({String version = '0.3.0', InstallKind kind = InstallKind.tarball}) async {
       final base = 'http://127.0.0.1:${server.port}';
-      final u = Updates(version: version, api: '$base/latest', files: '$base/dl', key: key.armored);
+      final u = Updates(version: version, api: '$base/latest', page: '$base/page', files: '$base/dl', key: key.armored);
       await u.start(settings: settings, save: () async {}, install: Install(kind, p.join(tmp.path, 'app', 'fluidtransfer'), p.join(tmp.path, 'app')), dir: Directory(p.join(tmp.path, 'dl')), run: false);
       return u;
     }
@@ -122,6 +126,25 @@ void main() {
       // It's kept: a second time needs only the signed list.
       files.remove('/dl/v0.4.0/$name');
       expect(await u.download(), isTrue);
+      await u.later();
+      expect(u.shouldAsk, isFalse);
+    });
+
+    test('finds the version without GitHub’s API, as on a VPN', () async {
+      files.remove('/latest');
+      final u = await make();
+      await u.check();
+      expect(u.release?.version, '0.4.0');
+      expect(await u.download(), isTrue);
+    });
+
+    test('Check for updates asks again after Later, and when updates are off', () async {
+      final u = await make();
+      settings
+        ..updates = 'off'
+        ..updateAsked = '0.4.0';
+      await u.check();
+      expect(u.shouldAsk, isTrue);
       await u.later();
       expect(u.shouldAsk, isFalse);
     });
@@ -158,7 +181,7 @@ void main() {
       expect(u.error, contains('for this device'));
     });
 
-    test('off means off, and once a day is enough', () async {
+    test('off means off, and every few hours is enough', () async {
       final u = await make();
       settings.updates = 'off';
       await u.checkIfDue();

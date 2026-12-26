@@ -24,7 +24,7 @@ final engine = Engine();
 final cloud = CloudService();
 final updates = Updates(version: kVersion);
 
-/// Looks for new versions once a day (see `Updates`).
+/// Looks for new versions when the app opens (see `Updates`).
 Future<void> startUpdates() {
   updates
     ..metered = onMetered

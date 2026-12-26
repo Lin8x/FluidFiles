@@ -34,6 +34,25 @@ class UpdateSheet extends StatefulWidget {
 }
 
 class _UpdateSheetState extends State<UpdateSheet> {
+  late final _life = AppLifecycleListener(onResume: _back);
+
+  @override
+  void initState() {
+    super.initState();
+    _life;
+  }
+
+  @override
+  void dispose() {
+    _life.dispose();
+    super.dispose();
+  }
+
+  /// Back from Android's settings: goes on by itself if installing is allowed now.
+  Future<void> _back() async {
+    if (updates.stage == UpdateStage.permission && await updates.install.allowed() && mounted && updates.stage == UpdateStage.permission) await _go();
+  }
+
   Future<void> _go() async {
     if (!updates.canInstall) {
       openReleasePage();
@@ -75,7 +94,7 @@ class _UpdateSheetState extends State<UpdateSheet> {
         ),
         UpdateStage.permission => (
           'Allow FluidFiles to install updates',
-          const [Sub('Android asks once. Turn on “Allow from this source”, come back here, then press Install.')],
+          const [Sub('Android asks once. Turn on “Allow from this source”, come back here, and it goes on by itself.')],
           [Btn('Install', big: true, onTap: _go), const SizedBox(height: 8), Btn('Later', kind: BtnKind.text, onTap: close)],
         ),
         UpdateStage.failed => (
@@ -142,7 +161,7 @@ class UpdateStatus extends StatelessWidget {
       void open() => showUpdate(context);
       return switch (updates.stage) {
         UpdateStage.checking => const Pill('Checking…', spinner: true),
-        UpdateStage.latest => const Note(icon: Icons.verified_rounded, kind: NoteKind.ok, text: 'You have the latest version.'),
+        UpdateStage.latest => Note(icon: Icons.verified_rounded, kind: NoteKind.ok, text: 'You have the latest version.', action: 'Check again', onAction: updates.check),
         UpdateStage.available => Note(icon: Icons.system_update_rounded, title: 'Version $v is out', text: updates.release?.notes.firstOrNull ?? 'See what’s new.', action: 'Update', onAction: open),
         UpdateStage.ready || UpdateStage.permission => Note(icon: Icons.system_update_rounded, title: 'Version $v is ready', text: 'It’s downloaded and checked.', action: Platform.isAndroid ? 'Install' : 'Restart and update', onAction: open),
         UpdateStage.downloading => Note(icon: Icons.downloading_rounded, title: 'Downloading version $v', text: '${(updates.progress * 100).round()}%', action: 'Show', onAction: open),
