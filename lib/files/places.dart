@@ -3,13 +3,11 @@ import 'dart:isolate';
 
 import 'package:path/path.dart' as p;
 
+import '../core/categories.dart' show androidStorage;
 import 'apps.dart';
 import 'hidden.dart';
 
-/// Android's shared storage: what a person thinks of as the phone's files.
-const androidRoot = '/storage/emulated/0';
-
-String get homePath => Platform.isAndroid ? androidRoot : Platform.environment['HOME'] ?? Platform.environment['USERPROFILE'] ?? Directory.current.path;
+String get homePath => Platform.isAndroid ? androidStorage : Platform.environment['HOME'] ?? Platform.environment['USERPROFILE'] ?? Directory.current.path;
 
 /// The usual folders (Desktop, Documents...), from `~/.config/user-dirs.dirs` on Linux so
 /// renamed or translated folders are found, and the standard names elsewhere.

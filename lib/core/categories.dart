@@ -34,7 +34,10 @@ class CategoryScan {
   const CategoryScan(this.files, this.bytes);
 }
 
-String get androidStorage => '/storage/emulated/0';
+/// Android's shared storage: what a person thinks of as the phone's files. Set when the app starts,
+/// as a second user or a profile has another one, like /storage/emulated/10. Other isolates only see
+/// this first value, so they get it passed.
+String androidStorage = '/storage/emulated/0';
 
 String get homeDir => Platform.environment['HOME'] ?? Platform.environment['USERPROFILE'] ?? Directory.current.path;
 
@@ -80,10 +83,11 @@ bool _skipDir(String name) =>
 /// Lists every file under [roots] (skipping hidden folders), naming each by the root's folder name
 /// and its path below it. Runs on a background isolate.
 Future<List<FileEntry>> listFiles(List<String> roots, {Set<FileKind>? only}) {
-  return Isolate.run(() => _listSync(roots, only));
+  final skip = Platform.isAndroid ? '$androidStorage/Android' : null;
+  return Isolate.run(() => _listSync(roots, only, skip));
 }
 
-List<FileEntry> _listSync(List<String> roots, Set<FileKind>? only) {
+List<FileEntry> _listSync(List<String> roots, Set<FileKind>? only, String? skip) {
   final out = <FileEntry>[];
   final seen = <String>{};
   for (final root in roots) {
@@ -112,7 +116,7 @@ List<FileEntry> _listSync(List<String> roots, Set<FileKind>? only) {
       for (final e in kids) {
         final name = p.basename(e.path);
         if (e is Directory) {
-          if (!_skipDir(name) && !(Platform.isAndroid && e.path == '$androidStorage/Android')) stack.add(e);
+          if (!_skipDir(name) && e.path != skip) stack.add(e);
         } else if (e is File) {
           if (name.startsWith('.')) continue;
           if (only != null && !only.contains(kindOf(name))) continue;

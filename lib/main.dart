@@ -6,6 +6,8 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
 import 'app.dart';
+import 'core/categories.dart' show androidStorage;
+import 'core/platform.dart';
 import 'cloud/command.dart';
 import 'cloud/oauth.dart';
 import 'core/handover.dart';
@@ -23,6 +25,7 @@ Future<void> main([List<String> args = const []]) async {
     final door = Platform.isLinux || Platform.isWindows ? Handover(state) : null;
     // FluidFiles is open already: the folder shows there.
     if (asked.isNotEmpty && door != null && await door.give(asked)) exit(0);
+    androidStorage = await Sys.storageRoot() ?? androidStorage;
     await engine.init();
     shellChannel.setMethodCallHandler((call) async {
       // The system calls: a drive came or went, or a sign-in in the browser is done.

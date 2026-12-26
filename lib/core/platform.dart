@@ -70,6 +70,23 @@ class Sys {
     }
   }
 
+  /// Where this user's files are on Android, or null when it can't be told.
+  static Future<String?> storageRoot() async {
+    if (!Platform.isAndroid) return null;
+    try {
+      return await _ch.invokeMethod<String>('storageRoot');
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Android's page about this app: its permissions, and Storage Scopes on GrapheneOS.
+  static Future<void> openAppSettings() async {
+    try {
+      await _ch.invokeMethod('appSettings');
+    } catch (_) {}
+  }
+
   static Future<void> openAllFilesSettings() async {
     try {
       await _ch.invokeMethod('openAllFiles');

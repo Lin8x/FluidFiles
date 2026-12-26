@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:path/path.dart' as p;
 
+import '../core/categories.dart' show androidStorage;
 import 'hidden.dart';
 import 'item.dart';
 
@@ -40,7 +41,7 @@ class Trash {
     }
     if (Platform.isAndroid) {
       // On the shared storage itself, so deleting is a quick move and not a copy.
-      return Trash('/storage/emulated/0/.FluidFiles/Trash');
+      return Trash(p.join(androidStorage, '.FluidFiles', 'Trash'));
     }
     if (Platform.isWindows) return Trash(p.join(appData, 'Trash'), mountOf: (path) async => p.rootPrefix(path));
     return Trash(p.join(appData, 'Trash'));

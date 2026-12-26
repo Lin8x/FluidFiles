@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 
+import '../core/categories.dart' show androidStorage;
 import 'item.dart';
 
 /// What's still missing before `Android/data` can be opened.
@@ -25,6 +26,9 @@ enum HiddenState {
 
   /// Shizuku runs and allows it, but the helper it starts for FluidFiles didn't start or stopped.
   failed,
+
+  /// Not one of the hidden folders: everything is allowed, yet Android refuses this one.
+  blocked,
 }
 
 /// Runs one piece of file work somewhere that may touch the hidden folders. Replaced in tests.
@@ -69,6 +73,7 @@ class HiddenFolders {
 
   static Future<void> init() async {
     if (!Platform.isAndroid) return;
+    outside = p.join(androidStorage, '.FluidFiles', 'Open');
     try {
       _on = await backend.state() != HiddenState.open;
     } catch (_) {}

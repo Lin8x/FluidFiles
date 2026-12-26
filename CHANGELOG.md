@@ -5,6 +5,10 @@ downloads are on each [release page](https://github.com/Lin8x/FluidFiles/release
 
 ## Unreleased
 
+- **Internal storage opens for every user of an Android phone.** FluidFiles always looked in the owner's
+  storage, so in a second user or profile it said "You don't have permission to open this folder".
+- Allow access no longer leads in a circle: when everything is allowed and Android still refuses a folder,
+  FluidFiles says what else to check, like Storage Scopes on GrapheneOS.
 - Android/data says so when Shizuku runs but its helper for FluidFiles stops, instead of asking for a
   permission that was already given.
 

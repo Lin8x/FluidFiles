@@ -10,6 +10,7 @@ import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 import 'package:xml/xml.dart';
 
+import '../core/categories.dart' show androidStorage;
 import '../core/platform.dart';
 import 'apps.dart';
 import 'mounting.dart';
@@ -640,7 +641,7 @@ Future<List<Drive>> _androidDrives() async {
             : '${v['name']}'.toUpperCase().contains('USB')
             ? DriveKind.usb
             : DriveKind.card, id: path),
-    if (l.isEmpty) Drive('Internal storage', androidRoot, -1, await Sys.freeSpace(androidRoot), kind: DriveKind.system),
+    if (l.isEmpty) Drive('Internal storage', androidStorage, -1, await Sys.freeSpace(androidStorage), kind: DriveKind.system),
   ];
 }
 

@@ -5,6 +5,7 @@ import 'dart:math' as math;
 import 'package:flutter/widgets.dart';
 import 'package:path/path.dart' as p;
 
+import '../../core/platform.dart';
 import '../../files/archives.dart';
 import '../../files/clipboard.dart';
 import '../../files/drives.dart';
@@ -470,7 +471,11 @@ class FmController extends ChangeNotifier {
       pn.all = const [];
       pn.visible = const [];
       final gone = e is FileSystemException && e.osError?.errorCode == HiddenFolders.helperGone;
-      pn.needs = e is _Needs ? e.state : gone ? HiddenState.failed : null;
+      final denied = e is FileSystemException && (e.osError?.errorCode == 13 || e.osError?.errorCode == 1);
+      // Asking for access again wouldn't help when it's already given.
+      final blocked = denied && Platform.isAndroid && await Sys.hasAllFilesAccess();
+      if (gen != pn._gen) return;
+      pn.needs = e is _Needs ? e.state : gone ? HiddenState.failed : blocked ? HiddenState.blocked : null;
       pn.error = gone
           ? 'Shizuku couldn’t open this folder'
           : e is _Needs

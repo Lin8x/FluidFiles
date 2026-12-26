@@ -90,6 +90,12 @@ class MainActivity : FlutterActivity() {
                         }
                         result.success(null)
                     }
+                    // Every user of the phone has their own: /storage/emulated/0 is only the owner's.
+                    "storageRoot" -> result.success(Environment.getExternalStorageDirectory().path)
+                    "appSettings" -> {
+                        startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+                        result.success(null)
+                    }
                     "hasAllFiles" -> result.success(
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) Environment.isExternalStorageManager() else true
                     )
