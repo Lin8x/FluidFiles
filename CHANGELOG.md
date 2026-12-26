@@ -5,6 +5,12 @@ downloads are on each [release page](https://github.com/Lin8x/FluidFiles/release
 
 ## Unreleased
 
+- **Updates show up right away.** FluidFiles looks for a new version each time it opens, not once a
+  day. Check for updates opens the update window, and can be pressed again after "You have the
+  latest version". It also works on a VPN, where GitHub often refuses to answer.
+- On Android, installing goes on by itself once you've allowed it, and an update you didn't finish
+  is offered again.
+
 ## 0.6.0 (2026-12-25)
 
 - **Copy and paste files with other apps**: Dolphin, Explorer, Finder and the rest, both ways, cut too.

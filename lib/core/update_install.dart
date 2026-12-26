@@ -41,9 +41,9 @@ class Install {
   const Install(this.kind, this.exe, this.dir);
 
   static Future<Install> find() async {
+    if (Platform.isAndroid) return const Install(kDebugMode ? InstallKind.none : InstallKind.android, '', '');
     final exe = Platform.resolvedExecutable, dir = p.dirname(exe);
     if (kDebugMode) return Install(InstallKind.none, exe, dir);
-    if (Platform.isAndroid) return Install(InstallKind.android, exe, dir);
     if (Platform.isMacOS) {
       // <folder>/FluidFiles.app/Contents/MacOS/FluidFiles
       final app = p.dirname(p.dirname(dir));
@@ -65,6 +65,9 @@ class Install {
     }
     return Install(InstallKind.tarball, exe, dir);
   }
+
+  /// Whether Android lets the app hand over updates. Always true elsewhere.
+  Future<bool> allowed() async => kind != InstallKind.android || await shellChannel.invokeMethod<bool>('mayInstall') == true;
 
   /// The release file this copy updates from.
   String? asset(String version) => switch (kind) {

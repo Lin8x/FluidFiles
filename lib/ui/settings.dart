@@ -788,7 +788,7 @@ class AboutScreen extends StatelessWidget {
             Row1(title: 'Last checked', trail: Text(last == null ? 'Never' : '${dayText(last)}, ${timeText(last)}', style: TextStyle(color: pal.mut))),
             SettingRow(
               title: 'Updates',
-              sub: s.updates == 'off' ? 'Only when you press Check for updates' : 'Looks once a day',
+              sub: s.updates == 'off' ? 'Only when you press Check for updates' : 'Looks when you open FluidFiles',
               control: SelectBtn(
                 label: 'Updates',
                 value: s.updates,

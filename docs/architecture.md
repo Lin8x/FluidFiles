@@ -95,7 +95,7 @@ uploads compare the version there first, and by default both are kept when both 
 
 ## Updates
 
-Once a day (and from Settings) the app asks GitHub for the latest release. A background isolate gets
+When it opens, every few hours after that, and from Settings, the app asks GitHub for the latest release. A background isolate gets
 `SHA256SUMS` and `SHA256SUMS.asc`, checks the signature with the release key built into the app,
 downloads the file for this kind of install and compares its checksum. Only then is it installed:
 

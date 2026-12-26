@@ -71,15 +71,16 @@ class Updates extends ChangeNotifier {
   Updates({
     required this.version,
     this.api = 'https://api.github.com/repos/Lin8x/FluidFiles/releases/latest',
+    this.page = '$releasesPage/latest',
     this.files = '$releasesPage/download',
     this.key = releaseKey,
   });
 
-  final String version, api, files, key;
+  final String version, api, page, files, key;
 
   Settings _settings = Settings();
   Future<void> Function() _save = () async {};
-  Install install = Install(InstallKind.none, Platform.resolvedExecutable, p.dirname(Platform.resolvedExecutable));
+  Install install = const Install(InstallKind.none, '', '');
   Directory? _dir;
 
   UpdateStage stage = UpdateStage.idle;
@@ -105,8 +106,11 @@ class Updates extends ChangeNotifier {
 
   bool get canInstall => install.kind != InstallKind.none;
 
-  /// Whether to ask about [release] now: once for each version.
-  bool get shouldAsk => _settings.updates != 'off' && (stage == UpdateStage.available || stage == UpdateStage.ready) && _settings.updateAsked != release?.version;
+  /// Someone pressed Check for updates, so the answer opens the window whatever was said before.
+  bool _pressed = false;
+
+  /// Whether to ask about [release] now: once for each version, or when someone asked to look.
+  bool get shouldAsk => (_pressed || _settings.updates != 'off') && (stage == UpdateStage.available || stage == UpdateStage.ready) && _settings.updateAsked != release?.version;
 
   void _to(UpdateStage s, [String? e]) {
     stage = s;
@@ -114,7 +118,7 @@ class Updates extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// [dir] is where downloads wait. With [run], looks for updates every day.
+  /// [dir] is where downloads wait. With [run], looks for updates at the start and while it's open.
   Future<void> start({required Settings settings, required Future<void> Function() save, Install? install, Directory? dir, bool run = true}) async {
     _settings = settings;
     _save = save;
@@ -125,13 +129,15 @@ class Updates extends ChangeNotifier {
     if (to != null) {
       isNewer(to, version) ? notUpdated = to : updated = to;
       settings.updatingTo = null;
+      // It didn't get installed (closed Android's window, say): offer it again.
+      if (notUpdated != null) settings.updateAsked = null;
       await save();
     }
     if (notUpdated == null && await d.exists()) await d.delete(recursive: true).catchError((_) => d);
     if (!run) return;
-    // Not all at once, and not while the app is still opening.
-    _timer = Timer(const Duration(seconds: 20), () {
-      unawaited(checkIfDue());
+    // Not while the app is still opening.
+    _timer = Timer(const Duration(seconds: 5), () {
+      unawaited(checkIfDue(const Duration(minutes: 10)));
       _timer = Timer.periodic(const Duration(hours: 1), (_) => checkIfDue());
     });
     notifyListeners();
@@ -144,27 +150,40 @@ class Updates extends ChangeNotifier {
     super.dispose();
   }
 
-  Future<void> checkIfDue() async {
+  /// Looks again if the last look was longer ago than [every].
+  Future<void> checkIfDue([Duration every = const Duration(hours: 6)]) async {
     final last = _settings.lastUpdateCheck;
     if (_dir == null) return; // not started
-    if (_settings.updates == 'off' || last != null && DateTime.now().difference(last).abs() < const Duration(days: 1)) return;
-    if (stage.index >= UpdateStage.downloading.index && stage != UpdateStage.failed) return;
+    if (_settings.updates == 'off' || last != null && DateTime.now().difference(last).abs() < every) return;
+    if (stage == UpdateStage.checking || stage.index >= UpdateStage.downloading.index && stage != UpdateStage.failed) return;
     await check(quiet: true);
     if (stage == UpdateStage.available && _settings.updates == 'auto' && canInstall && !await metered()) await download(quiet: true);
   }
 
   /// Asks GitHub for the newest release. [quiet] doesn't show that it couldn't.
   Future<void> check({bool quiet = false}) async {
+    if (!quiet) {
+      _pressed = true;
+      _settings.updateAsked = null;
+    }
     _to(UpdateStage.checking);
     final c = _client();
     try {
-      final j = jsonDecode(utf8.decode(await _get(c, api, 4 << 20))) as Map;
-      final v = '${j['tag_name'] ?? ''}'.replaceFirst('v', '');
+      var tag = '', body = '';
+      try {
+        final j = jsonDecode(utf8.decode(await _get(c, api, 4 << 20))) as Map;
+        (tag, body) = ('${j['tag_name'] ?? ''}', '${j['body'] ?? ''}');
+      } catch (_) {
+        // GitHub allows few of these for each address, and a VPN shares its address with many
+        // people. The release page has no such limit; its redirect says the version.
+        tag = await _latestTag(c, page);
+      }
+      final v = tag.replaceFirst('v', '');
       if (!RegExp(r'^\d+\.\d+\.\d+$').hasMatch(v)) throw const FormatException('No version');
       _settings.lastUpdateCheck = DateTime.now();
       await _save();
       if (isNewer(v, version)) {
-        release = Release(v, '$releasesPage/tag/v$v', notesOf('${j['body'] ?? ''}'));
+        release = Release(v, '$releasesPage/tag/v$v', notesOf(body));
         _to(UpdateStage.available);
       } else {
         release = null;
@@ -180,6 +199,7 @@ class Updates extends ChangeNotifier {
 
   /// Don't ask about this version again. It stays in Settings.
   Future<void> later() async {
+    _pressed = false;
     _settings.updateAsked = release?.version;
     await _save();
     notifyListeners();
@@ -238,7 +258,9 @@ class Updates extends ChangeNotifier {
   Future<void> installNow(Future<void> Function() quit) async {
     final file = _file, r = release;
     if (file == null || r == null) return;
-    if (busy() case final why?) return _to(UpdateStage.ready, why);
+    // Android asks before it closes the app; elsewhere it closes right away.
+    final why = install.kind == InstallKind.android ? null : busy();
+    if (why != null) return _to(UpdateStage.ready, why);
     _to(UpdateStage.installing);
     try {
       _settings.updatingTo = r.version;
@@ -251,7 +273,8 @@ class Updates extends ChangeNotifier {
         case Installed.handedOver:
           _to(UpdateStage.ready);
         case Installed.needsPermission:
-          _settings.updatingTo = null;
+          // Some Android versions close the app when it's allowed: the next start offers it again.
+          _settings.updatingTo = _settings.updateAsked = null;
           await _save();
           _to(UpdateStage.permission);
       }
@@ -273,6 +296,17 @@ Future<HttpClientResponse> _open(HttpClient c, String url) async {
   final rs = await (await c.getUrl(Uri.parse(url))).close().timeout(_stall);
   if (rs.statusCode != 200) throw HttpException('${rs.statusCode}');
   return rs;
+}
+
+/// The version the "latest release" page leads to.
+Future<String> _latestTag(HttpClient c, String page) async {
+  final rq = await c.getUrl(Uri.parse(page));
+  rq.followRedirects = false;
+  final rs = await rq.close().timeout(_stall);
+  await rs.drain<void>();
+  final to = Uri.parse(rs.headers.value(HttpHeaders.locationHeader) ?? '').pathSegments;
+  if (to.length < 2 || to[to.length - 2] != 'tag') throw const FormatException('No version');
+  return to.last;
 }
 
 /// A small file; more than [max] bytes is refused.
