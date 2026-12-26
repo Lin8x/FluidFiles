@@ -5,6 +5,9 @@ downloads are on each [release page](https://github.com/Lin8x/FluidFiles/release
 
 ## Unreleased
 
+- Android/data says so when Shizuku runs but its helper for FluidFiles stops, instead of asking for a
+  permission that was already given.
+
 ## 0.6.0 (2026-12-25)
 
 - **Copy and paste files with other apps**: Dolphin, Explorer, Finder and the rest, both ways, cut too.

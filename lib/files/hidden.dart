@@ -22,6 +22,9 @@ enum HiddenState {
   /// Shizuku runs, but FluidFiles isn't allowed to use it yet; or it was refused for good.
   ask,
   denied,
+
+  /// Shizuku runs and allows it, but the helper it starts for FluidFiles didn't start or stopped.
+  failed,
 }
 
 /// Runs one piece of file work somewhere that may touch the hidden folders. Replaced in tests.
@@ -43,6 +46,9 @@ class HiddenFolders {
 
   /// Which paths need the helper.
   static bool Function(String path) covers = _covers;
+
+  /// The error code when the helper is gone; no real errno is negative.
+  static const helperGone = -1;
 
   static bool _on = false;
   static final changed = ValueNotifier(0);

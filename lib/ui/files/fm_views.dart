@@ -138,6 +138,7 @@ class FilesView extends StatelessWidget {
   HiddenState.missing => ('Shizuku, a free app, can open it for FluidFiles without root. Install it, start it with Wireless debugging as it explains, then come back here.', 'Get Shizuku', HiddenFolders.backend.openManager),
   HiddenState.old => ('This version of Shizuku is too old. Update it, start it again, then come back here.', 'Open Shizuku', HiddenFolders.backend.openManager),
   HiddenState.denied => ('FluidFiles isn’t allowed to use Shizuku. Turn it on in Shizuku under Authorized applications.', 'Open Shizuku', HiddenFolders.backend.openManager),
+  HiddenState.failed => ('It’s running and FluidFiles is allowed, but the helper it starts for FluidFiles stopped. Stop and start Shizuku, then try again. On GrapheneOS, Shizuku’s guide says Secure app spawning may have to be off.', 'Try again', () => HiddenFolders.changed.value++),
   HiddenState.ask => ('Shizuku is running. Allow FluidFiles to use it, and this folder opens.', 'Allow access', HiddenFolders.backend.ask),
   _ => ('Shizuku isn’t running. Start it, then come back here. If nothing changes, close FluidFiles and open it again. Shizuku has to be started again after the phone restarts.', 'Open Shizuku', HiddenFolders.backend.openManager),
 };

@@ -469,8 +469,11 @@ class FmController extends ChangeNotifier {
       pn.loading = false;
       pn.all = const [];
       pn.visible = const [];
-      pn.needs = e is _Needs ? e.state : null;
-      pn.error = e is _Needs
+      final gone = e is FileSystemException && e.osError?.errorCode == HiddenFolders.helperGone;
+      pn.needs = e is _Needs ? e.state : gone ? HiddenState.failed : null;
+      pn.error = gone
+          ? 'Shizuku couldn’t open this folder'
+          : e is _Needs
           ? 'Android hides this folder from apps'
           : e is FileSystemException && (e.osError?.errorCode == 13 || e.osError?.errorCode == 1)
           ? 'You don’t have permission to open this folder.'
@@ -1276,6 +1279,7 @@ class FmController extends ChangeNotifier {
     final code = e.osError?.errorCode;
     final name = e.path == null ? '' : ' “${p.basename(e.path!)}”';
     if (code == 13 || code == 1) return 'You don’t have permission to change$name.';
+    if (code == HiddenFolders.helperGone) return 'Shizuku stopped. Open the folder again.';
     if (code == 28) return 'There isn’t enough room on the drive.';
     if (code == 2) return '$name isn’t there any more.'.trim();
     return '${e.message}$name${e.osError != null ? ' (${e.osError!.message})' : ''}';

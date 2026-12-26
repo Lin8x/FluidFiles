@@ -81,7 +81,8 @@ class HiddenFolders(private val activity: Activity, messenger: BinaryMessenger) 
         open.forEach { gone(it.result) }
     }
 
-    private fun gone(r: MethodChannel.Result) = r.error("${OsConstants.EACCES}", "Shizuku stopped", null)
+    /** Not an errno: the helper never started or went away, which isn't the folder's fault. */
+    private fun gone(r: MethodChannel.Result) = r.error("$HELPER_GONE", "Shizuku's helper stopped", null)
 
     @Suppress("DEPRECATION")
     private fun version(): Int = activity.packageManager.getPackageInfo(activity.packageName, 0).versionCode
@@ -155,6 +156,7 @@ class HiddenFolders(private val activity: Activity, messenger: BinaryMessenger) 
     }
 
     private companion object {
+        const val HELPER_GONE = -1
         const val MANAGER = "moe.shizuku.privileged.api"
     }
 }
