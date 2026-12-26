@@ -14,7 +14,6 @@ import '../core/categories.dart' show androidStorage;
 import '../core/platform.dart';
 import 'apps.dart';
 import 'mounting.dart';
-import 'places.dart';
 import 'volumes.dart';
 
 enum DriveKind { system, disk, usb, card, phone, image, disc, network, folder }
