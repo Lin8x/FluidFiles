@@ -202,11 +202,11 @@ extension FmMenus on FileManagerState {
             MenuSpec('No tag', icon: Icons.label_off_outlined, onTap: () => _setTag(ctl.selection, null)),
           ],
         ),
+        MenuSpec('Copy path', icon: Icons.link_rounded, shortcut: _k('copyPath'), onTap: copyPath),
         MenuSpec(
           'Copy as text',
-          icon: Icons.link_rounded,
+          icon: Icons.notes_rounded,
           sub: [
-            MenuSpec('Path', shortcut: _k('copyPath'), onTap: copyPath),
             MenuSpec('Path in quotes', onTap: () => copyText((x) => '"$x"')),
             MenuSpec('Name', onTap: () => copyText(p.basename)),
             MenuSpec('Name without ending', onTap: () => copyText(p.basenameWithoutExtension)),

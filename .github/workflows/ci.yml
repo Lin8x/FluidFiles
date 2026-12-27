@@ -8,7 +8,16 @@ permissions:
 env:
   FLUTTER_VERSION: 3.50.3
 jobs:
+  # The tests in two halves and the build, side by side.
   test:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {name: tests 1 of 2, run: flutter analyze && flutter test --timeout 120s --total-shards 2 --shard-index 0}
+          - {name: tests 2 of 2, run: flutter test --timeout 120s --total-shards 2 --shard-index 1}
+          - {name: build, run: flutter build linux --release}
+    name: ${{ matrix.name }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -19,15 +28,10 @@ jobs:
           cache: true
       - name: Linux build dependencies
         run: sudo apt-get update -qq && sudo apt-get install -y -qq clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev
-      - name: Analyze, test and build
+      - name: ${{ matrix.name }}
         run: |
           set -o pipefail
-          {
-            flutter pub get
-            flutter analyze
-            flutter test --timeout 120s
-            flutter build linux --release
-          } 2>&1 | tee "$RUNNER_TEMP/ci.log"
+          { flutter pub get && ${{ matrix.run }}; } 2>&1 | tee "$RUNNER_TEMP/ci.log"
       - name: Show why it failed
         if: failure()
         run: |

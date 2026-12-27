@@ -51,7 +51,7 @@ Future<void> main(List<String> args) async {
     }
 
     await time('copy $small small files, before', () => _oldCopy(src.path, dst), before: clear);
-    for (final n in {1, 2, 4, 6, 8}) {
+    for (final n in {2, 4}) {
       await time('copy $small small files, now, $n at once', () => _copy(src.path, dst, n), before: clear);
     }
     clear();

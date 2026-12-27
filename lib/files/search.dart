@@ -163,9 +163,12 @@ class DeepSearch {
   static final Pointer<Int64> _off = calloc<Int64>(64);
 
   /// [inside] also looks at the text in files.
-  DeepSearch(String root, String typed, FindFilter filter, {required bool hidden, bool inside = false, required this.onFound, required this.onDone}) {
+  DeepSearch(String root, String typed, FindFilter filter, {required bool hidden, bool inside = false, required void Function(List<FsItem> found) onFound, required void Function(bool more) onDone})
+    // The isolate is shared, so what it sends goes back to where this search was asked for.
+    : onFound = Zone.current.bindUnaryCallback(onFound),
+      onDone = Zone.current.bindUnaryCallback(onDone) {
     _live[_id] = this;
-    unawaited(_send((_id, root, typed, filter, hidden, inside)));
+    unawaited(Zone.root.run(() => _send((_id, root, typed, filter, hidden, inside))));
   }
 
   static Future<void> _send(Object ask) async => (await (_finder ??= _start())).send(ask);
