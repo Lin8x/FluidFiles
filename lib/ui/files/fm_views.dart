@@ -408,6 +408,8 @@ class _ItemGesturesState extends State<ItemGestures> {
 
   void _down(PointerDownEvent e) {
     _itemHit = true;
+    final tick = _tickHit;
+    _tickHit = false;
     if (e.kind == PointerDeviceKind.touch) return;
     FocusScope.of(context).requestFocus(FmFocus.of(context));
     final it = widget.item;
@@ -425,9 +427,9 @@ class _ItemGesturesState extends State<ItemGestures> {
     _blank = !widget.pane.sel.contains(it.path) && (widget.blank?.call(e.localPosition) ?? false);
     _bandOk = _blank;
     if (_blank) _before = {...pane.sel};
-    _tapped = !ctrlDown && !shiftDown;
+    _tapped = !ctrlDown && !shiftDown && !tick;
     final now = DateTime.now();
-    final dbl = _lastDownPath == it.path && now.difference(_lastDown) < kDoubleTapTimeout && !ctrlDown && !shiftDown;
+    final dbl = _lastDownPath == it.path && now.difference(_lastDown) < kDoubleTapTimeout && !ctrlDown && !shiftDown && !tick;
     _lastDown = now;
     _lastDownPath = it.path;
     if (dbl && !ctl.oneClick) {
@@ -436,13 +438,13 @@ class _ItemGesturesState extends State<ItemGestures> {
       return;
     }
     _dragged = false;
-    if (widget.pane.sel.contains(it.path) && !ctrlDown && !shiftDown) {
+    if (widget.pane.sel.contains(it.path) && !ctrlDown && !shiftDown && !tick) {
       // Keep a multiple selection until the button comes up, so it can be dragged together.
       _pending = true;
       ctl.activate(widget.pane);
       widget.pane.focus = it.path;
     } else {
-      ctl.click(it, ctrl: ctrlDown, shift: shiftDown, on: widget.pane);
+      ctl.click(it, ctrl: ctrlDown || tick, shift: shiftDown, on: widget.pane);
     }
   }
 
@@ -598,6 +600,16 @@ class PickBox extends StatelessWidget {
   );
 }
 
+/// The press that's being handled was on a tick box: like Ctrl, it only changes that one.
+bool _tickHit = false;
+
+class _Tick extends StatelessWidget {
+  final Widget child;
+  const _Tick({required this.child});
+  @override
+  Widget build(BuildContext context) => Listener(onPointerDown: (_) => _tickHit = true, behavior: HitTestBehavior.opaque, child: child);
+}
+
 class _DragFeedback extends StatelessWidget {
   final FsItem item;
   final int count;
@@ -686,10 +698,14 @@ class _RenameFieldState extends State<RenameField> {
     });
   }
 
-  void _commit() {
+  void _commit({int next = 0}) {
+    final l = widget.ctl.pane.visible, i = widget.ctl.pane.indexOf(widget.item.path) + next;
+    // The list is in another order afterwards, so it's looked up now.
+    final then = next == 0 || i < 0 || i >= l.length ? null : l[i].path;
     if (_done) return;
     _done = true;
-    widget.ctl.commitRename(widget.item.path, _t.text);
+    final done = widget.ctl.commitRename(widget.item.path, _t.text);
+    if (then != null) unawaited(done.then((_) => widget.ctl.startRename(then)));
   }
 
   @override
@@ -707,6 +723,11 @@ class _RenameFieldState extends State<RenameField> {
         if (e is KeyDownEvent && e.logicalKey == LogicalKeyboardKey.escape) {
           _done = true;
           widget.ctl.cancelRename();
+          return KeyEventResult.handled;
+        }
+        // Tab goes on with the next file, Shift+Tab with the one before.
+        if (e is KeyDownEvent && e.logicalKey == LogicalKeyboardKey.tab) {
+          _commit(next: shiftDown ? -1 : 1);
           return KeyEventResult.handled;
         }
         return KeyEventResult.ignored;
@@ -967,7 +988,7 @@ class _DetailsListState extends State<_DetailsList> {
                                         padding: const EdgeInsets.symmetric(horizontal: 8),
                                         child: Row(
                                           children: [
-                                            if (ctl.picking) PickBox(sel, onSelection: onSel),
+                                            if (ctl.picking || ctl.checks) _Tick(child: PickBox(sel, onSelection: onSel)),
                                             FileIcon(it, size: big ? 24 : 18, onSelection: onSel),
                                             const SizedBox(width: 8),
                                             Expanded(
@@ -1106,7 +1127,7 @@ class _ListView extends StatelessWidget {
                               decoration: BoxDecoration(color: dropping ? c.drop : (sel ? (active ? c.rowSel : c.rowSelInactive) : null), borderRadius: BorderRadius.circular(5)),
                               child: Row(
                                 children: [
-                                  if (ctl.picking) PickBox(sel, onSelection: sel && active),
+                                  if (ctl.picking || ctl.checks) _Tick(child: PickBox(sel, onSelection: sel && active)),
                                   FileIcon(it, size: 18, onSelection: sel && active),
                                   const SizedBox(width: 8),
                                   Expanded(

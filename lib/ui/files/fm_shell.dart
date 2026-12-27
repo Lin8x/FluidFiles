@@ -3,7 +3,7 @@ import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:file_picker/file_picker.dart';
-import 'package:flutter/gestures.dart' show kBackMouseButton, kForwardMouseButton;
+import 'package:flutter/gestures.dart' show GestureBinding, PointerScrollEvent, kBackMouseButton, kForwardMouseButton;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
@@ -57,6 +57,7 @@ import 'fm_sidebar.dart';
 import 'fm_space.dart';
 import 'fm_status.dart';
 import 'fm_theme.dart';
+import 'fm_tools.dart';
 import 'fm_views.dart';
 import 'fm_widgets.dart';
 
@@ -743,6 +744,7 @@ class FileManagerState extends State<FileManager> implements FmHost, SidebarHost
         for (final e in ctl.dirs.entries)
           if (Directory(e.value).existsSync()) PaletteEntry('Go to ${ctl.locName(Loc.dir(e.value))}', Icons.folder_rounded, () => to(Loc.dir(e.value))),
         for (final x in ctl.pins) PaletteEntry('Go to ${ctl.locName(Loc.dir(x))}', Icons.folder_rounded, () => to(Loc.dir(x))),
+        for (final x in ctl.visited) PaletteEntry(p.basename(x), Icons.history_rounded, () => to(Loc.dir(x)), keys: shortPlace(p.dirname(x), ctl.home), late: true),
         for (final d in ctl.drives.where((d) => d.mounted)) PaletteEntry('Go to ${d.name}', driveIcon(d.kind), () => to(Loc.dir(d.path))),
         for (final l in const [Loc.recent(), Loc.trash(), Loc.app('pc'), Loc.app('network'), Loc.app('activity')]) PaletteEntry('Go to ${ctl.locName(l)}', locIcon(l), () => to(l)),
         if (engine.settings.feature('send')) PaletteEntry('Go to Nearby', Icons.cell_tower_rounded, () => to(const Loc.app('nearby'))),
@@ -777,6 +779,19 @@ class FileManagerState extends State<FileManager> implements FmHost, SidebarHost
     if (text.isEmpty) return;
     Clipboard.setData(ClipboardData(text: text));
     ctl.say(s.length > 1 ? 'Copied ${s.length} paths' : 'Copied the path');
+  }
+
+  bool get _twoFiles => _sel.length == 2 && !_inArc && _sel.every((i) => !i.isDir && !i.online);
+
+  void compare() => _twoFiles ? unawaited(showCompare(context, _sel.first, _sel.last)) : ctl.say('Select two files to compare.');
+
+  Future<void> flatten(String dir) async {
+    if (await _confirm('Take all files out of the folders in “${ctl.locName(Loc.dir(dir))}”?', 'Files in every folder inside, however deep, come here. The empty folders go to the Trash.', 'Take out')) await ctl.flatten(dir);
+  }
+
+  void copyText(String Function(String path) of) {
+    Clipboard.setData(ClipboardData(text: ctl.selection.map(of).join('\n')));
+    ctl.say('Copied');
   }
 
   Future<void> terminal([String? dir]) async {
@@ -918,6 +933,28 @@ class FileManagerState extends State<FileManager> implements FmHost, SidebarHost
         ctl.selectTab((ctl.tab + 1) % ctl.tabs.length);
       case 'split':
         ctl.toggleSplit();
+      case 'switchPane':
+        ctl.switchPane();
+      case 'copyOver':
+        ctl.toOtherPane(move: false);
+      case 'moveOver':
+        if (!ctl.fixed) ctl.toOtherPane(move: true);
+      case 'comparePanes':
+        ctl.comparePanes();
+      case 'withSelection':
+        if (!ctl.fixed) ctl.folderWithSelection();
+      case 'dups':
+        if (ctl.here != null) unawaited(showDuplicates(context, ctl, _sel.length == 1 && _sel.first.isDir ? _sel.first.path : ctl.here!));
+      case 'compare':
+        compare();
+      case 'flatten':
+        if (ctl.here != null) flatten(ctl.here!);
+      case 'checks':
+        ctl.toggleChecks();
+      case 'tree':
+        ctl.setTree(!ctl.tree);
+      case 'copyPath':
+        copyPath();
       case 'terminal':
         terminal();
       case 'hidden':
@@ -1465,7 +1502,21 @@ class FileManagerState extends State<FileManager> implements FmHost, SidebarHost
     final split = ctl.split && !fit.compact;
     Widget pane(PaneState pn) {
       final active = pn == t.pane;
-      Widget v = FilesView(key: GlobalObjectKey(pn), host: this, pane: pn, active: active || !split);
+      // Ctrl and the wheel make icons bigger or smaller, and don't scroll.
+      Widget v = Listener(
+        onPointerSignal: (e) {
+          if (e is! PointerScrollEvent || !ctrlDown || e.scrollDelta.dy == 0) return;
+          GestureBinding.instance.pointerSignalResolver.register(e, (_) {
+            ctl.activate(pn);
+            if (ctl.view != ViewMode.icons) return ctl.setView(ViewMode.icons);
+            ctl.setIconSize(ctl.iconSize + (e.scrollDelta.dy < 0 ? 16 : -16));
+          });
+        },
+        child: ScrollConfiguration(
+          behavior: const _WheelBehavior(),
+          child: FilesView(key: GlobalObjectKey(pn), host: this, pane: pn, active: active || !split),
+        ),
+      );
       if (split) {
         v = Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1607,6 +1658,20 @@ class FileManagerState extends State<FileManager> implements FmHost, SidebarHost
     }
     return StatusBar(left: left, right: right);
   }
+}
+
+class _WheelBehavior extends MaterialScrollBehavior {
+  const _WheelBehavior();
+  @override
+  ScrollPhysics getScrollPhysics(BuildContext context) => _WheelPhysics(parent: super.getScrollPhysics(context));
+}
+
+class _WheelPhysics extends ScrollPhysics {
+  const _WheelPhysics({super.parent});
+  @override
+  _WheelPhysics applyTo(ScrollPhysics? ancestor) => _WheelPhysics(parent: buildParent(ancestor));
+  @override
+  bool shouldAcceptUserOffset(ScrollMetrics position) => !ctrlDown && super.shouldAcceptUserOffset(position);
 }
 
 class _Scrim extends StatelessWidget {

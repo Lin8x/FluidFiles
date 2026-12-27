@@ -4,6 +4,7 @@ import 'dart:math';
 
 import 'package:fluidtransfer/files/bulk.dart';
 import 'package:fluidtransfer/files/copier.dart';
+import 'package:fluidtransfer/files/extras.dart';
 import 'package:fluidtransfer/files/fastio.dart';
 import 'package:fluidtransfer/files/item.dart';
 import 'package:fluidtransfer/files/ops.dart';
@@ -110,7 +111,7 @@ void main() {
     expect(r.done, isEmpty);
     expect(Directory(b).listSync(), isEmpty);
     ctl.free();
-  });
+  }, skip: Platform.isMacOS ? 'a Mac copies this in one go' : null);
 
   test('what can’t be copied is asked about, and skipping goes on with the rest', () async {
     for (var i = 0; i < 60; i++) {
@@ -178,5 +179,52 @@ void main() {
     expect(await look('letter'), ['Letter to Sam.txt', 'new letter.txt']);
     File(p.join(a, 'one', 'Letter to Sam.txt')).deleteSync();
     expect(await look('letter'), ['new letter.txt']);
+  });
+
+  test('duplicates are found by content', () async {
+    write(p.join(a, 'one.txt'), 'the same');
+    write(p.join(a, 'deep', 'two.txt'), 'the same');
+    write(p.join(a, 'three.txt'), 'the sAme');
+    write(p.join(a, '.git', 'four.txt'), 'the same');
+    final l = await findSame(a);
+    expect(l.single.files.map((f) => p.basename(f.path)), unorderedEquals(['one.txt', 'two.txt']));
+    expect(l.single.spare, 8);
+  });
+
+  test('files come out of folders, and go back in one step', () async {
+    write(p.join(a, 'x', 'y', '1.txt'));
+    write(p.join(a, 'x', '2.txt'));
+    write(p.join(a, '3.txt'));
+    final ops = FileOps(Trash(p.join(tmp.path, 'Trash')));
+    await ops.asOne('Flatten', () async {
+      final (files, folders) = await insideFolders(a);
+      expect(folders, [p.join(a, 'x')]);
+      await ops.transfer(files, a, move: true, ask: never);
+      expect(onlyFolders(p.join(a, 'x')), isTrue);
+      await ops.moveToTrash(folders);
+    });
+    expect(Directory(a).listSync().map((e) => p.basename(e.path)), unorderedEquals(['1.txt', '2.txt', '3.txt']));
+    expect(ops.undoStack.length, 1);
+    await ops.undo();
+    expect(File(p.join(a, 'x', 'y', '1.txt')).existsSync(), isTrue);
+    expect(File(p.join(a, '1.txt')).existsSync(), isFalse);
+    await ops.redo();
+    expect(File(p.join(a, '1.txt')).existsSync(), isTrue);
+  });
+
+  test('sums, paths with variables, tables and differences', () {
+    expect(calculate('2+3*4'), '14');
+    expect(calculate('(1+2)^2 / 3'), '3');
+    expect(calculate('0.1+0.2'), '0.3');
+    expect(calculate('-3*-2'), '6');
+    for (final no in ['2026', '1/0', '2+', 'a+b', '12-', '(1+2']) {
+      expect(calculate(no), isNull, reason: no);
+    }
+    const env = {'AppData': r'C:\Data', 'HOME': '/home/demo'};
+    expect(expandVars(r'%APPDATA%\x', env), r'C:\Data\x');
+    expect(expandVars(r'$HOME/x ${HOME} $NOPE %NOPE%', env), r'/home/demo/x /home/demo $NOPE %NOPE%');
+    expect(readTable('a;b\n"x;1";"say ""hi"""\n'), [['a', 'b'], ['x;1', 'say "hi"']]);
+    expect(diffLines(['a', 'b', 'c'], ['a', 'x', 'c']), [(0, 'a'), (-1, 'b'), (1, 'x'), (0, 'c')]);
+    expect(diffLines([], ['x']), [(1, 'x')]);
   });
 }

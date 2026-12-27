@@ -185,7 +185,8 @@ Future<void> _main((SendPort, List<CopyItem>, int, int, bool) a) async {
     }
   }
 
-  void one(_Work w) {
+  /// False when it was stopped halfway.
+  bool one(_Work w) {
     switch (w.kind) {
       case 'dir':
         Directory(w.dst).createSync(recursive: true);
@@ -199,11 +200,12 @@ Future<void> _main((SendPort, List<CopyItem>, int, int, bool) a) async {
         _scan(w.src, w.dst, w.item, more);
         for (final x in more) {
           if (x.kind == 'bad') throw FileSystemException('It can’t be read', x.src);
-          one(x);
+          if (!one(x)) return false;
         }
       default:
-        copyOne(w.src, w.dst, ctl, mine, verify: verify);
+        return copyOne(w.src, w.dst, ctl, mine, verify: verify);
     }
+    return true;
   }
 
   /// Asks about [w], and tries again as long as that's the answer.
@@ -217,7 +219,7 @@ Future<void> _main((SendPort, List<CopyItem>, int, int, bool) a) async {
       if (ctl.stopped) return;
       if (what == 'retry') {
         try {
-          one(w);
+          if (!one(w)) return;
           return finished(w);
         } catch (e) {
           why = whyNot(e);
@@ -265,8 +267,7 @@ Future<void> _main((SendPort, List<CopyItem>, int, int, bool) a) async {
     }
     if (w.kind == 'file') reply.send(('name', w.src.split(Platform.pathSeparator).last));
     try {
-      one(w);
-      if (ctl.stopped) break;
+      if (!one(w)) break;
       finished(w);
     } catch (e) {
       await failed(w, whyNot(e));

@@ -7,6 +7,7 @@ import 'package:path/path.dart' as p;
 
 import '../core/platform.dart' show Sys;
 import 'archives.dart';
+import 'awake.dart';
 import 'bulk.dart';
 import 'copier.dart';
 import 'fastio.dart';
@@ -218,6 +219,27 @@ class _TrashStep extends UndoStep {
   Future<void> redo(FileOps ops) async => records = await ops._trashThere([for (final r in records) r.originalPath]);
 }
 
+/// Several changes that are undone together.
+class _GroupStep extends UndoStep {
+  @override
+  final String label;
+  final List<UndoStep> steps;
+  _GroupStep(this.label, this.steps);
+  @override
+  Future<void> undo(FileOps ops) async {
+    for (final s in steps.reversed) {
+      await s.undo(ops);
+    }
+  }
+
+  @override
+  Future<void> redo(FileOps ops) async {
+    for (final s in steps) {
+      await s.redo(ops);
+    }
+  }
+}
+
 class _CreateStep extends UndoStep {
   final String path;
   List<TrashRecord> _gone = const [];
@@ -266,7 +288,28 @@ class FileOps extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// The steps of the [asOne] this runs in, if any.
+  List<UndoStep>? get _group => Zone.current[#fmGroup] as List<UndoStep>?;
+
+  /// Whatever [run] changes is undone in one step, called [label].
+  Future<T> asOne<T>(String label, Future<T> Function() run) async {
+    if (_group != null) return run();
+    final g = <UndoStep>[];
+    try {
+      return await runZoned(run, zoneValues: {#fmGroup: g});
+    } finally {
+      if (g.isNotEmpty) _push(_GroupStep(label, g));
+    }
+  }
+
+  @override
+  void notifyListeners() {
+    Awake.whileTrue(jobs.isNotEmpty);
+    super.notifyListeners();
+  }
+
   void _push(UndoStep s) {
+    if (_group case final g?) return g.add(s);
     undoStack.add(s);
     redoStack.clear();
     if (undoStack.length > 100) undoStack.removeAt(0);

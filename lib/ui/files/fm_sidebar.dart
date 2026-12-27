@@ -16,6 +16,8 @@ import 'fm_cloud.dart';
 import 'fm_drag.dart';
 import 'fm_drives.dart';
 import 'fm_theme.dart';
+import 'fm_tree.dart';
+import 'fm_widgets.dart';
 
 /// What the sidebar asks the window to do.
 abstract class SidebarHost {
@@ -109,8 +111,13 @@ class FmSidebar extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          if (ctl.tree && !rail)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(8, 6, 8, 2),
+              child: Wrap(spacing: 6, children: [FmChip('Places', onTap: () => ctl.setTree(false)), const FmChip('Folders', on: true)]),
+            ),
           Expanded(
-            child: ListView(
+            child: ctl.tree && !rail ? FolderTree(ctl: ctl, onDrop: host.dropPaths, onMenu: host.placeMenu, big: drawer) : ListView(
               key: const PageStorageKey('fm-sidebar'),
               padding: EdgeInsets.fromLTRB(6, fit.short ? 2 : 6, 6, 12),
               children: [
@@ -140,6 +147,19 @@ class FmSidebar extends StatelessWidget {
                   if (d[k] != null && Directory(d[k]!).existsSync()) place(Loc.dir(d[k]!), label, icon),
                 for (final x in ctl.pins) pinned(x),
                 if (received != null) place(Loc.dir(received), 'Received', Icons.download_done_rounded),
+                ],
+                if (ctl.savedSearches.isNotEmpty) ...[
+                  head('Smart folders'),
+                  for (final s in ctl.savedSearches)
+                    _Item(
+                      label: '${s['name']}',
+                      icon: Icons.saved_search_rounded,
+                      rail: rail,
+                      big: drawer,
+                      current: false,
+                      onTap: () => ctl.openSearch(s),
+                      onMenu: (at) => showFmMenu(context, at, [MenuSpec('Open', icon: Icons.open_in_new_rounded, onTap: () => ctl.openSearch(s)), MenuSpec('Remove', icon: Icons.close_rounded, onTap: () => ctl.forgetSearch(s))]),
+                    ),
                 ],
                 if (!hide.contains('devices')) ...[
                 if (send || peers.isNotEmpty) head('Devices'),

@@ -172,6 +172,9 @@ enum GroupKey {
   none('None'),
   kind('Kind'),
   date('Date modified'),
+  day('Day'),
+  month('Month'),
+  year('Year'),
   size('Size'),
   letter('First letter');
 
@@ -193,6 +196,14 @@ enum GroupKey {
         if (days < 31) return (3, 'Earlier this month');
         if (t.year == now.year) return (4, 'Earlier this year');
         return (5 + now.year - t.year, '${t.year}');
+      case day:
+        final t = it.modified;
+        return (-(t.year * 10000 + t.month * 100 + t.day), '${t.day} ${_months[t.month - 1]} ${t.year}');
+      case month:
+        final t = it.modified;
+        return (-(t.year * 100 + t.month), '${_months[t.month - 1]} ${t.year}');
+      case year:
+        return (-it.modified.year, '${it.modified.year}');
       case size:
         if (it.isDir) return (-1, 'Folders');
         return it.size >= 1 << 30
@@ -211,11 +222,12 @@ enum GroupKey {
   }
 }
 
+const _months = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 final _letter = RegExp(r'\p{L}', unicode: true);
 
-/// Folders first, then by [key]. Names compare like people expect: "File 2" before "File 10".
+/// Folders first unless [mixed], then by [key]. Names compare like people expect: "File 2" before "File 10".
 /// [sizeOf] knows the size of folders, when those were counted.
-void sortItems(List<FsItem> items, SortKey key, bool ascending, {GroupKey group = GroupKey.none, int? Function(FsItem it)? sizeOf, DateTime? now}) {
+void sortItems(List<FsItem> items, SortKey key, bool ascending, {GroupKey group = GroupKey.none, int? Function(FsItem it)? sizeOf, DateTime? now, bool mixed = false}) {
   int size(FsItem it) => it.isDir ? sizeOf?.call(it) ?? 0 : it.size;
   final today = now ?? DateTime.now();
   final groups = group == GroupKey.none ? null : {for (final it in items) it: group.of(it, today)};
@@ -225,7 +237,7 @@ void sortItems(List<FsItem> items, SortKey key, bool ascending, {GroupKey group 
       final g = x.$1 != y.$1 ? x.$1.compareTo(y.$1) : naturalCompare(x.$2, y.$2);
       if (g != 0) return g;
     }
-    if (a.isDir != b.isDir) return a.isDir ? -1 : 1;
+    if (!mixed && a.isDir != b.isDir) return a.isDir ? -1 : 1;
     final c = switch (key) {
       SortKey.name || SortKey.status => _byName(a, b),
       SortKey.date => a.modified.compareTo(b.modified),

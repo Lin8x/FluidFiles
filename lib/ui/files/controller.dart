@@ -3,6 +3,7 @@ import 'dart:collection';
 import 'dart:io';
 import 'dart:math' as math;
 
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:path/path.dart' as p;
 
@@ -10,6 +11,7 @@ import '../../core/platform.dart';
 import '../../files/archives.dart';
 import '../../files/clipboard.dart';
 import '../../files/drives.dart';
+import '../../files/extras.dart';
 import '../../files/hidden.dart';
 import '../../files/item.dart';
 import '../../files/ops.dart';
@@ -225,7 +227,10 @@ class PaneState {
 class TabState {
   final List<PaneState> panes;
   int active = 0;
-  TabState(this.panes);
+
+  /// Stays at the front, and other tabs' closing leaves it open.
+  bool pinned;
+  TabState(this.panes, {this.pinned = false});
   PaneState get pane => panes[active];
 }
 
@@ -334,13 +339,88 @@ class FmController extends ChangeNotifier {
       iconSize = (prefs?['iconSize'] as num?)?.toDouble() ?? 96,
       statusCol = prefs?['statusCol'] ?? false {
     final last = start == null && restoreTabs ? [for (final x in this.prefs['tabs'] as List? ?? const []) ?Loc.fromSaved(x)] : const <Loc>[];
-    tabs.addAll([for (final l in last) TabState([_pane(l)])]);
+    final pins = (this.prefs['pinnedTabs'] as num?)?.toInt() ?? 0;
+    tabs.addAll([for (final (i, l) in last.indexed) TabState([_pane(l)], pinned: i < pins)]);
     if (tabs.isEmpty) tabs.add(TabState([_pane(start ?? Loc.dir(this.home))]));
     tab = ((this.prefs['tab'] as num?)?.toInt() ?? 0).clamp(0, tabs.length - 1);
   }
 
   /// Open the last tabs again when the app starts.
   bool get restoreTabs => prefs['restoreTabs'] ?? true;
+
+  /// Folders come before files, however they're sorted.
+  bool get foldersFirst => prefs['foldersFirst'] ?? true;
+  void toggleFoldersFirst() {
+    prefs['foldersFirst'] = !foldersFirst;
+    onPrefs?.call();
+    for (final t in tabs) {
+      t.panes.forEach(_recompute);
+    }
+    notifyListeners();
+  }
+
+  /// Tick boxes in front of files, also without a touch screen.
+  bool get checks => prefs['checks'] ?? false;
+  void toggleChecks() {
+    prefs['checks'] = !checks;
+    onPrefs?.call();
+    notifyListeners();
+  }
+
+  /// The sidebar shows a tree of folders instead of the places.
+  bool get tree => prefs['tree'] ?? false;
+  void setTree(bool on) {
+    prefs['tree'] = on;
+    onPrefs?.call();
+    notifyListeners();
+  }
+
+  /// Folders that were open lately, the last one first.
+  List<String> get visited => [for (final x in prefs['visited'] as List? ?? const []) '$x'];
+  void _visit(Loc l) {
+    if (!l.isDir || l.path == home) return;
+    prefs['visited'] = [l.path!, ...visited.where((x) => x != l.path).take(39)];
+  }
+
+  /// Searches that were saved: a name, where it looks and what for.
+  List<Map> get savedSearches => [for (final x in prefs['searches'] as List? ?? const []) if (x is Map) x];
+
+  void saveSearch() {
+    final pn = pane, root = pn.everywhere ? home : pn.loc.path;
+    if (root == null) return;
+    final f = pn.filter, words = [if (pn.query.trim().isNotEmpty) '“${pn.query.trim()}”', if (f.kind != FindKind.any) f.kind.label, if (f.date != FindDate.any) f.date.label, if (f.size != FindSize.any) f.size.label];
+    if (words.isEmpty) return;
+    final name = '${words.join(', ')} in ${locName(Loc.dir(root))}';
+    prefs['searches'] = [
+      ...savedSearches.where((x) => x['name'] != name),
+      {'name': name, 'root': root, 'query': pn.query, 'deep': pn.deep, 'inFiles': pn.inFiles, 'kind': f.kind.name, 'date': f.date.name, 'size': f.size.name},
+    ];
+    onPrefs?.call();
+    say('Saved. It’s in the sidebar under Smart folders.');
+  }
+
+  void forgetSearch(Map s) {
+    prefs['searches'] = savedSearches.where((x) => x['name'] != s['name']).toList();
+    onPrefs?.call();
+    notifyListeners();
+  }
+
+  void openSearch(Map s) {
+    final root = '${s['root']}';
+    if (!Directory(root).existsSync()) return say('“${p.basename(root)}” isn’t there any more.');
+    go(Loc.dir(root));
+    pane.query = '${s['query'] ?? ''}';
+    setSearch(
+      deep: s['deep'] == true,
+      everywhere: s['deep'] == true && root == home,
+      inFiles: s['inFiles'] == true,
+      filter: FindFilter(
+        kind: FindKind.values.asNameMap()[s['kind']] ?? FindKind.any,
+        date: FindDate.values.asNameMap()[s['date']] ?? FindDate.any,
+        size: FindSize.values.asNameMap()[s['size']] ?? FindSize.any,
+      ),
+    );
+  }
 
   /// Folders and files open with one click.
   bool get oneClick => prefs['oneClick'] ?? false;
@@ -385,6 +465,7 @@ class FmController extends ChangeNotifier {
     _tabsT = Timer(const Duration(milliseconds: 800), () {
       prefs['tabs'] = [for (final t in tabs) ?t.pane.loc.saved];
       prefs['tab'] = tab;
+      prefs['pinnedTabs'] = tabs.where((t) => t.pinned && t.pane.loc.saved != null).length;
       onPrefs?.call();
     });
   }
@@ -734,7 +815,7 @@ class FmController extends ChangeNotifier {
     if (pn.loc.kind == 'recent' && sortKey == SortKey.name && pn.query.isEmpty && group == GroupKey.none) {
       // Recent keeps the order things were used in.
     } else {
-      sortItems(l, sortKey, sortAsc, group: group, sizeOf: sizeOf);
+      sortItems(l, sortKey, sortAsc, group: group, sizeOf: sizeOf, mixed: !foldersFirst);
     }
     pn.visible = l;
     final heads = <(String, int)>[], now = DateTime.now();
@@ -797,6 +878,7 @@ class FmController extends ChangeNotifier {
     pn.loc = l;
     pn.look = lookOf(l);
     _endSearch(pn);
+    _visit(l);
     _keepTabs();
     renaming = null;
     editingPath = false;
@@ -858,6 +940,7 @@ class FmController extends ChangeNotifier {
   Future<bool> goToTyped(String text) async {
     var t = text.trim();
     if (t.isEmpty) return false;
+    if (!await FileSystemEntity.isDirectory(t)) t = expandVars(t);
     if (t == '~' || t.startsWith('~/')) t = p.join(home, t.length > 1 ? t.substring(2) : '');
     if (!p.isAbsolute(t)) t = p.join(pane.loc.path ?? home, t);
     t = p.normalize(t);
@@ -937,9 +1020,26 @@ class FmController extends ChangeNotifier {
   }
 
   void closeOtherTabs(int keep) {
+    closeTabs((i) => i != keep);
+  }
+
+  /// Closes those that fit, but no pinned ones.
+  void closeTabs(bool Function(int i) which) {
     for (var i = tabs.length - 1; i >= 0; i--) {
-      if (i != keep) closeTab(i);
+      if (which(i) && !tabs[i].pinned) closeTab(i);
     }
+  }
+
+  /// Pinned tabs are kept in front of the others.
+  void togglePinned(int i) {
+    final t = tabs[i], open = current;
+    t.pinned = !t.pinned;
+    tabs
+      ..removeAt(i)
+      ..insert(tabs.where((x) => x.pinned && x != t).length, t);
+    tab = tabs.indexOf(open);
+    _keepTabs();
+    notifyListeners();
   }
 
   bool get canReopenTab => _closed.isNotEmpty;
@@ -981,6 +1081,39 @@ class FmController extends ChangeNotifier {
     current.active = i;
     renaming = null;
     notifyListeners();
+  }
+
+  void switchPane() {
+    if (split) activate(otherPane!);
+  }
+
+  /// Copies or moves the selection to the folder in the other pane.
+  Future<void> toOtherPane({required bool move}) async {
+    final to = otherPane?.loc;
+    if (to == null || !to.isDir) return say('Open Split view with a folder in the other pane first.');
+    if (selection.isNotEmpty && pane.loc.kind != 'trash') await transfer(selection, to.path!, move: move);
+  }
+
+  /// Selects what only one of the two panes has, or has newer or in another size.
+  void comparePanes() {
+    final b = otherPane, a = pane;
+    if (b == null) return say('Open Split view first. Then this selects what’s different.');
+    Set<String> differs(PaneState x, PaneState y) {
+      final there = {for (final i in y.visible) i.name: i};
+      return {
+        for (final i in x.visible)
+          if (there[i.name] case final o? when o.isDir == i.isDir && (i.isDir || o.size == i.size && o.modified.difference(i.modified).inSeconds.abs() < 3)) ...const <String>[] else i.path,
+      };
+    }
+
+    final x = differs(a, b), y = differs(b, a);
+    a.sel
+      ..clear()
+      ..addAll(x);
+    b.sel
+      ..clear()
+      ..addAll(y);
+    say(x.isEmpty && y.isEmpty ? 'Both panes have the same files.' : 'Selected what’s different: ${x.length} here, ${y.length} in the other pane.');
   }
 
   /// The pane that isn't active, in split view.
@@ -1455,13 +1588,61 @@ class FmController extends ChangeNotifier {
     final dest = into ?? here;
     if (dest == null) return;
     final c = await _clipNow();
-    if (c == null) return say('There are no files to paste.');
+    if (c == null) {
+      // Text that was copied becomes a file.
+      final text = (await Clipboard.getData(Clipboard.kTextPlain))?.text ?? '';
+      if (text.trim().isEmpty) return say('There are no files to paste.');
+      final made = await _guard(() async {
+        final f = await ops.newFile(dest, 'Pasted text.txt');
+        await File(f).writeAsString(text);
+        return f;
+      });
+      if (made == null) return;
+      await load(pane, keepSel: true);
+      selectPaths([made]);
+      return say('Pasted the text as “${p.basename(made)}”', undo: true);
+    }
     final r = await transfer(c.paths, dest, move: c.cut);
     if (c.cut && r != null && !r.canceled) {
       clip = null;
       if (c.shared) await FileClipboard.instance.clear();
     }
     notifyListeners();
+  }
+
+  /// Puts the selection in a new folder right here, to be named next.
+  Future<void> folderWithSelection() async {
+    final s = selection, dir = here;
+    if (s.isEmpty || dir == null) return;
+    if (!await (fetchFirst?.call(s) ?? Future.value(true))) return;
+    final made = await _guard(
+      () => ops.asOne('New folder with ${s.length == 1 ? '“${p.basename(s.first)}”' : '${s.length} items'}', () async {
+        final to = await ops.newFolder(dir);
+        await ops.transfer(s, to, move: true, ask: (_, _) async => const ConflictAnswer(ConflictChoice.keepBoth));
+        return to;
+      }),
+    );
+    if (made == null) return;
+    await load(pane);
+    selectPaths([made]);
+    renaming = made;
+    notifyListeners();
+  }
+
+  /// Takes everything out of the folders in [dir], and puts the empty folders in the Trash.
+  Future<void> flatten(String dir) async {
+    final n = await _guard(
+      () => ops.asOne('Taking files out of folders', () async {
+        final (files, folders) = await insideFolders(dir);
+        if (files.isNotEmpty) await ops.transfer(files, dir, move: true, ask: asker ?? (_, _) async => const ConflictAnswer(ConflictChoice.keepBoth, forAll: true));
+        final empty = [for (final x in folders) if (onlyFolders(x)) x];
+        if (empty.isNotEmpty) await ops.moveToTrash(empty);
+        return files.length;
+      }),
+    );
+    if (n == null) return;
+    await load(pane, keepSel: true);
+    say(n == 0 ? 'The folders here have no files in them.' : 'Took $n file${n == 1 ? '' : 's'} out of folders', undo: n > 0);
   }
 
   /// A copy of the selection right here, numbered.

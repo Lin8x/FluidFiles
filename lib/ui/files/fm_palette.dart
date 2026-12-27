@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 
+import '../../files/extras.dart';
 import '../../files/item.dart';
 import '../../files/search.dart';
 import '../layout.dart';
@@ -19,7 +20,10 @@ class PaletteEntry {
   final String label, keys;
   final IconData icon;
   final VoidCallback run;
-  const PaletteEntry(this.label, this.icon, this.run, {this.keys = ''});
+
+  /// Only shown once something was typed, after the others.
+  final bool late;
+  const PaletteEntry(this.label, this.icon, this.run, {this.keys = '', this.late = false});
 }
 
 /// Ctrl+K: type to find a command, a place or a file, and press Enter.
@@ -74,9 +78,18 @@ class _PaletteState extends State<_Palette> {
 
   List<PaletteEntry> get _hits {
     final fits = nameTest(_t.text), q = _t.text.trim().toLowerCase();
-    final l = widget.commands.where((e) => fits(e.label)).toList();
+    final l = widget.commands.where((e) => fits(e.label) && (q.isNotEmpty || !e.late)).toList();
+    final sum = calculate(q);
     // What starts with it comes first.
-    return [...l.where((e) => e.label.toLowerCase().startsWith(q)), ...l.where((e) => !e.label.toLowerCase().startsWith(q))].take(9).toList();
+    return [
+      if (sum != null)
+        PaletteEntry('= $sum', Icons.calculate_rounded, () {
+          Clipboard.setData(ClipboardData(text: sum));
+          widget.ctl.say('Copied $sum');
+        }, keys: 'Enter copies it'),
+      ...l.where((e) => e.label.toLowerCase().startsWith(q)),
+      ...l.where((e) => !e.label.toLowerCase().startsWith(q)),
+    ].take(9).toList();
   }
 
   void _run(int i) {

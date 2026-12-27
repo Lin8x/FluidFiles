@@ -54,10 +54,13 @@ class _TabStripState extends State<TabStrip> {
     final ctl = widget.ctl;
     showFmMenu(context, at, [
       MenuSpec('New tab', icon: Icons.add_rounded, shortcut: 'Ctrl+T', onTap: () => ctl.newTab()),
+      MenuSpec(ctl.tabs[i].pinned ? 'Unpin tab' : 'Pin tab', icon: Icons.push_pin_outlined, onTap: () => ctl.togglePinned(i)),
       MenuSpec('Duplicate tab', icon: Icons.content_copy_rounded, onTap: () => ctl.newTab(ctl.tabs[i].pane.loc)),
       const MenuSpec.divider(),
       MenuSpec('Close tab', icon: Icons.close_rounded, shortcut: 'Ctrl+W', onTap: ctl.tabs.length > 1 ? () => ctl.closeTab(i) : null),
       MenuSpec('Close other tabs', onTap: ctl.tabs.length > 1 ? () => ctl.closeOtherTabs(i) : null),
+      MenuSpec('Close tabs to the left', onTap: i > 0 ? () => ctl.closeTabs((x) => x < i) : null),
+      MenuSpec('Close tabs to the right', onTap: i < ctl.tabs.length - 1 ? () => ctl.closeTabs((x) => x > i) : null),
       MenuSpec('Reopen closed tab', icon: Icons.restore_rounded, shortcut: 'Ctrl+Shift+T', onTap: ctl.canReopenTab ? ctl.reopenTab : null),
     ]);
   }
@@ -104,10 +107,10 @@ class _TabStripState extends State<TabStrip> {
                       maxWidth: fit.compact ? 130 : 200,
                       key: ValueKey('tab-$i'),
                       label: ctl.locName(t.pane.loc),
-                      icon: locIcon(t.pane.loc),
+                      icon: t.pinned ? Icons.push_pin_rounded : locIcon(t.pane.loc),
                       current: i == ctl.tab,
                       dropping: dropping,
-                      canClose: ctl.tabs.length > 1,
+                      canClose: ctl.tabs.length > 1 && !t.pinned,
                       onTap: () => ctl.selectTab(i),
                       onClose: () => ctl.closeTab(i),
                       onMenu: (at) => _menu(i, at),
@@ -564,6 +567,7 @@ class SearchScope extends StatelessWidget {
                 if (pn.deep) FmChip('In the text of files', on: pn.inFiles, onTap: () => ctl.setSearch(inFiles: !pn.inFiles)),
                 _Pick('Kind', FindKind.values, pn.filter.kind, (k) => k.label, (k) => ctl.setSearch(filter: pn.filter.copyWith(kind: k))),
                 _Pick('Date', FindDate.values, pn.filter.date, (k) => k.label, (k) => ctl.setSearch(filter: pn.filter.copyWith(date: k))),
+                if (pn.loc.isDir && (pn.query.trim().isNotEmpty || !pn.filter.isEmpty)) FmChip('Save search', on: false, onTap: ctl.saveSearch),
                 _Pick('Size', FindSize.values, pn.filter.size, (k) => k.label, (k) => ctl.setSearch(filter: pn.filter.copyWith(size: k))),
                 if (pn.searching) SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2, color: c.acc)),
               ],

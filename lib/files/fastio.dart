@@ -287,6 +287,7 @@ class CopyControl {
   void stop() => _p[0] = 1;
   set paused(bool on) => _p[1] = on ? 1 : 0;
   set limit(int bytes) => _p[2] = bytes;
+  int get limit => _p[2];
 
   int get done {
     var n = 0;
@@ -384,7 +385,7 @@ bool _copyPlain(String src, String tmp, CopyControl ctl, int slot) {
       return true;
     }
   }
-  if (size <= _wholeMax && !Platform.isLinux && !Platform.isAndroid) {
+  if (size <= _wholeMax && ctl.limit == 0 && !Platform.isLinux && !Platform.isAndroid) {
     from.copySync(tmp);
     ctl.add(slot, size);
   } else {

@@ -8,6 +8,7 @@ import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 
+import '../../files/extras.dart';
 import '../../files/hidden.dart';
 import '../../files/item.dart';
 import '../../files/kinds.dart';
@@ -193,6 +194,8 @@ class _LookState extends State<_Look> {
   bool _cut = false;
   List<FsItem>? _inside;
   String? _thumb;
+  List<List<String>>? _table;
+  bool _hex = false;
 
   static const _textMax = 256 << 10;
 
@@ -208,16 +211,27 @@ class _LookState extends State<_Look> {
       final l = (await listFolder(it.path)).where((i) => widget.ctl.showHidden || !i.hidden).toList();
       sortItems(l, SortKey.name, true);
       if (mounted) setState(() => _inside = l);
-    } else if (const {Kind.text, Kind.code, Kind.data, Kind.other}.contains(it.kind) || it.ext == 'md' || it.ext == 'csv') {
+    } else if (const {Kind.text, Kind.code, Kind.data, Kind.other}.contains(it.kind) || it.ext == 'md' || it.ext == 'csv' || it.ext == 'tsv') {
       final f = await File(it.size > _textMax * 16 ? it.path : await HiddenFolders.readable(it.path)).open();
       try {
         final bytes = await f.read(_textMax);
-        if (bytes.take(4096).contains(0)) return; // not text
+        if (bytes.take(4096).contains(0)) {
+          // Not text: the bytes themselves say something too.
+          if (mounted) {
+            setState(() {
+              _hex = true;
+              _text = hexDump(bytes.length > 16 << 10 ? bytes.sublist(0, 16 << 10) : bytes);
+              _cut = it.size > 16 << 10;
+            });
+          }
+          return;
+        }
         final t = utf8.decode(bytes, allowMalformed: true);
         if (mounted) {
           setState(() {
             _text = t;
             _cut = it.size > _textMax;
+            if (it.ext == 'csv' || it.ext == 'tsv') _table = readTable(t);
           });
         }
       } finally {
@@ -253,15 +267,49 @@ class _LookState extends State<_Look> {
         ),
       );
     }
+    if (_table case final rows? when rows.isNotEmpty && rows.first.length > 1) {
+      final wide = rows.map((r) => r.length).reduce(math.max).clamp(1, 60);
+      return Container(
+        color: c.bg,
+        child: SelectionArea(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(12),
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Table(
+                defaultColumnWidth: const IntrinsicColumnWidth(),
+                border: TableBorder.all(color: c.line),
+                children: [
+                  for (final (n, r) in rows.indexed)
+                    TableRow(
+                      decoration: n == 0 ? BoxDecoration(color: c.s1) : null,
+                      children: [
+                        for (var i = 0; i < wide; i++)
+                          ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 320),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                              child: Text(i < r.length ? r[i] : '', maxLines: 3, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12.5, fontWeight: n == 0 ? FontWeight.w600 : null, color: c.ink)),
+                            ),
+                          ),
+                      ],
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
     if (_text case final t?) {
-      final code = it.kind != Kind.text && it.ext != 'md';
+      final code = _hex || it.kind != Kind.text && it.ext != 'md';
       return Container(
         color: c.bg,
         child: SelectionArea(
           child: SingleChildScrollView(
             padding: const EdgeInsets.all(16),
-            child: Text(
-              t.isEmpty ? 'This file is empty.' : '$t${_cut ? '\n\n… Open the file to see the rest.' : ''}',
+            child: Text.rich(
+              t.isEmpty ? const TextSpan(text: 'This file is empty.') : TextSpan(children: [...(code && !_hex ? colorCode(t, it.ext, c) : [TextSpan(text: t)]), if (_cut) const TextSpan(text: '\n\n… Open the file to see the rest.')]),
               style: TextStyle(fontSize: 13, height: 1.45, color: t.isEmpty ? c.mut : c.ink, fontFamily: code ? 'monospace' : null),
             ),
           ),
@@ -289,3 +337,41 @@ bool canQuickLook(PaneState pane) => pane.loc.hasFiles && pane.sel.isNotEmpty &&
 
 /// "Photos/2024", for lists that show where something is.
 String shortPlace(String path, String home) => p.isWithin(home, path) ? p.relative(path, from: home) : path;
+
+final _tokens = RegExp(
+  r'''(?<note>/\*[\s\S]*?\*/|<!--[\s\S]*?-->|(?<![:\w])//[^\n]*|(?<=^|\s)#[^\n]*)|(?<text>"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`(?:\\.|[^`\\])*`)|(?<num>\b\d[\w.]*\b)|(?<word>\b[A-Za-z_]\w*\b)''',
+  multiLine: true,
+);
+const _words = {
+  'abstract', 'and', 'as', 'async', 'await', 'bool', 'break', 'case', 'catch', 'char', 'class', 'const', 'continue', 'def', 'default', 'do', 'done', 'double', 'elif', 'else', 'enum', 'esac', 'except', 'export', //
+  'extends', 'extern', 'false', 'False', 'fi', 'final', 'finally', 'float', 'fn', 'for', 'from', 'func', 'function', 'get', 'if', 'impl', 'implements', 'import', 'in', 'int', 'interface', 'is', 'lambda', 'let', //
+  'long', 'match', 'mod', 'mut', 'namespace', 'new', 'nil', 'None', 'not', 'null', 'or', 'package', 'pass', 'private', 'protected', 'pub', 'public', 'raise', 'return', 'self', 'set', 'short', 'sizeof', 'static', //
+  'string', 'String', 'struct', 'super', 'switch', 'then', 'this', 'throw', 'trait', 'true', 'True', 'try', 'type', 'typedef', 'union', 'unsafe', 'unsigned', 'use', 'using', 'var', 'virtual', 'void', 'volatile', 'where', 'while', 'with', 'yield', //
+};
+
+/// Code with its comments, texts, numbers and key words in colours. Close enough for a look,
+/// in any language.
+List<TextSpan> colorCode(String t, String ext, FmColors c) {
+  // More than this would take a while to lay out.
+  if (t.length > 120000) return [TextSpan(text: t)];
+  final out = <TextSpan>[];
+  final note = TextStyle(color: c.faint), text = TextStyle(color: c.ok), num = TextStyle(color: c.warn), word = TextStyle(color: c.acc);
+  var at = 0;
+  for (final m in _tokens.allMatches(t)) {
+    final style = m.namedGroup('note') != null
+        ? note
+        : m.namedGroup('text') != null
+        ? text
+        : m.namedGroup('num') != null
+        ? num
+        : _words.contains(m.namedGroup('word'))
+        ? word
+        : null;
+    if (style == null) continue;
+    if (m.start > at) out.add(TextSpan(text: t.substring(at, m.start)));
+    out.add(TextSpan(text: m[0], style: style));
+    at = m.end;
+  }
+  if (at < t.length) out.add(TextSpan(text: t.substring(at)));
+  return out;
+}
