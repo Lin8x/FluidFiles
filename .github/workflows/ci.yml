@@ -8,15 +8,18 @@ permissions:
 env:
   FLUTTER_VERSION: 3.50.3
 jobs:
-  # The tests in two halves and the build, side by side.
+  # The tests in two halves, by file since some tests build on the one before, and the build, side by side.
   test:
     strategy:
       fail-fast: false
       matrix:
         include:
-          - {name: tests 1 of 2, run: flutter analyze && flutter test --timeout 120s --total-shards 2 --shard-index 0}
-          - {name: tests 2 of 2, run: flutter test --timeout 120s --total-shards 2 --shard-index 1}
-          - {name: build, run: flutter build linux --release}
+          - name: tests 1 of 2
+            run: flutter analyze && flutter test --timeout 120s $(ls test/*_test.dart | sed -n 'p;n')
+          - name: tests 2 of 2
+            run: flutter test --timeout 120s $(ls test/*_test.dart | sed -n 'n;p')
+          - name: build
+            run: flutter build linux --release
     name: ${{ matrix.name }}
     runs-on: ubuntu-24.04
     steps:

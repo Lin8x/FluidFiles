@@ -188,6 +188,11 @@ extension FmMenus on FileManagerState {
             ],
             if (ctl.here != null) MenuSpec('Duplicate', icon: Icons.copy_all_rounded, shortcut: _k('duplicate'), onTap: ctl.duplicate),
             if (ctl.here != null && !Platform.isAndroid) MenuSpec('Create link', icon: Icons.add_link_rounded, onTap: ctl.linkSel),
+              const MenuSpec.divider(),
+            MenuSpec('Copy path in quotes', onTap: () => copyText((x) => '"$x"')),
+            MenuSpec('Copy name', onTap: () => copyText(p.basename)),
+            MenuSpec('Copy name without ending', onTap: () => copyText(p.basenameWithoutExtension)),
+            MenuSpec('Copy folder path', onTap: () => copyText(p.dirname)),
           ],
         ),
         MenuSpec('Compress…', icon: Icons.folder_zip_rounded, shortcut: _k('compress'), onTap: compress),
@@ -203,16 +208,6 @@ extension FmMenus on FileManagerState {
           ],
         ),
         MenuSpec('Copy path', icon: Icons.link_rounded, shortcut: _k('copyPath'), onTap: copyPath),
-        MenuSpec(
-          'Copy as text',
-          icon: Icons.notes_rounded,
-          sub: [
-            MenuSpec('Path in quotes', onTap: () => copyText((x) => '"$x"')),
-            MenuSpec('Name', onTap: () => copyText(p.basename)),
-            MenuSpec('Name without ending', onTap: () => copyText(p.basenameWithoutExtension)),
-            MenuSpec('Folder', onTap: () => copyText(p.dirname)),
-          ],
-        ),
         if (it.isDir && one) ...[
           MenuSpec('Paste into folder', icon: Icons.content_paste_rounded, onTap: ctl.canPaste ? () => ctl.paste(into: it.path) : null),
           ctl.isPinned(it.path)

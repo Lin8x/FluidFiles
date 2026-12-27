@@ -77,6 +77,8 @@ Future<CopyRun> copyTree(
 /// How many isolates copy at once: one for a turning disk, which would only jump around.
 int copyWorkers(String src, String dst) {
   if (Platform.isLinux && (_turns(src) || _turns(dst))) return 1;
+  // Windows was slower with four than with two each time it was timed.
+  if (Platform.isWindows) return 2;
   return (Platform.numberOfProcessors ~/ 2).clamp(2, 4);
 }
 
