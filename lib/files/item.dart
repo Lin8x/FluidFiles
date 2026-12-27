@@ -1,9 +1,12 @@
+import 'dart:async';
 import 'dart:ffi';
 import 'dart:io';
+import 'dart:isolate';
 
 import 'package:ffi/ffi.dart';
 import 'package:path/path.dart' as p;
 
+import 'fastio.dart';
 import 'hidden.dart';
 import 'kinds.dart';
 
@@ -26,8 +29,11 @@ class FsItem {
   FsItem({required this.path, required this.name, required this.isDir, this.isLink = false, required this.size, required this.modified, this.archive, this.inner, this.online = false, this._hiddenAttr = false});
 
   bool get hidden => name.startsWith('.') || (name.endsWith('~') && !isDir) || _hiddenAttr;
-  Kind get kind => kindOfName(name, dir: isDir);
-  String get ext => isDir ? '' : extOf(name);
+  late final Kind kind = kindOfName(name, dir: isDir);
+  late final String ext = isDir ? '' : extOf(name);
+
+  /// What names are ordered by, see [sortKeyOf].
+  late final String sortName = sortKeyOf(name);
   String get parent => p.dirname(path);
 
   /// Reads one path. Links show what they point to (a link to a folder opens like a folder).
@@ -56,15 +62,37 @@ class FsItem {
 /// Lists a folder. Throws [FileSystemException] when it can't be read.
 Future<List<FsItem>> listFolder(String dir) async {
   if (HiddenFolders.covers(dir)) return HiddenFolders.list(dir);
-  final out = <FsItem>[];
-  final ents = await Directory(dir).list(followLinks: false).toList();
-  await Future.wait([
-    for (final e in ents)
-      FsItem.stat(e.path).then((it) {
-        if (it != null) out.add(it);
-      }),
-  ]);
-  return out;
+  return Isolate.run(() {
+    // In the order of their names already, which is what's wanted most.
+    final l = listRaw(dir).map((e) => _fromRaw(dir, e)).toList();
+    return l..sort(_byName);
+  });
+}
+
+FsItem _fromRaw(String dir, RawEntry e) =>
+    FsItem(path: p.join(dir, e.name), name: e.name, isDir: e.isDir, isLink: e.isLink, size: e.size, modified: DateTime.fromMicrosecondsSinceEpoch(e.modified), hiddenAttr: e.hidden);
+
+int _byName(FsItem a, FsItem b) {
+  final c = a.sortName.compareTo(b.sortName);
+  return c != 0 ? c : a.name.compareTo(b.name);
+}
+
+/// [FsItem.stat] of many paths at once, null where nothing is.
+Future<List<FsItem?>> statAll(List<String> paths) async {
+  if (paths.length < 8 || paths.any(HiddenFolders.covers)) return [for (final x in paths) await FsItem.stat(x)];
+  return Isolate.run(() => paths.map(statNow).toList());
+}
+
+/// [FsItem.stat] for background isolates; not for hidden folders.
+FsItem? statNow(String path) {
+  try {
+    final link = FileSystemEntity.isLinkSync(path), st = FileStat.statSync(path);
+    if (st.type == FileSystemEntityType.notFound && !link) return null;
+    final dir = st.type == FileSystemEntityType.directory;
+    return FsItem(path: path, name: p.basename(path), isDir: dir, isLink: link, size: dir || st.size < 0 ? 0 : st.size, modified: st.modified, hiddenAttr: Platform.isWindows && winAttributes(path) & 2 != 0);
+  } catch (_) {
+    return null;
+  }
 }
 
 /// The folders to show as Home when Android refuses [home] itself but not what's in it: the usual
@@ -85,6 +113,41 @@ Future<List<FsItem>> homeParts(String home, {List<String> added = const [], Futu
     if (await own?.call() case final x?) out.addAll([?await look(x)]);
   }
   return out;
+}
+
+/// Counts what's in many folders on one background isolate; [onCount] gets each one, null when
+/// it can't be read.
+Future<void> countAll(List<String> dirs, void Function(String dir, int? n) onCount) async {
+  final rest = <String>[];
+  for (final d in dirs) {
+    HiddenFolders.covers(d) ? unawaited(countItems(d).then((n) => onCount(d, n))) : rest.add(d);
+  }
+  if (rest.isEmpty) return;
+  final rx = ReceivePort();
+  await Isolate.spawn(_countMain, (rx.sendPort, rest), onExit: rx.sendPort);
+  await for (final m in rx) {
+    if (m == null) break;
+    for (final (d, n) in m as List<(String, int?)>) {
+      onCount(d, n);
+    }
+  }
+  rx.close();
+}
+
+void _countMain((SendPort, List<String>) a) {
+  var out = <(String, int?)>[], sent = DateTime.now();
+  for (final d in a.$2) {
+    int? n;
+    try {
+      n = countRaw(d);
+    } catch (_) {}
+    out.add((d, n));
+    if (DateTime.now().difference(sent).inMilliseconds < 60) continue;
+    a.$1.send(out);
+    out = [];
+    sent = DateTime.now();
+  }
+  if (out.isNotEmpty) a.$1.send(out);
 }
 
 /// How many things a folder holds (shown as "12 items"), or null when it can't be read.
@@ -143,19 +206,20 @@ enum GroupKey {
             : (4, 'Empty');
       case letter:
         final c = it.name.isEmpty ? '' : it.name[0].toUpperCase();
-        return RegExp(r'\p{L}', unicode: true).hasMatch(c) ? (1, c) : (0, '0 to 9 and signs');
+        return _letter.hasMatch(c) ? (1, c) : (0, '0 to 9 and signs');
     }
   }
 }
 
+final _letter = RegExp(r'\p{L}', unicode: true);
+
 /// Folders first, then by [key]. Names compare like people expect: "File 2" before "File 10".
 /// [sizeOf] knows the size of folders, when those were counted.
 void sortItems(List<FsItem> items, SortKey key, bool ascending, {GroupKey group = GroupKey.none, int? Function(FsItem it)? sizeOf, DateTime? now}) {
-  int byName(FsItem a, FsItem b) => naturalCompare(a.name, b.name);
   int size(FsItem it) => it.isDir ? sizeOf?.call(it) ?? 0 : it.size;
   final today = now ?? DateTime.now();
   final groups = group == GroupKey.none ? null : {for (final it in items) it: group.of(it, today)};
-  items.sort((a, b) {
+  int compare(FsItem a, FsItem b) {
     if (groups != null) {
       final x = groups[a]!, y = groups[b]!;
       final g = x.$1 != y.$1 ? x.$1.compareTo(y.$1) : naturalCompare(x.$2, y.$2);
@@ -163,33 +227,23 @@ void sortItems(List<FsItem> items, SortKey key, bool ascending, {GroupKey group 
     }
     if (a.isDir != b.isDir) return a.isDir ? -1 : 1;
     final c = switch (key) {
-      SortKey.name || SortKey.status => byName(a, b),
+      SortKey.name || SortKey.status => _byName(a, b),
       SortKey.date => a.modified.compareTo(b.modified),
       SortKey.size => size(a).compareTo(size(b)),
       SortKey.kind => a.kind.label.compareTo(b.kind.label),
     };
-    final r = c != 0 ? c : byName(a, b);
+    final r = c != 0 ? c : _byName(a, b);
     return ascending ? r : -r;
-  });
+  }
+
+  // Often it's in order already.
+  for (var i = 1; i < items.length; i++) {
+    if (compare(items[i - 1], items[i]) > 0) return items.sort(compare);
+  }
 }
 
-final _digits = RegExp(r'(\d+)|(\D+)');
-
 int naturalCompare(String a, String b) {
-  final x = _digits.allMatches(a.toLowerCase()).toList(), y = _digits.allMatches(b.toLowerCase()).toList();
-  for (var i = 0; i < x.length && i < y.length; i++) {
-    final s = x[i].group(0)!, t = y[i].group(0)!;
-    final ns = x[i].group(1), nt = y[i].group(1);
-    int c;
-    if (ns != null && nt != null) {
-      c = BigInt.parse(ns).compareTo(BigInt.parse(nt));
-      if (c == 0) c = ns.length.compareTo(nt.length);
-    } else {
-      c = s.compareTo(t);
-    }
-    if (c != 0) return c;
-  }
-  final c = x.length.compareTo(y.length);
+  final c = sortKeyOf(a).compareTo(sortKeyOf(b));
   return c != 0 ? c : a.compareTo(b);
 }
 

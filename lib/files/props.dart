@@ -8,8 +8,9 @@ import 'package:crypto/crypto.dart';
 import 'package:image/image.dart' as img;
 import 'package:path/path.dart' as p;
 
+import 'bulk.dart';
 import 'hidden.dart';
-import 'item.dart';
+import 'item.dart' show winAttributes;
 
 /// What the Properties window shows about one file or folder beyond its name and size.
 class FileFacts {
@@ -97,23 +98,7 @@ Future<void> _attrib(String path, String a, bool on) async {
 }
 
 /// The size of a folder with everything in it, and how many files: counted off the UI thread.
-Future<(int bytes, int files)> folderSize(String dir) => HiddenFolders.covers(dir) ? HiddenFolders.size([dir]).catchError((_) => (0, 0)) : Isolate.run(() {
-  var bytes = 0, files = 0;
-  final stack = [Directory(dir)];
-  while (stack.isNotEmpty) {
-    try {
-      for (final e in stack.removeLast().listSync(followLinks: false)) {
-        if (e is Directory) {
-          stack.add(e);
-        } else if (e is File) {
-          files++;
-          bytes += e.statSync().size;
-        }
-      }
-    } catch (_) {}
-  }
-  return (bytes, files);
-});
+Future<(int bytes, int files)> folderSize(String dir) => HiddenFolders.covers(dir) ? HiddenFolders.size([dir]).catchError((_) => (0, 0)) : sizeMany([dir]);
 
 // ------------------------------------------------------------------ checksums
 

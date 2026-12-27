@@ -1,0 +1,182 @@
+import 'dart:async';
+import 'dart:io';
+import 'dart:math';
+
+import 'package:fluidtransfer/files/bulk.dart';
+import 'package:fluidtransfer/files/copier.dart';
+import 'package:fluidtransfer/files/fastio.dart';
+import 'package:fluidtransfer/files/item.dart';
+import 'package:fluidtransfer/files/ops.dart';
+import 'package:fluidtransfer/files/search.dart';
+import 'package:fluidtransfer/files/trash.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:path/path.dart' as p;
+
+/// The quick file engine, on the real file system of whichever computer runs this.
+void main() {
+  late Directory tmp;
+  late String a, b;
+  setUp(() {
+    // Resolved, as a Mac's temporary folder is behind a link.
+    tmp = Directory(Directory.systemTemp.createTempSync('ff-fast').resolveSymbolicLinksSync());
+    a = p.join(tmp.path, 'a');
+    b = p.join(tmp.path, 'b');
+    Directory(a).createSync();
+    Directory(b).createSync();
+  });
+  tearDown(() => tmp.deleteSync(recursive: true));
+
+  void write(String path, [String text = 'x']) => (File(path)..parent.createSync(recursive: true)).writeAsStringSync(text);
+  Future<ConflictAnswer?> never(Conflict c, int left) async => fail('no conflict expected');
+
+  test('a folder is listed with names, sizes and dates', () {
+    write(p.join(a, 'ünï ☂.txt'), 'hello');
+    write(p.join(a, 'empty'), '');
+    Directory(p.join(a, 'Sub')).createSync();
+    final when = DateTime(2024, 1, 2, 3, 4, 6);
+    File(p.join(a, 'ünï ☂.txt')).setLastModifiedSync(when);
+    final l = {for (final e in listRaw(a)) e.name: e};
+    expect(l.keys, unorderedEquals(['ünï ☂.txt', 'empty', 'Sub']));
+    expect(l['ünï ☂.txt']!.size, 5);
+    expect(DateTime.fromMicrosecondsSinceEpoch(l['ünï ☂.txt']!.modified), when);
+    expect(l['Sub']!.isDir, isTrue);
+    expect(l['empty']!.isDir, isFalse);
+    expect(() => listRaw(p.join(a, 'nothing')), throwsA(isA<FileSystemException>()));
+    write(p.join(a, '.secret'));
+    expect(countRaw(a), 3);
+  });
+
+  test('a big folder is whole', () async {
+    for (var i = 0; i < 3000; i++) {
+      File(p.join(a, 'a rather long file name to fill the buffer $i.txt')).createSync();
+    }
+    expect(listRaw(a).length, 3000);
+    final l = await listFolder(a);
+    expect(l.first.name, endsWith(' 0.txt'));
+    expect(l.last.name, endsWith(' 2999.txt'), reason: 'numbers count as numbers');
+  });
+
+  test('names sort by their numbers, the same way whatever is compared', () {
+    const right = ['1.txt', '2.txt', '10.txt', '10a.txt', 'a', 'A1', 'a2', 'a02', 'a10', 'b', 'é'];
+    for (var i = 0; i < right.length; i++) {
+      for (var j = 0; j < right.length; j++) {
+        expect(naturalCompare(right[i], right[j]).sign, (i - j).sign, reason: '${right[i]} and ${right[j]}');
+      }
+    }
+    final rnd = Random(3), names = [for (var i = 0; i < 400; i++) String.fromCharCodes([for (var k = 0; k < 1 + rnd.nextInt(6); k++) '019aBz. -_'.codeUnitAt(rnd.nextInt(10))])];
+    names.sort(naturalCompare);
+    for (var i = 1; i < names.length; i++) {
+      expect(naturalCompare(names[i - 1], names[i]), lessThanOrEqualTo(0));
+    }
+  });
+
+  test('copies a tree with everything in it, dates and all', () async {
+    final rnd = Random(1);
+    for (var i = 0; i < 300; i++) {
+      File(p.join(a, 'tree', 'd${i % 7}', 'f$i'))
+        ..parent.createSync(recursive: true)
+        ..writeAsBytesSync([for (var k = 0; k < rnd.nextInt(5000); k++) rnd.nextInt(256)]);
+    }
+    Directory(p.join(a, 'tree', 'empty')).createSync();
+    final old = DateTime(2023, 5, 6, 7, 8, 10);
+    File(p.join(a, 'tree', 'd0', 'f0')).setLastModifiedSync(old);
+    final ops = FileOps(Trash(p.join(tmp.path, 'Trash')));
+    await ops.transfer([p.join(a, 'tree')], b, move: false, ask: never);
+    for (var i = 0; i < 300; i++) {
+      final rel = p.join('tree', 'd${i % 7}', 'f$i');
+      expect(File(p.join(b, rel)).readAsBytesSync(), File(p.join(a, rel)).readAsBytesSync());
+    }
+    expect(Directory(p.join(b, 'tree', 'empty')).existsSync(), isTrue);
+    expect(File(p.join(b, 'tree', 'd0', 'f0')).lastModifiedSync(), old);
+    expect(Directory(b).listSync(recursive: true).where((e) => e.path.endsWith('.ftpart')), isEmpty);
+  });
+
+  test('a copy can be paused, and stopped without leaving half a file', () async {
+    final big = File(p.join(a, 'big.bin')), out = big.openSync(mode: FileMode.write);
+    final block = List.generate(1 << 20, (i) => i * 31 & 255);
+    for (var i = 0; i < 24; i++) {
+      out.writeFromSync(block);
+    }
+    out.closeSync();
+    final ctl = CopyControl(2)..limit = 8 << 20;
+    final run = copyTree([(src: big.path, dst: p.join(b, 'big.bin'), isDir: false, isLink: false)], ctl, ready: (n) async {
+      expect(n, 24 << 20);
+      return true;
+    }, trouble: (_, _) async => 'stop');
+    await Future<void>.delayed(const Duration(milliseconds: 400));
+    ctl.paused = true;
+    ctl.stop();
+    final r = await run;
+    expect(r.done, isEmpty);
+    expect(Directory(b).listSync(), isEmpty);
+    ctl.free();
+  });
+
+  test('what can’t be copied is asked about, and skipping goes on with the rest', () async {
+    for (var i = 0; i < 60; i++) {
+      write(p.join(a, 't', 'f${i.toString().padLeft(2, '0')}'), '$i');
+    }
+    // A folder in the way of a file.
+    Directory(p.join(b, 't', 'f05', 'x')).createSync(recursive: true);
+    final asked = <String>[], ctl = CopyControl(3);
+    final r = await copyTree([(src: p.join(a, 't'), dst: p.join(b, 't'), isDir: true, isLink: false)], ctl, ready: (_) async => true, trouble: (x, _) async {
+      asked.add(p.basename(x));
+      return 'skip';
+    });
+    expect(asked, ['f05']);
+    expect(r.failed.map(p.basename), ['f05']);
+    expect(r.done, {0});
+    expect(File(p.join(b, 't', 'f59')).readAsStringSync(), '59');
+    ctl.free();
+  });
+
+  test('many things go to the Trash at once and come back', () async {
+    final trash = Trash(p.join(tmp.path, 'Trash')), ops = FileOps(trash);
+    for (var i = 0; i < 50; i++) {
+      write(p.join(a, 'n$i.txt'), '$i');
+    }
+    write(p.join(b, 'n1.txt'), 'another');
+    await ops.moveToTrash([for (var i = 0; i < 50; i++) p.join(a, 'n$i.txt')]);
+    await ops.moveToTrash([p.join(b, 'n1.txt')]);
+    expect(Directory(a).listSync(), isEmpty);
+    expect(await trash.count(), 51);
+    await ops.undo();
+    await ops.undo();
+    expect(File(p.join(a, 'n1.txt')).readAsStringSync(), '1');
+    expect(File(p.join(b, 'n1.txt')).readAsStringSync(), 'another');
+    expect(await trash.count(), 0);
+    expect((await sizeMany([a])).$2, 50);
+  });
+
+  test('search words', () {
+    expect(nameTest('ext:jpg,png')('Trip.JPG'), isTrue);
+    expect(nameTest('ext:jpg')('Trip.txt'), isFalse);
+    expect(nameTest('-ext:jpg')('Trip.jpg'), isFalse);
+    expect(nameTest('trip -old')('Trip old.jpg'), isFalse);
+    expect(nameTest('trip -old')('Trip new.jpg'), isTrue);
+    expect(nameTest('kind:video')('a.mp4'), isTrue);
+    expect(nameTest('kind:video')('a.mp3'), isFalse);
+    expect(nameTest(r're:^\d+\.txt$')('12.txt'), isTrue);
+    expect(nameTest('re:[')('x'), isFalse, reason: 'not finished typing');
+    expect(nameTest('-old')('-old.txt'), isTrue, reason: 'a dash on its own is only a dash');
+  });
+
+  test('search finds names and text, again after something changed', () async {
+    write(p.join(a, 'one', 'Letter to Sam.txt'), 'nothing here');
+    write(p.join(a, 'one', 'two', 'notes.txt'), 'Buy a LETTER opener');
+    write(p.join(a, '.hidden', 'letter.txt'));
+    Future<List<String>> look(String q, {bool inside = false}) async {
+      final got = <FsItem>[], done = Completer<bool>();
+      DeepSearch(a, q, const FindFilter(), hidden: false, inside: inside, onFound: got.addAll, onDone: done.complete);
+      await done.future.timeout(const Duration(seconds: 20));
+      return got.map((i) => i.name).toList()..sort();
+    }
+
+    expect(await look('letter'), ['Letter to Sam.txt']);
+    expect(await look('letter', inside: true), ['Letter to Sam.txt', 'notes.txt']);
+    write(p.join(a, 'one', 'two', 'new letter.txt'));
+    expect(await look('letter'), ['Letter to Sam.txt', 'new letter.txt']);
+    File(p.join(a, 'one', 'Letter to Sam.txt')).deleteSync();
+    expect(await look('letter'), ['new letter.txt']);
+  });
+}

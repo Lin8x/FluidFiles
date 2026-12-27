@@ -1,14 +1,15 @@
 import 'dart:async';
-import 'dart:ffi';
 import 'dart:io';
 import 'dart:isolate';
 
-import 'package:ffi/ffi.dart';
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 
 import '../core/platform.dart' show Sys;
 import 'archives.dart';
+import 'bulk.dart';
+import 'copier.dart';
+import 'fastio.dart';
 import 'hidden.dart';
 import 'item.dart';
 import 'kinds.dart' show fileSize;
@@ -68,7 +69,7 @@ class FileJob extends ChangeNotifier {
   bool canceled = false;
   bool finished = false;
   String? error;
-  SendPort? _ctl;
+  CopyControl? _copy;
 
   /// Pause, resume and cancel for work that runs another way than the copy isolate.
   void Function(String what)? _on;
@@ -113,7 +114,12 @@ class FileJob extends ChangeNotifier {
 
   void _send(String m, VoidCallback apply) {
     apply();
-    _ctl?.send(m);
+    switch (m) {
+      case 'cancel':
+        _copy?.stop();
+      default:
+        _copy?.paused = m == 'pause';
+    }
     _on?.call(m);
     notifyListeners();
   }
@@ -295,10 +301,11 @@ class FileOps extends ChangeNotifier {
   }
 
   /// Trashes those of [paths] that are still there.
-  Future<List<TrashRecord>> _trashThere(Iterable<String> paths) async => [
-    for (final x in paths)
-      if (await _exists(x)) await trash.trash(x),
-  ];
+  Future<List<TrashRecord>> _trashThere(Iterable<String> paths) async {
+    final out = <TrashRecord>[];
+    await trash.trashAll([for (final x in paths) if (await _exists(x)) x], out);
+    return out;
+  }
 
   Future<void> _makeDir(String dir) async => HiddenFolders.covers(dir) ? await HiddenFolders.mkdir(dir) : await Directory(dir).create(recursive: true);
 
@@ -418,25 +425,13 @@ class FileOps extends ChangeNotifier {
   Future<int> deleteNow(List<String> paths) async {
     var n = 0;
     try {
-      for (final x in paths) {
-        if (HiddenFolders.covers(x)) {
-          await HiddenFolders.delete(x);
-          n++;
-          continue;
-        }
-        final type = await FileSystemEntity.type(x, followLinks: false);
-        switch (type) {
-          case FileSystemEntityType.notFound:
-            continue;
-          case FileSystemEntityType.link:
-            await Link(x).delete();
-          case FileSystemEntityType.directory:
-            await Directory(x).delete(recursive: true);
-          default:
-            await File(x).delete();
-        }
+      for (final x in paths.where(HiddenFolders.covers)) {
+        await HiddenFolders.delete(x);
         n++;
       }
+      final (more, problem) = await deleteMany(paths.where((x) => !HiddenFolders.covers(x)).toList());
+      n += more;
+      if (problem != null) throw problem;
     } finally {
       _changed(paths);
     }
@@ -464,9 +459,7 @@ class FileOps extends ChangeNotifier {
   Future<List<TrashRecord>> moveToTrash(List<String> paths) async {
     final recs = <TrashRecord>[];
     try {
-      for (final x in paths) {
-        recs.add(await trash.trash(x));
-      }
+      await trash.trashAll(paths, recs);
     } finally {
       if (recs.isNotEmpty) {
         _push(_TrashStep(recs));
@@ -485,9 +478,7 @@ class FileOps extends ChangeNotifier {
   }
 
   Future<void> deleteForever(List<TrashRecord> recs) async {
-    for (final r in recs) {
-      await trash.delete(r);
-    }
+    await trash.deleteAll(recs);
     _changed(recs.map((r) => r.trashedPath));
   }
 
@@ -506,7 +497,7 @@ class FileOps extends ChangeNotifier {
   /// removes them instead of putting them back.
   Future<OpResult> transfer(List<String> sources, String destDir, {required bool move, required ConflictAsker ask, FileJob? job, bool fresh = false}) async {
     destDir = p.normalize(destDir);
-    final items = [for (final s in sources) ?await FsItem.stat(s)];
+    final items = (await statAll(sources)).nonNulls.toList();
     for (final it in items) {
       if (it.isDir && !it.isLink && (p.equals(destDir, it.path) || p.isWithin(it.path, destDir))) {
         throw FileOpError('“${it.name}” can’t go inside itself.');
@@ -534,15 +525,29 @@ class FileOps extends ChangeNotifier {
       }
 
       if (move) {
-        for (final (src, dst, rep) in plan.items) {
-          await clear(dst, rep);
-          try {
-            await _movePath(src.path, dst, sameDrive: true);
-            moves.add((src.path, dst));
-            created.add(dst);
-          } on FileSystemException catch (e) {
-            if (!_crossDevice(e)) rethrow;
-            toCopy.add((src, dst)); // another drive: copy, then remove the original
+        if (plan.items.length > 1 && plan.items.every((x) => !x.$3 && !HiddenFolders.covers(x.$1.path)) && !HiddenFolders.covers(destDir)) {
+          final (ok, problem) = await renameMany([for (final (src, dst, _) in plan.items) (src.path, dst)]);
+          for (final (i, (src, dst, _)) in plan.items.indexed) {
+            if (ok[i]) {
+              await notes?.moved(src.path, dst);
+              moves.add((src.path, dst));
+              created.add(dst);
+            } else if (problem == null) {
+              toCopy.add((src, dst));
+            }
+          }
+          if (problem != null) throw problem;
+        } else {
+          for (final (src, dst, rep) in plan.items) {
+            await clear(dst, rep);
+            try {
+              await _movePath(src.path, dst, sameDrive: true);
+              moves.add((src.path, dst));
+              created.add(dst);
+            } on FileSystemException catch (e) {
+              if (!crossDevice(e)) rethrow;
+              toCopy.add((src, dst)); // another drive: copy, then remove the original
+            }
           }
         }
       } else {
@@ -553,42 +558,45 @@ class FileOps extends ChangeNotifier {
         jobs.add(j);
         notifyListeners();
         final hidden = toCopy.any((e) => HiddenFolders.covers(e.$1.path) || HiddenFolders.covers(e.$2));
-        final pairs = <List<String>>[];
-        if (!hidden) {
-          for (final (i, (src, dst)) in toCopy.indexed) {
-            pairs.addAll(await _expand(src, dst));
-            pairs.add(['', dst, 'end', '$i']);
-          }
-        }
-        j.total = hidden ? (await HiddenFolders.size([for (final (x, _) in toCopy) x.path])).$1 : await _sizeOf(pairs);
-        final free = await Sys.freeSpace(destDir);
-        if (free > 0 && j.total > free) throw FileOpError('There isn’t enough room: this needs ${fileSize(j.total)}, and ${fileSize(free)} is free.');
-        if (!move) {
+        Future<void> ready(int bytes) async {
+          j!.total = bytes;
+          final free = await Sys.freeSpace(destDir);
+          if (free > 0 && bytes > free) throw FileOpError('There isn’t enough room: this needs ${fileSize(bytes)}, and ${fileSize(free)} is free.');
+          if (move) return;
           for (final (_, dst, rep) in plan.items) {
             await clear(dst, rep);
           }
         }
-        final run = hidden ? await _copyHidden(j, toCopy) : await _runCopy(j, pairs);
+
+        final CopyRun run;
+        if (hidden) {
+          await ready((await HiddenFolders.size([for (final (x, _) in toCopy) x.path])).$1);
+          run = await _copyHidden(j, toCopy);
+        } else {
+          run = await _runCopy(j, toCopy, destDir, ready);
+        }
         canceled = j.canceled;
         failed = run.failed.length;
         if (j.error != null) trouble = FileOpError(j.error!);
+        final gone = <String>[]; // originals that aren't needed any more
         for (final (i, (src, dst)) in toCopy.indexed) {
           if (!run.done.contains(i)) {
             // Stopped before this one was whole.
             await _deletePath(dst, HiddenFolders.covers(dst) || await FileSystemEntity.isDirectory(dst));
             continue;
           }
-          if (!await _exists(dst)) continue; // skipped
+          if (failed > 0 && !await _exists(dst)) continue; // skipped
           created.add(dst);
           if (!move) continue;
           if (run.failed.any((x) => x == src.path || p.isWithin(src.path, x))) {
             half.add(dst); // the original stays, as it's the only whole one
             continue;
           }
-          await _deletePath(src.path, src.isDir && !src.isLink);
+          HiddenFolders.covers(src.path) ? await _deletePath(src.path, src.isDir && !src.isLink) : gone.add(src.path);
           await notes?.moved(src.path, dst);
           moves.add((src.path, dst));
         }
+        if (gone.isNotEmpty) await deleteMany(gone, calm: true);
       }
     } catch (e) {
       trouble = e;
@@ -600,8 +608,9 @@ class FileOps extends ChangeNotifier {
       }
     }
     // Nothing came in its place after all.
+    final arrived = created.toSet();
     for (final dst in replaced.keys.toList()) {
-      if (!created.contains(dst)) await trash.restore(replaced.remove(dst)!);
+      if (!arrived.contains(dst)) await trash.restore(replaced.remove(dst)!);
     }
     final emptied = move ? await _clearMerged(plan.merged) : const <String>[];
     if (created.isNotEmpty || emptied.isNotEmpty) {
@@ -629,46 +638,8 @@ class FileOps extends ChangeNotifier {
     return '${move ? 'Moving' : 'Copying'} $what';
   }
 
-  /// Lists every file to copy as [src, dst, kind]; folders are made here, files in the isolate.
-  Future<List<List<String>>> _expand(FsItem src, String dst) async {
-    if (src.isLink) {
-      final target = await Link(src.path).target();
-      return [
-        [src.path, dst, 'link', target],
-      ];
-    }
-    if (!src.isDir) {
-      return [
-        [src.path, dst, 'file'],
-      ];
-    }
-    final out = <List<String>>[
-      [src.path, dst, 'dir'],
-    ];
-    await for (final e in Directory(src.path).list(recursive: true, followLinks: false)) {
-      final rel = p.relative(e.path, from: src.path);
-      final to = p.join(dst, rel);
-      if (e is Link) {
-        out.add([e.path, to, 'link', await e.target()]);
-      } else if (e is Directory) {
-        out.add([e.path, to, 'dir']);
-      } else {
-        out.add([e.path, to, 'file']);
-      }
-    }
-    return out;
-  }
-
-  Future<int> _sizeOf(List<List<String>> pairs) async {
-    var n = 0;
-    for (final x in pairs) {
-      if (x[2] == 'file') n += (await FileStat.stat(x[0])).size;
-    }
-    return n;
-  }
-
   /// Copies into or out of a hidden Android folder: the helper does all of it.
-  Future<({Set<int> done, List<String> failed})> _copyHidden(FileJob j, List<(FsItem, String)> items) async {
+  Future<CopyRun> _copyHidden(FileJob j, List<(FsItem, String)> items) async {
     final whole = <int>{};
     try {
       var before = 0;
@@ -691,44 +662,41 @@ class FileOps extends ChangeNotifier {
     } finally {
       j._on = null;
     }
-    return (done: whole, failed: const <String>[]);
+    return (done: whole, failed: const <String>[], error: null);
   }
 
-  Future<({Set<int> done, List<String> failed})> _runCopy(FileJob j, List<List<String>> pairs) async {
-    final rx = ReceivePort();
-    final done = Completer<void>();
-    final whole = <int>{}, failed = <String>[];
-    rx.listen((m) async {
-      if (m == null) {
-        // The isolate ended without saying so (it crashed).
-        if (!done.isCompleted) {
-          j.error ??= 'The copy stopped unexpectedly.';
-          done.complete();
-        }
-      } else if (m is SendPort) {
-        j._ctl = m;
-        if (j.paused) m.send('pause');
-        if (j.canceled) m.send('cancel');
-      } else if (m is List && m.first == 'prog') {
-        j.tick(m[1] as int, m[2] as String);
-      } else if (m is List && m.first == 'item') {
-        whole.add(m[1] as int);
-      } else if (m is List && m.first == 'failed') {
-        failed.add(m[1] as String);
-      } else if (m is List && m.first == 'trouble') {
-        final a = await (onTrouble?.call(m[1] as String, m[2] as String) ?? Future.value(TroubleChoice.stop));
-        j._ctl?.send(a.name);
-      } else if (m is List && m.first == 'end') {
-        if (m[1] != null) j.error = m[1] as String;
-        if (m[2] == true) j.canceled = true;
-        if (!done.isCompleted) done.complete();
-      }
+  /// The copy itself. [ready] is told how many bytes it takes before anything is written.
+  Future<CopyRun> _runCopy(FileJob j, List<(FsItem, String)> items, String destDir, Future<void> Function(int bytes) ready) async {
+    // One more, for what the isolate in charge copies itself.
+    final ctl = CopyControl(copyWorkers(items.first.$1.path, destDir) + 1);
+    if (j.paused) ctl.paused = true;
+    if (j.canceled) ctl.stop();
+    j._copy = ctl;
+    var name = '';
+    final clock = Timer.periodic(const Duration(milliseconds: 80), (_) {
+      if (!j.paused) j.tick(ctl.done, name);
     });
-    final iso = await Isolate.spawn(_copyMain, [rx.sendPort, pairs], onExit: rx.sendPort, errorsAreFatal: true);
-    await done.future;
-    rx.close();
-    iso.kill();
-    return (done: whole, failed: failed);
+    CopyRun? run;
+    try {
+      run = await copyTree(
+        [for (final (x, dst) in items) (src: x.path, dst: dst, isDir: x.isDir, isLink: x.isLink)],
+        ctl,
+        ready: (bytes) async {
+          await ready(bytes);
+          return !j.canceled;
+        },
+        trouble: (path, why) async => (await (onTrouble?.call(path, why) ?? Future.value(TroubleChoice.stop))).name,
+        onName: (n) => name = n,
+      );
+      if (run.error != null) j.error = run.error;
+      j.tick(ctl.done, name);
+      return run;
+    } finally {
+      clock.cancel();
+      j._copy = null;
+      // After a crash something may still look at it.
+      if (run != null && run.error == null) ctl.free();
+    }
   }
 
   // ------------------------------------------------------------ helpers
@@ -761,7 +729,7 @@ class FileOps extends ChangeNotifier {
     try {
       return await _movePath(from, to);
     } on FileSystemException catch (e) {
-      if (!_crossDevice(e)) rethrow;
+      if (!crossDevice(e)) rethrow;
     }
     final it = await FsItem.stat(from);
     if (it == null) throw FileOpError('“${p.basename(from)}” isn’t there any more.');
@@ -769,9 +737,7 @@ class FileOps extends ChangeNotifier {
     jobs.add(j);
     notifyListeners();
     try {
-      final pairs = await _expand(it, to);
-      j.total = await _sizeOf(pairs);
-      final run = await _runCopy(j, pairs);
+      final run = await _runCopy(j, [(it, to)], p.dirname(to), (bytes) async => j.total = bytes);
       if (j.canceled || j.error != null || run.failed.isNotEmpty) {
         await _deletePath(to, it.isDir && !it.isLink);
         throw FileOpError(j.error ?? 'Stopped. “${it.name}” stays where it is.');
@@ -815,9 +781,6 @@ class FileOps extends ChangeNotifier {
   static Future<String> freeName(String dir, String name) => _freeName(dir, name);
 }
 
-bool _crossDevice(FileSystemException e) =>
-    e.osError?.errorCode == (Platform.isWindows ? 17 : 18) || (e.osError?.message.toLowerCase().contains('cross-device') ?? false);
-
 /// Works out where everything goes, asking about each name that's taken.
 class _Plan {
   final ConflictAsker ask;
@@ -833,11 +796,9 @@ class _Plan {
   /// False when the person gave up.
   Future<bool> add(List<FsItem> from, String dir, [int more = 0]) async {
     final clashes = <FsItem, FsItem>{};
-    for (final it in from) {
-      final target = p.join(dir, it.name);
-      if (p.equals(target, it.path)) continue;
-      final ex = await FsItem.stat(target);
-      if (ex != null) clashes[it] = ex;
+    final there = await statAll([for (final it in from) p.join(dir, it.name)]);
+    for (final (i, it) in from.indexed) {
+      if (there[i] case final ex? when !p.equals(ex.path, it.path)) clashes[it] = ex;
     }
     var left = clashes.length + more;
     for (final it in from) {
@@ -889,155 +850,4 @@ class _Plan {
     }
     return at;
   }
-}
-
-// ------------------------------------------------------------------ the copy isolate
-
-final int Function(Pointer<Utf8>, int)? _chmod = () {
-  if (Platform.isWindows) return null;
-  try {
-    return DynamicLibrary.process().lookupFunction<Int32 Function(Pointer<Utf8>, Uint32), int Function(Pointer<Utf8>, int)>('chmod');
-  } catch (_) {
-    return null;
-  }
-}();
-
-/// Gives the copy the original's permissions, so programs still run. Drives without
-/// permissions (USB sticks, Android's storage) just don't take them.
-void _copyMode(String src, String dst) {
-  final f = _chmod;
-  if (f == null) return;
-  final mode = FileStat.statSync(src).mode & 0x1ff;
-  if (mode == 0 || FileStat.statSync(dst).mode & 0x1ff == mode) return;
-  final c = dst.toNativeUtf8();
-  f(c, mode);
-  malloc.free(c);
-}
-
-String _why(Object e) => e is FileSystemException ? (e.osError?.message ?? e.message) : '$e';
-
-Future<void> _copyMain(List args) async {
-  final reply = args[0] as SendPort;
-  final pairs = (args[1] as List).cast<List>();
-  final ctl = ReceivePort();
-  reply.send(ctl.sendPort);
-  var canceled = false, skipAll = false;
-  Completer<void>? gate;
-  Completer<String>? answer;
-  ctl.listen((m) {
-    if (m == 'cancel') {
-      canceled = true;
-      gate?.complete();
-      gate = null;
-      answer?.complete('stop');
-      answer = null;
-    } else if (m == 'pause') {
-      gate ??= Completer<void>();
-    } else if (m == 'resume') {
-      gate?.complete();
-      gate = null;
-    } else {
-      answer?.complete('$m');
-      answer = null;
-    }
-  });
-  var done = 0;
-  var lastSent = DateTime.now();
-  String? error;
-  final dirs = <(String, String)>[];
-
-  Future<void> one(String src, String dst, String kind, String? target) async {
-    switch (kind) {
-      case 'dir':
-        await Directory(dst).create(recursive: true);
-        dirs.add((src, dst));
-      case 'link':
-        await Directory(p.dirname(dst)).create(recursive: true);
-        await Link(dst).create(target!);
-      default:
-        await Directory(p.dirname(dst)).create(recursive: true);
-        final tmp = File('$dst.ftpart'), before = done;
-        var whole = false;
-        try {
-          final out = tmp.openWrite();
-          try {
-            // Through addStream's back pressure, so a slow drive doesn't fill the memory.
-            await out.addStream(() async* {
-              await for (final chunk in File(src).openRead()) {
-                if (gate != null) await gate!.future;
-                if (canceled) return;
-                yield chunk;
-                done += chunk.length;
-                final now = DateTime.now();
-                if (now.difference(lastSent).inMilliseconds > 80) {
-                  lastSent = now;
-                  reply.send(['prog', done, p.basename(src)]);
-                }
-              }
-            }());
-          } finally {
-            await out.close();
-          }
-          if (canceled) return;
-          await tmp.rename(dst);
-          whole = true;
-        } finally {
-          if (!whole) {
-            done = before;
-            try {
-              await tmp.delete();
-            } catch (_) {}
-          }
-        }
-        try {
-          await File(dst).setLastModified(await File(src).lastModified());
-        } catch (_) {}
-        try {
-          _copyMode(src, dst);
-        } catch (_) {}
-        reply.send(['prog', done, p.basename(src)]);
-    }
-  }
-
-  copying:
-  for (final x in pairs) {
-    if (gate != null) await gate!.future;
-    if (canceled) break;
-    final src = x[0] as String, dst = x[1] as String, kind = x[2] as String;
-    if (kind == 'end') {
-      // Folders last: one that's read-only couldn't be filled.
-      for (final (from, to) in dirs.reversed) {
-        try {
-          _copyMode(from, to);
-        } catch (_) {}
-      }
-      dirs.clear();
-      reply.send(['item', int.parse(x[3] as String)]);
-      continue;
-    }
-    while (true) {
-      try {
-        await one(src, dst, kind, x.length > 3 ? x[3] as String : null);
-        break;
-      } catch (e) {
-        if (canceled) break copying;
-        var what = 'skip';
-        if (!skipAll) {
-          final a = answer = Completer<String>();
-          reply.send(['trouble', src, _why(e)]);
-          what = await a.future;
-        }
-        if (what == 'retry') continue;
-        if (what == 'stop') {
-          if (!canceled) error = '“${p.basename(src)}” couldn’t be copied. ${_why(e)}';
-          break copying;
-        }
-        if (what == 'skipAll') skipAll = true;
-        reply.send(['failed', src]);
-        break;
-      }
-    }
-  }
-  reply.send(['end', error, canceled]);
-  ctl.close();
 }

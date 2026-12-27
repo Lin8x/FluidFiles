@@ -1,7 +1,7 @@
 name: CI
 on:
   push:
-    branches: [main]
+    branches: [main, 'claude/**']
   pull_request:
 permissions:
   contents: read
@@ -25,7 +25,7 @@ jobs:
           {
             flutter pub get
             flutter analyze
-            flutter test
+            flutter test --timeout 120s
             flutter build linux --release
           } 2>&1 | tee "$RUNNER_TEMP/ci.log"
       - name: Show why it failed
@@ -37,3 +37,26 @@ jobs:
           echo "::error title=CI::$msg"
       - name: Mockup status
         run: bash scripts/mockup-status.sh || echo "::warning::an approved mockup is stale"
+  # The file engine talks to each system's kernel directly, so it's tried on all three.
+  files:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - run: flutter test --timeout 120s test/files_fast_test.dart
+      - name: Time it on throwaway files
+        shell: bash
+        run: |
+          mkdir -p build
+          dart compile exe tool/bench.dart -o build/bench.exe
+          build/bench.exe build

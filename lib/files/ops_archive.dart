@@ -58,11 +58,7 @@ extension ArchiveOps on FileOps {
     final tools = await ArcTools.find();
     final out = await FileOps._freeName(destDir, '$name.$format');
     final part = p.join(HiddenFolders.covers(destDir) ? (await HiddenFolders.box()).path : destDir, '.${p.basename(out)}.part');
-    var bytes = 0;
-    for (final x in paths) {
-      final it = await FsItem.stat(x);
-      if (it != null) bytes += await _sizeOf(await _expand(it, ''));
-    }
+    final (bytes, _) = await sizeMany(paths);
     try {
       if (!await _job('Compressing to “${p.basename(out)}”', bytes, _packMain, (paths, part, format, level, password, tools.sevenZip))) return null;
       // 7-Zip adds its own extension to a name it doesn't know.

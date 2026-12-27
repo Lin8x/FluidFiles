@@ -1,8 +1,11 @@
 import 'dart:io';
+import 'dart:isolate';
 
 import 'package:path/path.dart' as p;
 
 import '../core/categories.dart' show androidStorage;
+import 'bulk.dart';
+import 'fastio.dart';
 import 'hidden.dart';
 import 'item.dart';
 
@@ -78,11 +81,26 @@ class Trash {
       return await _moveInto(where, abs, isDir);
     } on FileSystemException catch (e) {
       // EXDEV: a different drive. Use that drive's own trash folder.
-      if (mountOf == null || !_crossDevice(e)) rethrow;
+      if (mountOf == null || !crossDevice(e)) rethrow;
       final m = await mountOf!(abs);
       if (m == null) rethrow;
       where = p.join(m, '.Trash-${await _uid()}');
       return _moveInto(where, abs, isDir);
+    }
+  }
+
+  /// Moves many things to the trash and adds each to [out] as it goes, so what's done is known
+  /// when one of them fails.
+  Future<void> trashAll(List<String> paths, List<TrashRecord> out) async {
+    var rest = paths;
+    if (paths.length > 1 && !paths.any(HiddenFolders.covers)) {
+      final (done, left, problem) = await _trashMany(root, paths);
+      out.addAll(done);
+      if (problem != null) throw problem;
+      rest = left; // on other drives
+    }
+    for (final x in rest) {
+      out.add(await trash(x));
     }
   }
 
@@ -113,38 +131,19 @@ class Trash {
   Future<List<TrashRecord>> list() async {
     final out = <TrashRecord>[];
     for (final r in await roots()) {
-      final info = Directory(p.join(r, 'info'));
-      if (!await info.exists()) continue;
-      await for (final f in info.list()) {
-        if (f is! File || !f.path.endsWith('.trashinfo')) continue;
-        final rec = await _read(r, f);
-        if (rec != null) out.add(rec);
-      }
+      if (await Directory(p.join(r, 'info')).exists()) out.addAll(await _listIn(r));
     }
     out.sort((a, b) => b.deletedAt.compareTo(a.deletedAt));
     return out;
   }
 
-  Future<TrashRecord?> _read(String trashRoot, File info) async {
-    try {
-      final text = await info.readAsString();
-      String? path;
-      DateTime? when;
-      for (final line in text.split('\n')) {
-        if (line.startsWith('Path=')) path = Uri.decodeFull(line.substring(5).trim());
-        if (line.startsWith('DeletionDate=')) when = DateTime.tryParse(line.substring(13).trim());
-      }
-      if (path == null) return null;
-      // Paths in a drive's own trash are relative to that drive.
-      if (!p.isAbsolute(path)) path = p.join(p.dirname(trashRoot), path);
-      final name = p.basenameWithoutExtension(info.path);
-      final trashed = p.join(trashRoot, 'files', name);
-      final type = await FileSystemEntity.type(trashed, followLinks: false);
-      if (type == FileSystemEntityType.notFound) return null;
-      return TrashRecord(trashed, info.path, path, when ?? (await info.stat()).modified, type == FileSystemEntityType.directory);
-    } catch (_) {
-      return null;
+  /// How many things are in it, without reading where each came from.
+  Future<int> count() async {
+    var n = 0;
+    for (final r in await roots()) {
+      n += await _countIn(r);
     }
+    return n;
   }
 
   /// Puts it back where it was. If something new has that name, the restored one is numbered.
@@ -176,14 +175,108 @@ class Trash {
     } catch (_) {}
   }
 
+  /// Deletes them for good. What can't be deleted stays in the trash, and the first problem is thrown.
+  Future<void> deleteAll(List<TrashRecord> recs) async {
+    final problem = await _deleteMany([for (final r in recs) (r.trashedPath, r.infoPath)]);
+    if (problem != null) throw problem;
+  }
+
   Future<int> empty() async {
     final all = await list();
-    for (final r in all) {
-      await delete(r);
-    }
+    await deleteAll(all);
     return all.length;
   }
 }
+
+Future<FileSystemException?> _deleteMany(List<(String, String)> items) => Isolate.run(() {
+  FileSystemException? problem;
+  for (final (path, info) in items) {
+    try {
+      deleteNowAt(path);
+      deleteNowAt(info);
+    } on FileSystemException catch (e) {
+      problem ??= e;
+    }
+  }
+  return problem;
+});
+
+Future<List<TrashRecord>> _listIn(String root) => Isolate.run(() {
+  final out = <TrashRecord>[];
+  try {
+    for (final e in Directory(p.join(root, 'info')).listSync()) {
+      if (e is! File || !e.path.endsWith('.trashinfo')) continue;
+      if (_read(root, e) case final r?) out.add(r);
+    }
+  } catch (_) {}
+  return out;
+});
+
+Future<int> _countIn(String root) => Isolate.run(() {
+  try {
+    final there = {for (final e in listRaw(p.join(root, 'files'), details: false)) e.name};
+    return listRaw(p.join(root, 'info'), details: false).where((e) => e.name.endsWith('.trashinfo') && there.contains(p.basenameWithoutExtension(e.name))).length;
+  } catch (_) {
+    return 0;
+  }
+});
+
+TrashRecord? _read(String trashRoot, File info) {
+  try {
+    String? path;
+    DateTime? when;
+    for (final line in info.readAsLinesSync()) {
+      if (line.startsWith('Path=')) path = Uri.decodeFull(line.substring(5).trim());
+      if (line.startsWith('DeletionDate=')) when = DateTime.tryParse(line.substring(13).trim());
+    }
+    if (path == null) return null;
+    // Paths in a drive's own trash are relative to that drive.
+    if (!p.isAbsolute(path)) path = p.join(p.dirname(trashRoot), path);
+    final trashed = p.join(trashRoot, 'files', p.basenameWithoutExtension(info.path));
+    final type = FileSystemEntity.typeSync(trashed, followLinks: false);
+    if (type == FileSystemEntityType.notFound) return null;
+    return TrashRecord(trashed, info.path, path, when ?? info.statSync().modified, type == FileSystemEntityType.directory);
+  } catch (_) {
+    return null;
+  }
+}
+
+/// Puts [paths] in the trash at [root]. Returns what's done, what's on another drive, and the
+/// problem it stopped at.
+Future<(List<TrashRecord>, List<String>, FileSystemException?)> _trashMany(String root, List<String> paths) => Isolate.run(() {
+  final done = <TrashRecord>[], left = <String>[];
+  final files = p.join(root, 'files'), info = p.join(root, 'info');
+  try {
+    Directory(files).createSync(recursive: true);
+    Directory(info).createSync(recursive: true);
+    // What's there is looked up once, not for every file.
+    final taken = {for (final e in listRaw(files, details: false)) e.name, for (final e in listRaw(info, details: false)) p.basenameWithoutExtension(e.name)};
+    final now = DateTime.now(), stamp = _isoLocal(now);
+    for (final x in paths) {
+      final abs = p.normalize(p.absolute(x)), base = p.basename(abs);
+      final isDir = FileSystemEntity.isDirectorySync(abs);
+      var name = base;
+      for (var i = 2; taken.contains(name) || FileSystemEntity.typeSync(p.join(files, name), followLinks: false) != FileSystemEntityType.notFound; i++) {
+        name = _numbered(base, i);
+      }
+      final note = File(p.join(info, '$name.trashinfo')), dst = p.join(files, name);
+      note.writeAsStringSync('[Trash Info]\nPath=${Uri.encodeFull(abs)}\nDeletionDate=$stamp\n');
+      try {
+        renameNow(abs, dst);
+      } on FileSystemException catch (e) {
+        note.deleteSync();
+        if (!crossDevice(e)) return (done, left, e);
+        left.add(x);
+        continue;
+      }
+      taken.add(name);
+      done.add(TrashRecord(dst, note.path, abs, now, isDir));
+    }
+  } on FileSystemException catch (e) {
+    return (done, left, e);
+  }
+  return (done, left, null);
+});
 
 /// "Report.pdf" → "Report (2).pdf"; folders and dotfiles keep their whole name in front.
 String _numbered(String name, int n) {
@@ -207,9 +300,6 @@ Future<void> _rename(String from, String to, bool isDir) async {
     await File(from).rename(to);
   }
 }
-
-bool _crossDevice(FileSystemException e) =>
-    e.osError?.errorCode == (Platform.isWindows ? 17 : 18) || (e.osError?.message.contains('cross-device') ?? false);
 
 String _isoLocal(DateTime t) {
   String two(int v) => v.toString().padLeft(2, '0');

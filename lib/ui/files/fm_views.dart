@@ -455,7 +455,7 @@ class _ItemGesturesState extends State<ItemGestures> {
     _tapped = false;
   }
 
-  List<String> get _paths => widget.pane.sel.contains(widget.item.path) ? widget.pane.selected.map((i) => i.path).toList() : [widget.item.path];
+  List<String> get _paths => widget.pane.sel.contains(widget.item.path) ? widget.pane.selectedPaths : [widget.item.path];
 
   /// Holding files over a folder opens it, to drop them further inside.
   void _springOpen() {
@@ -837,14 +837,24 @@ class _DetailsListState extends State<_DetailsList> {
         // Headings take a row of their own.
         final heads = {for (final (i, g) in pane.groups.indexed) g.$2 + i: i};
         int rowOf(int item) {
-          var n = 0;
-          while (n < pane.groups.length && pane.groups[n].$2 <= item) {
-            n++;
+          var n = 0, end = pane.groups.length;
+          while (n < end) {
+            final mid = (n + end) ~/ 2;
+            pane.groups[mid].$2 <= item ? n = mid + 1 : end = mid;
           }
           return item + n;
         }
 
-        final items = [for (var r = 0, i = 0; r < pane.visible.length + heads.length; r++) heads.containsKey(r) ? -1 : i++];
+        // The item in a row that isn't a heading: as many rows up as there are headings above it.
+        int itemIn(int row) {
+          var n = 0, end = pane.groups.length;
+          while (n < end) {
+            final mid = (n + end) ~/ 2;
+            pane.groups[mid].$2 + mid < row ? n = mid + 1 : end = mid;
+          }
+          return row - n;
+        }
+
         pane
           ..stepY = 1
           ..stepX = 0
@@ -912,10 +922,10 @@ class _DetailsListState extends State<_DetailsList> {
                     controller: pane.scroll,
                     padding: const EdgeInsets.only(top: 2, bottom: 40),
                     itemExtent: rowH,
-                    itemCount: items.length,
+                    itemCount: pane.visible.length + heads.length,
                     itemBuilder: (context, r) {
                       if (heads[r] case final g?) return _GroupHead(pane.groups[g].$1, _groupSize(pane, g));
-                      final it = pane.visible[items[r]];
+                      final it = pane.visible[itemIn(r)];
                       final sel = pane.sel.contains(it.path);
                       return ItemGestures(
                         key: ValueKey(it.path),
@@ -1358,18 +1368,20 @@ class _ColumnsView extends StatelessWidget {
         _Col(
           child: FutureBuilder<List<FsItem>>(
             future: ctl.columnItems(chain[i]),
-            builder: (context, snap) => ListView(
+            builder: (context, snap) => ListView.builder(
               padding: const EdgeInsets.symmetric(vertical: 4),
-              children: [
-                for (final it in snap.data ?? const <FsItem>[])
-                  GestureDetector(
-                    onTap: () {
-                      ctl.activate(pane);
-                      ctl.go(Loc.dir(it.isDir ? it.path : p.dirname(it.path)), on: pane);
-                    },
-                    child: row(it, onPath: p.equals(it.path, chain[i + 1]), selected: false, onTap: () {}),
-                  ),
-              ],
+              itemExtent: rowH,
+              itemCount: snap.data?.length ?? 0,
+              itemBuilder: (context, n) {
+                final it = snap.data![n];
+                return GestureDetector(
+                  onTap: () {
+                    ctl.activate(pane);
+                    ctl.go(Loc.dir(it.isDir ? it.path : p.dirname(it.path)), on: pane);
+                  },
+                  child: row(it, onPath: p.equals(it.path, chain[i + 1]), selected: false, onTap: () {}),
+                );
+              },
             ),
           ),
         ),
@@ -1377,12 +1389,14 @@ class _ColumnsView extends StatelessWidget {
         child: _Background(
           host: host,
           pane: pane,
-          child: ListView(
+          child: ListView.builder(
             controller: pane.scroll,
             padding: const EdgeInsets.symmetric(vertical: 4),
-            children: [
-              for (final it in pane.visible)
-                ItemGestures(
+            itemExtent: rowH,
+            itemCount: pane.visible.length,
+            itemBuilder: (context, n) {
+              final it = pane.visible[n];
+              return ItemGestures(
                   key: ValueKey(it.path),
                   host: host,
                   pane: pane,
@@ -1399,8 +1413,8 @@ class _ColumnsView extends StatelessWidget {
                           )
                         : row(it, onPath: false, selected: pane.sel.contains(it.path), onTap: () {}),
                   ),
-                ),
-            ],
+                );
+            },
           ),
         ),
       ),
@@ -1537,6 +1551,7 @@ class _GalleryView extends StatelessWidget {
                 controller: pane.scroll,
                 scrollDirection: Axis.horizontal,
                 padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+                itemExtent: 80,
                 itemCount: pane.visible.length,
                 itemBuilder: (context, i) {
                   final it = pane.visible[i];
