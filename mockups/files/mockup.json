@@ -29,10 +29,12 @@
   "Draft 14.6: every cloud account shows which email it is: the sidebar entry has the service (or your nickname) with the email under it, and the email also shows in the flyout, the upload queue and the Accounts tab. Adding an account lets you pick which signed-in email to use or sign in with another, plus an optional nickname. The Cloud and backup page no longer has tabs: one scrolling list with the status at the top, then Accounts (with email and storage), Uploads (Show finished, Retry failed) and Backup plans; tapping an account, a plan or Upload settings opens its own page with a back link. Account pages hold nickname, keep files, folders to sync, and an Advanced fold.",
   "Draft 14.7: updates from inside the app, following Fluid Music and Fluid Library, which the owner pointed to: an Update available window (Later or Update), download progress, then the app closes and opens again by itself. Settings > About and updates: Ask first, Download then ask, or Off. The approval above is for draft 14.6; this window hasn't been approved on its own yet.",
   "0.6.0 builds box select, Quick Look, batch rename, search filters, Group by, folder sizes, spring-loaded folders and the command palette from drafts 8 to 14. Not in the mockup: the Merge button in the name-conflict dialog, the window for a file that can’t be copied, path suggestions, and the rows for redo, favourites, links and a folder’s own view in the existing menus.",
-  "The app differs here on purpose: Details keeps Date modified and Kind in narrow panes for as long as names have 180 px (the owner asked for the columns to stay)."
+  "The app differs here on purpose: Details keeps Date modified and Kind in narrow panes for as long as names have 180 px (the owner asked for the columns to stay).",
+  "Draft 15, not approved yet (the approval above is for draft 14.6): what Rusty Files has and FluidFiles hasn't. Shelf, Cards view, Photos by month, Git (marks, branch, commit, pull, push), Quick search from any program, workspaces, tabs at the side, Settings > Copying (check copies, speed limit, queue, go on after a restart, ask before Trash), PDF pages and playback in Quick Look, Convert options, changing files inside an archive, which program uses a file, folders from a list.",
+  "Built on the 'match Rusty Files' branch from drafts already approved: duplicates, compare two files, folder tree, saved searches as smart folders, tick boxes, pinned tabs. Small additions in menus there were: folder with the selection, take files out of folders, copy as text, folders first, more groupings, switching and comparing panes."
  ],
  "artifact": "https://claude.ai/artifact/Li2TzZp3vLoCrQdCR8vxNe",
- "draft": "14.7",
+ "draft": "15",
  "approved": "2026-12-23",
  "commit": "9dd0fac",
  "sources": [

@@ -1678,7 +1678,7 @@ function applySize() {
   const wrap = $('#deskWrap'), s = SIZES[S.size];
   document.querySelectorAll('[data-size]').forEach(b => b.setAttribute('aria-pressed', b.dataset.size === S.size));
   if (!s) { Object.assign(desk.style, {width: '', height: '', transform: '', minHeight: '', maxHeight: '', maxWidth: ''}); Object.assign(wrap.style, {width: '', height: '', flex: ''}); return; }
-  const [w, h] = s, availW = wrap.parentElement.clientWidth - 24, availH = innerHeight - 100, k = Math.min(1, availW / w, availH / h);
+  const [w, h] = s, availW = wrap.parentElement.clientWidth - 24, availH = innerHeight - 146, k = Math.min(1, availW / w, availH / h);
   Object.assign(desk.style, {width: w + 'px', height: h + 'px', minHeight: '0', maxHeight: 'none', maxWidth: 'none', transform: k < 1 ? `scale(${k})` : '', transformOrigin: 'top left'});
   Object.assign(wrap.style, {width: w * k + 'px', height: h * k + 'px', flex: 'none'});
 }
@@ -2393,6 +2393,163 @@ x = (x147 => function (action, arg, el, e) {
   }, 250);
   render();
 })(x);
+
+/* ================================================================ draft 15: what Rusty Files has and FluidFiles hasn't */
+Object.assign(S, {shelf: [], shelfOpen: false, vtabs: false, cards: '', branch: 'main', gitDone: false, qsearch: null, spaces: {'Taxes': 3, 'Holiday video': 2}, verify: true, speed: 'Full speed', order: 'Same time'});
+const GITC = {M: ['Changed', '#ff9f0a'], A: ['New', '#30d158'], C: ['Conflict', '#ff453a']};
+const gitOf = n => S.gitDone ? null : ({'Quarterly report.docx': 'M', 'api-spec.yaml': 'A', 'Sales 2026.csv': 'M'})[n.name];
+const isRepo = loc => loc.dir && node(loc.dir)?.name === 'Work';
+const btn15 = (a, g, l, c = '') => `<button class="btn ${c}" data-x="${a}" data-arg="${esc(g)}">${l}</button>`;
+const box15 = (i, t, body, foot) => `<div class="scrim dim" data-act="closedlg"><div class="dlg wide" data-stop><h3>${ic(i)} ${t}</h3>${body}<div class="row2">${foot}</div></div></div>`;
+const close15 = '<button class="btn" data-act="closedlg">Close</button>', cancel15 = '<button class="btn" data-act="closedlg">Cancel</button>';
+const chips15 = (k, l) => `<div class="opts">${l.map(v => `<button class="chip" data-x="pick15" data-arg="${k}:${v}" aria-pressed="${S.dlg[k] === v}">${v}</button>`).join('')}</div>`;
+
+const DLG15 = {
+  git: () => box15('account_tree', 'Changes in Work', S.gitDone ? `<p>Everything is saved on <b>${S.branch}</b>.</p>` : `<p>3 files changed on <b>${S.branch}</b>. Tick what belongs in this commit.</p>
+    <div class="card">${[['Quarterly report.docx', 'M'], ['Sales 2026.csv', 'M'], ['api-spec.yaml', 'A']].map(([n, k]) => `<label class="xrow"><input type="checkbox" checked><span class="t"><b>${n}</b></span><small style="color:${GITC[k][1]}">${GITC[k][0]}</small></label>`).join('')}</div>
+    <label class="rl"><span>What changed</span><input class="inp" id="gmsg" value="Update the December numbers"></label>`,
+    `${close15}${btn15('git15', 'Pulled. 2 new commits', 'Pull')}${btn15('git15', 'Pushed to origin', 'Push')}${S.gitDone ? '' : btn15('git15', 'commit', 'Commit', 'primary')}`),
+  branch: () => box15('fork_right', 'Switch branch', `<div class="card">${['main', 'december-report', 'new-logo'].map(b => `<button class="lrow" data-x="branch15" data-arg="${b}">${ic(b === S.branch ? 'radio_button_checked' : 'radio_button_unchecked')}<span class="t"><b>${b}</b></span></button>`).join('')}</div>`, `${close15}${btn15('git15', 'Name the new branch', 'New branch…')}`),
+  spaces: () => box15('workspaces', 'Workspaces', `<p>A workspace is a set of tabs you open together. This window has ${S.tabs.length} tab${S.tabs.length > 1 ? 's' : ''}.</p>
+    <div class="card">${Object.entries(S.spaces).map(([n, c]) => `<div class="xrow"><span class="t"><b>${esc(n)}</b><small>${c} tabs</small></span>${btn15('space15', n, 'Open')}<button class="tb" data-x="spacedel" data-arg="${esc(n)}" title="Remove">${ic('close')}</button></div>`).join('')}</div>
+    <label class="rl"><span>Name</span><input class="inp" id="spname" placeholder="Name for the tabs that are open"></label>`, `${close15}${btn15('spacesave', '', 'Save these tabs', 'primary')}`),
+  busy: () => box15('lock_clock', '“Budget.xlsx” is in use', `<p>It can’t be moved while a program has it open.</p><div class="card">${[['LibreOffice Calc', 'Opened it 40 minutes ago'], ['Dropbox', 'Uploading it']].map(([a, d]) => `<div class="xrow">${ic('apps')}<span class="t"><b>${a}</b><small>${d}</small></span>${btn15('done15', 'Asked ' + a + ' to close', 'Ask it to close')}</div>`).join('')}</div>`, `${cancel15}${btn15('done15', 'Skipped', 'Skip')}${btn15('done15', 'Moved', 'Try again', 'primary')}`),
+  arcedit: () => box15('folder_zip', 'Change “Trip photos.zip”?', `<p>You added 2 files and removed 1. The archive is written again and the old one goes to the Trash.</p><div class="card">${[['add', 'IMG_2201.jpg'], ['add', 'IMG_2202.jpg'], ['remove', 'blurry.jpg']].map(([i, n]) => `<div class="xrow">${ic(i)}<span class="t"><b>${n}</b></span></div>`).join('')}</div>`, `${btn15('done15', 'Left as it was', 'Throw changes away')}${btn15('done15', 'Archive saved', 'Save archive', 'primary')}`),
+  many: () => box15('create_new_folder', 'New folders from a list', `<p>One name on each line. A slash makes a folder inside.</p><textarea class="inp ta" id="many15" rows="6">2027/January
+2027/February
+2027/March
+Receipts</textarea>`, `${cancel15}${btn15('done15', 'Made 5 folders', 'Make folders', 'primary')}`),
+  conv15: () => box15('sync_alt', 'Convert ' + (P().sel.size || 3) + ' files', `<p>To</p>${chips15('to', ['JPG', 'PNG', 'WebP', 'PDF, one file'])}<p>Size</p>${chips15('size', ['As it is', 'Up to 2048 px', 'Up to 1080 px'])}<p>Quality</p>${chips15('q', ['Best', 'Good', 'Small files'])}<div class="opts"><label class="chip lab"><input type="checkbox" checked> Keep the originals</label><label class="chip lab"><input type="checkbox"> Remove location</label></div><p class="mut">Pictures and PDFs are converted by FluidFiles. Video and sound need FFmpeg, which it finds or offers to download.</p>`, `${cancel15}${btn15('done15', 'Converted. The new files are beside the old ones', 'Convert', 'primary')}`),
+};
+const dlgHtml15 = dlgHtml;
+dlgHtml = function () { return DLG15[S.dlg?.kind] ? DLG15[S.dlg.kind]() : dlgHtml15(); };
+
+// Alt+Space from any program: a small search window over everything
+function qsHtml() {
+  const q = S.qsearch.toLowerCase(), l = q ? allNodes([home.id, pixel.id, nas.id]).filter(n => n.name.toLowerCase().includes(q)).slice(0, 7) : [];
+  const sum = /^[\d\s.+*/()-]+$/.test(q) && /\d\s*[-+*/]\s*\d/.test(q) ? (() => { try { return Function('return ' + q)(); } catch { return null; } })() : null;
+  return `<div class="scrim dim" data-x="qsclose"><div class="qs15" data-stop><label>${ic('search')}<input id="qs15" value="${esc(S.qsearch)}" placeholder="Find any file, folder or command, or type a sum" aria-label="Quick search"></label>
+    ${sum != null ? `<div class="lrow">${ic('calculate')}<span class="t"><b>${sum}</b><small>Enter copies it</small></span></div>` : ''}${l.map(n => `<button class="lrow" data-x="qsopen" data-arg="${n.id}">${icon(n)}<span class="t"><b>${esc(n.name)}</b><small>${esc(pathTo(n.id).slice(0, -1).map(i => node(i).name).join(' › '))}</small></span></button>`).join('')}
+    ${q ? '' : `<small class="mut">Last searches: ${['lease', 'IMG_22', '12*49'].map(t => `<button class="lnk" data-x="qsset" data-arg="${t}">${t}</button>`).join(' ')}</small>`}</div></div>`;
+}
+function shelfHtml() {
+  if (!S.shelfOpen) return '';
+  return `<div class="shelf15"><div class="sh15"><b>Shelf</b><small>${S.shelf.length ? S.shelf.length + ' item' + (S.shelf.length > 1 ? 's' : '') : 'Collect files from any folder, then put them all in one place'}</small><span class="grow"></span>${S.shelf.length ? `${btn15('shelfput', 'copy', 'Copy here')}${btn15('shelfput', 'move', 'Move here', 'primary')}${btn15('shelfclear', '', 'Clear')}` : ''}<button class="tb" data-x="shelf15" title="Close the shelf">${ic('close')}</button></div>
+    <div class="si15">${S.shelf.map(id => { const n = node(id); return n ? `<span class="chip15">${icon(n)}<span>${esc(n.name)}</span><button data-x="shelfdrop" data-arg="${id}" title="Take off the shelf">${ic('close')}</button></span>` : ''; }).join('')}</div></div>`;
+}
+const listHtml15 = listHtml;
+listHtml = function (pi) {
+  const loc = P(pi).loc;
+  if (!S.cards || !loc.dir) return listHtml15(pi);
+  const items = itemsAt(loc), sel = P(pi).sel, at = n => `data-id="${n.id}" draggable="true" class="${sel.has(n.id) ? 'sel' : ''}"`;
+  if (S.cards === 'photos') {
+    const l = items.filter(n => ['image', 'video'].includes(kindOf(n.name)) && !n.dir), by = new Map();
+    l.sort((a, b) => b.mtime - a.mtime).forEach(n => { const k = new Date(n.mtime).toLocaleString('en-US', {month: 'long', year: 'numeric'}); by.set(k, [...by.get(k) || [], n]); });
+    return `<div class="list ph15">${[...by].map(([k, l]) => `<h5>${k}</h5><div>${l.map(n => `<div ${at(n)} style="--h:${hue(n.name)};flex-grow:${1 + n.id % 3}" title="${esc(n.name)}"></div>`).join('')}</div>`).join('') || '<div class="empty1">No photos or videos in this folder</div>'}</div>`;
+  }
+  return `<div class="list ca15">${items.map(n => `<div ${at(n)}>${icon(n, 'lg')}<span class="t"><b>${esc(n.name)}</b><small>${n.dir ? n.kids.length + ' items' : KNAME[kindOf(n.name)] + ' · ' + sizeTxt(n.mb)}</small><small>${dateTxt(n.mtime)}</small></span></div>`).join('')}</div>`;
+};
+const qlHtml15 = qlHtml;
+qlHtml = function () {
+  const n = node(S.ql.id), k = n && !n.dir ? kindOf(n.name) : ''; let h = qlHtml15();
+  const pg = S.ql.pg || 1, tool = (...b) => `<div class="qt15">${b.join('')}</div>`, b = (a, i, t) => `<button class="tb" data-x="${a}" title="${t}">${ic(i)}</button>`;
+  const t = k === 'pdf' ? tool(b('pgup', 'chevron_left', 'Page before'), `<span>Page ${pg} of 6</span>`, b('pgdn', 'chevron_right', 'Next page'), b('qz', 'zoom_in', 'Bigger'), b('qz', 'search', 'Find in the document'))
+    : k === 'video' || k === 'audio' ? tool(b('qplay', S.ql.play ? 'pause' : 'play_arrow', 'Play or pause'), `<span class="meter"><i style="width:${S.ql.play ? 46 : 34}%"></i></span>`, `<span>${S.ql.play ? '2:04' : '1:32'} / 4:31</span>`, b('qz', 'volume_up', 'Sound'), b('qz', 'fullscreen', 'Fill the screen')) : '';
+  return t ? h.replace('<small class="mut" style="text-align:center">', t + '<small class="mut" style="text-align:center">') : h;
+};
+const settingsHtml15 = settingsHtml;
+settingsHtml = function () {
+  let h = settingsHtml15(); const sec = S.setSec || 'features';
+  h = h.replace(/(<button aria-current="[^"]*" data-x="setsec" data-arg="integr">)/, `<button aria-current="${sec === 'copy'}" data-x="setsec" data-arg="copy">${ic('file_copy')}Copying</button>$1`);
+  if (sec !== 'copy') return h;
+  const pick = (k, l) => `<select class="dd" data-s15="${k}">${l.map(v => `<option ${S[k] === v ? 'selected' : ''}>${v}</option>`).join('')}</select>`;
+  return h.replace(/<div class="apw"><div class="aph"><h2>[^]*$/, `<div class="apw"><div class="aph"><h2>Copying</h2></div><div class="card set">
+    ${setRow('Check every copy', 'Reads it back and compares it with the original. Takes about twice as long.', sw('verify', S.verify))}
+    ${setRow('Speed limit', 'Leaves room for other programs', pick('speed', ['Full speed', '100 MB a second', '20 MB a second', '5 MB a second']))}
+    ${setRow('Several copies', 'One after another is faster on hard disks', pick('order', ['Same time', 'One after another']))}
+    ${setRow('Go on after a restart', 'A copy that was cut off starts again where it stopped', sw('set.resume', S.set.resume ?? true))}
+    ${setRow('Ask before moving to the Trash', '', sw('set.askTrash', S.set.askTrash ?? false))}</div></div></div>`);
+};
+desk.addEventListener('change', e => { const k = e.target.dataset?.s15; if (k) { S[k] = e.target.value; toast('Saved'); render(); } });
+
+const menuHtml15 = menuHtml;
+menuHtml = function () {
+  let h = menuHtml15(); const m = S.menu; if (!h || !m) return h;
+  const add = (after, s) => { const at = h.lastIndexOf('</div>'); h = after ? h.replace(after, s + after) : h.slice(0, at) + s + h.slice(at); };
+  if (m.kind === 'view') add('', '<hr>' + mi('v15-cards', S.cards === 'cards' ? 'check' : 'blank', 'Cards') + mi('v15-photos', S.cards === 'photos' ? 'check' : 'blank', 'Photos by month') + mi('vtabs', S.vtabs ? 'check' : 'blank', 'Tabs at the side') + mi('shelf', S.shelfOpen ? 'check' : 'blank', 'Shelf'));
+  if (m.kind === 'new') add('', mi('many', 'format_list_bulleted_add', 'Folders from a list…'));
+  if (m.kind === 'tab') add('', '<hr>' + mi('spaces', 'workspaces', 'Workspaces…'));
+  if (m.kind === 'more') add('', '<hr>' + mi('spaces', 'workspaces', 'Workspaces…') + mi('qs', 'manage_search', 'Quick search', 'Alt+Space'));
+  if (m.kind === 'item') add('<button class="mi " data-act="copypath"', mi('toshelf', 'shelves', 'Add to the shelf') + (isRepo(P().loc) ? mi('git', 'account_tree', 'Commit…') : ''));
+  return h;
+};
+const act15 = act;
+act = function (a, e) {
+  const show = {many: 'many', spaces: 'spaces', git: 'git'};
+  if (show[a]) { S.menu = null; S.dlg = {kind: show[a]}; return; }
+  if (a.startsWith('v15-')) { const v = a.slice(4); S.cards = S.cards === v ? '' : v; S.menu = null; return; }
+  if (a.startsWith('mode-')) S.cards = '';
+  if (a === 'vtabs') { S.vtabs = !S.vtabs; S.menu = null; return; }
+  if (a === 'shelf') { S.shelfOpen = !S.shelfOpen; S.menu = null; return; }
+  if (a === 'toshelf') { S.shelf = [...new Set([...S.shelf, ...P().sel])]; S.shelfOpen = true; S.menu = null; return; }
+  if (a === 'qs') { S.qsearch = ''; S.menu = null; return; }
+  return act15(a, e);
+};
+const work15 = () => findIn(docs, 'Work').id;
+const SHOW15 = {
+  Shelf: () => { go({dir: downloads}); S.cards = ''; S.shelf = [findIn(pics, 'IMG_2201.jpg').id, findIn(docs, 'Budget.xlsx').id]; S.shelfOpen = true; },
+  Cards: () => { go({dir: docs}); S.cards = 'cards'; }, Photos: () => { go({dir: pics}); S.cards = 'photos'; },
+  Git: () => { go({dir: work15()}); S.cards = ''; S.gitDone = false; }, 'Quick search': () => { S.qsearch = 'img'; },
+  Workspaces: () => { S.dlg = {kind: 'spaces'}; }, 'Tabs at the side': () => { S.vtabs = !S.vtabs; if (S.tabs.length < 3) S.tabs.push({panes: [pane({dir: pics})], active: 0}, {panes: [pane({dir: downloads})], active: 0}); },
+  Copying: () => { S.setSec = 'copy'; go({app: 'settings'}); }, 'Preview a PDF': () => { go({dir: docs}); S.cards = ''; S.ql = {id: findIn(docs, 'Lease agreement.pdf').id}; },
+  'Play in Quick Look': () => { const v = kids(home.id).find(k => k.name === 'Videos'); go({dir: v.id}); S.cards = ''; S.ql = {id: v.kids[0].id}; },
+  Convert: () => { S.dlg = {kind: 'conv15', to: 'JPG', size: 'As it is', q: 'Good'}; }, 'Change an archive': () => { S.dlg = {kind: 'arcedit'}; }, 'File in use': () => { S.dlg = {kind: 'busy'}; }, 'Folders from a list': () => { S.dlg = {kind: 'many'}; },
+};
+x = (x15 => function (action, arg, el, e) {
+  const say = t => { S.dlg = null; toast(t); };
+  switch (action) {
+    case 'pick15': { const [k, v] = arg.split(':'); S.dlg[k] = v; break; }
+    case 'git15': if (arg === 'commit') { S.gitDone = true; say('Committed 3 files to ' + S.branch); } else say(arg); break;
+    case 'gitdlg': S.dlg = {kind: arg}; break;
+    case 'branch15': S.branch = arg; say('Switched to ' + arg); break;
+    case 'done15': say(arg); break;
+    case 'space15': S.tabs = [docs, pics, downloads].slice(0, S.spaces[arg] || 1).map(d => ({panes: [pane({dir: d})], active: 0})); S.tab = 0; say(`Opened “${arg}”`); break;
+    case 'spacedel': delete S.spaces[arg]; break;
+    case 'spacesave': { const n = $('#spname', desk).value.trim(); if (n) { S.spaces[n] = S.tabs.length; toast(`Saved “${n}”`); } else toast('Type a name first'); break; }
+    case 'shelf15': S.shelfOpen = false; break;
+    case 'shelfclear': S.shelf = []; break;
+    case 'shelfdrop': S.shelf = S.shelf.filter(i => i !== +arg); break;
+    case 'shelfput': if (P().loc.dir) { const l = S.shelf; S.shelf = []; moveItems(l, P().loc.dir, arg === 'copy'); } break;
+    case 'qsclose': S.qsearch = null; break;
+    case 'qsset': S.qsearch = arg; break;
+    case 'qsopen': S.qsearch = null; go({dir: parentOf.get(+arg)}); P().sel = new Set([+arg]); break;
+    case 'pgup': case 'pgdn': S.ql.pg = Math.max(1, Math.min(6, (S.ql.pg || 1) + (action === 'pgdn' ? 1 : -1))); break;
+    case 'qplay': S.ql.play = !S.ql.play; break;
+    case 'qz': break;
+    default: return x15(action, arg, el, e);
+  }
+  render();
+})(x);
+desk.addEventListener('input', e => { if (e.target.id !== 'qs15') return; e.stopImmediatePropagation(); S.qsearch = e.target.value; S.focusInput = 'qs15'; render(); }, true);
+desk.addEventListener('keydown', e => {
+  if (e.altKey && e.key === ' ') { S.qsearch = ''; S.focusInput = 'qs15'; } else if (S.qsearch != null && e.key === 'Escape') S.qsearch = null; else if (e.target.closest?.('.qs15, #spname, #gmsg, #many15')) { e.stopImmediatePropagation(); return; } else return;
+  e.preventDefault(); e.stopImmediatePropagation(); render();
+}, true);
+const render15 = render;
+render = function () {
+  render15();
+  if (S.view === 'phone') return;
+  desk.classList.toggle('vt15', S.vtabs && desk.dataset.w !== 'compact');
+  if (isRepo(P().loc)) {
+    desk.querySelectorAll('.row[data-id]').forEach(r => { const k = gitOf(node(+r.dataset.id)); if (k) r.querySelector('.nm')?.insertAdjacentHTML('beforeend', `<span class="g15" style="color:${GITC[k][1]}" title="${GITC[k][0]} since the last commit">${k}</span>`); });
+    desk.querySelector('.status .grow')?.insertAdjacentHTML('beforebegin', `<button class="lnk" data-x="gitdlg" data-arg="branch">${ic('fork_right')} ${S.branch}</button><button class="lnk" data-x="gitdlg" data-arg="git">${S.gitDone ? 'No changes' : '3 changes'}</button>`);
+  }
+  desk.querySelector('.status')?.insertAdjacentHTML('beforebegin', shelfHtml());
+  if (S.qsearch != null) { desk.insertAdjacentHTML('beforeend', qsHtml()); const i = $('#qs15', desk); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }
+};
+const bar15 = document.querySelector('#new15');
+bar15.insertAdjacentHTML('beforeend', Object.keys(SHOW15).map(k => `<button data-show15="${k}">${k}</button>`).join(''));
+bar15.addEventListener('click', e => { const k = e.target.dataset.show15; if (!k) return; Object.assign(S, {dlg: null, ql: null, menu: null, qsearch: null}); if (k !== 'Shelf') S.shelfOpen = false; SHOW15[k](); render(); });
 
 render();
 window.ftDebug = {S, render};
