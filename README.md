@@ -19,7 +19,7 @@ A free file manager that also sends files between your phone and your computers,
 <br>
 
 <p align="center">
-  <img src="docs/images/card-1.webp" width="32%" alt="Send it straight across. Phone to laptop over your own Wi-Fi, in full quality.">
+  <img src="docs/images/card-1.webp" width="32%" alt="Plug it in, and it's there. Drives, cards and phones show up on their own.">
   <img src="docs/images/card-2.webp" width="32%" alt="Every file, one app. Tabs, split view, search and previews on all your devices.">
   <img src="docs/images/card-3.webp" width="32%" alt="See what's filling the drive. Space draws your biggest folders and files as a map.">
   <br><sub>FluidFiles with made-up files.</sub>
@@ -46,6 +46,34 @@ The rest of the time it's your file manager. It has tabs, split view, search and
 
 # Features
 
+
+<p align="center">
+  <img src="docs/images/how-it-works.svg" width="600" alt="A video moves from a phone straight to a laptop. A bar fills up and a check mark shows that it arrived.">
+</p>
+
+<table>
+<tr>
+<td width="50%" valign="top"><h3>📲 Send to your other devices</h3>Pick a file, tap the device, done.</td>
+<td width="50%" valign="top"><h3>📁 Find your way around</h3>Tabs, two folders side by side, and search.</td>
+</tr>
+<tr>
+<td width="50%" valign="top"><h3>🗜️ Open zip files</h3>They open like a normal folder.</td>
+<td width="50%" valign="top"><h3>💾 Back up your files</h3>To a drive, another device or the cloud.</td>
+</tr>
+<tr>
+<td width="50%" valign="top"><h3>🧹 Clean up a messy folder</h3>See the result first. Undo it if you like.</td>
+<td width="50%" valign="top"><h3>📊 See what fills your drive</h3>The biggest files stand out.</td>
+</tr>
+<tr>
+<td width="50%" valign="top"><h3>🔌 Plug in a drive</h3>It shows up on its own.</td>
+<td width="50%" valign="top"><h3>🎨 Make it yours</h3>Ten themes, and you can change every color.</td>
+</tr>
+</table>
+
+<details>
+<summary><b>See every feature</b></summary>
+<br>
+
 | | |
 |---|---|
 | 📁 **Files** | Tabs, split view, five views, search, tags, comments, a details pane, and undo. |
@@ -57,10 +85,7 @@ The rest of the time it's your file manager. It has tabs, split view, search and
 | 🔌 **Drives and network** | Drives appear when you plug them in, and shared folders on your network open like any other. |
 | 🎨 **Looks** | Ten themes, every color, icons for each file type, and your own toolbar, sidebar and shortcuts. |
 
-<p align="center">
-  <img src="docs/images/screenshot-themes.png" width="860" alt="Appearance settings with ten themes and a list of colors">
-  <br><sub>Pick a theme, then change any color in it.</sub>
-</p>
+
 
 ## Coming later
 
@@ -69,6 +94,13 @@ The rest of the time it's your file manager. It has tabs, split view, search and
 - **Contacts, messages, call logs and apps** aren't moved, only files.
 - **Backups to a drive or a device** aren't encrypted yet. Backups to a cloud account can be.
 - **iPhone and iPad** aren't supported.
+
+</details>
+
+<p align="center">
+  <img src="docs/images/screenshot-themes.png" width="860" alt="Appearance settings with ten themes and a list of colors">
+  <br><sub>Pick a theme, then change any color in it.</sub>
+</p>
 
 <br>
 
