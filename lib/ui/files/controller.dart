@@ -21,6 +21,8 @@ import '../../files/props.dart' show folderSize;
 import '../../files/search.dart';
 import '../../files/trash.dart';
 
+part 'controller_more.dart';
+
 /// Where a pane is: a folder, a folder inside an archive, Recent, the Trash, or one of the
 /// app's own pages.
 @immutable
@@ -59,7 +61,20 @@ class Loc {
   };
 }
 
-enum ViewMode { details, list, icons, columns, gallery }
+enum ViewMode {
+  details('Details'),
+  list('List'),
+  icons('Icons'),
+  columns('Columns'),
+  gallery('Gallery'),
+  cards('Cards'),
+
+  /// Only pictures and videos, newest first, with a heading for each month.
+  photos('Photos by month');
+
+  final String label;
+  const ViewMode(this.label);
+}
 
 /// How a folder shows: its view, order and headings.
 class FolderLook {
@@ -802,7 +817,10 @@ class FmController extends ChangeNotifier {
 
   void _recompute(PaneState pn) {
     Iterable<FsItem> it = pn.found ?? pn.all;
-    final sortKey = pn.look.sort, sortAsc = pn.look.asc, group = pn.loc.kind == 'trash' ? GroupKey.none : pn.look.group;
+    final photos = pn.look.view == ViewMode.photos;
+    final sortKey = photos ? SortKey.date : pn.look.sort, sortAsc = !photos && pn.look.asc;
+    final group = photos ? GroupKey.month : pn.loc.kind == 'trash' ? GroupKey.none : pn.look.group;
+    if (photos) it = it.where((i) => !i.isDir && i.kind.visual);
     if (pn.sel.isEmpty) picking = false;
     if (!showHidden && pn.loc.kind != 'trash') it = it.where((i) => !i.hidden);
     if (pn.found == null) {
@@ -1143,7 +1161,7 @@ class FmController extends ChangeNotifier {
 
   void _setLook(FolderLook l) {
     if (ownLook) {
-      prefs['looks'] = {..._looks, here!: l.toJson()};
+      prefs['looks'] = {..._looks, here!: {...l.toJson(), if ((_looks[here] as Map)['passing'] == true) 'passing': true}};
     } else {
       usual = l;
     }
@@ -1160,7 +1178,23 @@ class FmController extends ChangeNotifier {
     _recomputeAll();
   }
 
-  void setView(ViewMode v) => _setLook(pane.look.copyWith(view: v));
+  void setView(ViewMode v) {
+    final dir = here, own = dir == null ? null : _looks[dir];
+    if (v == ViewMode.photos) {
+      // It leaves out everything but photos, so it's only ever for the folder it was picked in.
+      if (dir == null || view == v) return;
+      prefs['looks'] = {..._looks, dir: {...pane.look.copyWith(view: v).toJson(), if (own == null) 'passing': true}};
+    } else if (own is Map && own['passing'] == true) {
+      prefs['looks'] = {..._looks}..remove(dir);
+      _relook();
+      return _setLook(pane.look.copyWith(view: v));
+    } else {
+      return _setLook(pane.look.copyWith(view: v));
+    }
+    _savePrefs();
+    _relook();
+  }
+
   void setGroup(GroupKey g) => _setLook(pane.look.copyWith(group: g));
 
   void sortBy(SortKey k, {bool? ascending}) => _setLook(pane.look.copyWith(sort: k, asc: ascending ?? (sortKey == k ? !sortAsc : k == SortKey.name || k == SortKey.kind)));

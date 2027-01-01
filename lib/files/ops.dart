@@ -499,6 +499,35 @@ class FileOps extends ChangeNotifier {
     return path;
   }
 
+  /// Makes every folder in [names], where "a/b" is a folder in a folder. Those already there
+  /// stay as they are. Returns how many are new.
+  Future<int> newFolders(String dir, List<String> names) => asOne('New folders', () async {
+    for (final n in names) {
+      for (final part in p.posix.split(n)) {
+        if (checkName(part) case final e?) throw FileOpError('“$part”: $e');
+      }
+    }
+    var made = 0;
+    final tops = <String>[];
+    for (final n in names) {
+      var at = dir;
+      for (final part in p.posix.split(n)) {
+        at = p.join(at, part);
+        final hidden = HiddenFolders.covers(at);
+        if (!hidden && await Directory(at).exists()) continue;
+        if (!hidden && await FileSystemEntity.type(at) != FileSystemEntityType.notFound) throw FileOpError('There’s already a file called “$part”.');
+        hidden ? await HiddenFolders.mkdir(at) : await Directory(at).create();
+        made++;
+        if (!tops.any((t) => p.isWithin(t, at))) {
+          tops.add(at);
+          _push(_CreateStep(at));
+        }
+      }
+    }
+    if (tops.isNotEmpty) _changed(tops);
+    return made;
+  });
+
   /// Makes an empty file such as "New document.txt".
   Future<String> newFile(String dir, [String name = 'New document.txt']) async {
     final path = await _freeName(dir, name);

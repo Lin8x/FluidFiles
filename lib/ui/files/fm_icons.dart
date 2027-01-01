@@ -91,6 +91,63 @@ class FileIcon extends StatelessWidget {
   }
 }
 
+/// A photo or video that fills whatever room it gets: the picture itself, a thumbnail the system
+/// already made, or else a soft tile.
+class PhotoFill extends StatefulWidget {
+  final FsItem item;
+  const PhotoFill(this.item, {super.key});
+  @override
+  State<PhotoFill> createState() => _PhotoFillState();
+}
+
+class _PhotoFillState extends State<PhotoFill> {
+  String? _path;
+
+  @override
+  void initState() {
+    super.initState();
+    _look();
+  }
+
+  @override
+  void didUpdateWidget(PhotoFill old) {
+    super.didUpdateWidget(old);
+    if (old.item.path != widget.item.path || old.item.modified != widget.item.modified) {
+      _path = null;
+      _look();
+    }
+  }
+
+  Future<void> _look() async {
+    final it = widget.item;
+    if (!FmLook.system || it.online || it.archive != null) return;
+    if (it.kind == Kind.image && drawable.contains(it.ext) && it.size > 0 && it.size < maxThumbSource) {
+      _path = it.path;
+      return;
+    }
+    final t = await ThumbCache.find(it.path, it.modified);
+    if (mounted && t != null && it.path == widget.item.path) setState(() => _path = t);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final it = widget.item, soft = DecoratedBox(decoration: BoxDecoration(gradient: _tint(it.name)));
+    if (_path case final path?) {
+      final dpr = MediaQuery.maybeDevicePixelRatioOf(context) ?? 1;
+      return Image.file(
+        File(path),
+        fit: BoxFit.cover,
+        cacheWidth: (260 * dpr).round().clamp(64, 1024),
+        filterQuality: FilterQuality.medium,
+        gaplessPlayback: true,
+        frameBuilder: (_, child, frame, sync) => frame == null && !sync ? soft : child,
+        errorBuilder: (_, _, _) => soft,
+      );
+    }
+    return soft;
+  }
+}
+
 /// A picture drawn as its own thumbnail; [fallback] until it's decoded, or if it can't be.
 Widget _fileImage(String path, double size, Widget fallback, {required bool video}) => Builder(
   builder: (context) {
@@ -391,17 +448,22 @@ class _Tile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const hues = [205.0, 28, 150, 195, 15, 222, 165, 38];
-    final h = hues[name.codeUnits.fold<int>(0, (a, ch) => a + ch) % hues.length].toDouble();
-    Color hsl(double hue, double s, double l) => HSLColor.fromAHSL(1, hue % 360, s, l).toColor();
     return _Thumb(
       size: size,
       video: video,
       child: DecoratedBox(
         decoration: BoxDecoration(
-          gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [hsl(h, .34, .64), hsl(h + 22, .28, .44), hsl(h + 38, .24, .28)], stops: const [0, .55, 1]),
+          gradient: _tint(name),
         ),
       ),
     );
   }
+}
+
+/// A soft colour of its own for each picture that can't be shown.
+LinearGradient _tint(String name) {
+  const hues = [205.0, 28, 150, 195, 15, 222, 165, 38];
+  final h = hues[name.codeUnits.fold<int>(0, (a, ch) => a + ch) % hues.length].toDouble();
+  Color hsl(double hue, double s, double l) => HSLColor.fromAHSL(1, hue % 360, s, l).toColor();
+  return LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [hsl(h, .34, .64), hsl(h + 22, .28, .44), hsl(h + 38, .24, .28)], stops: const [0, .55, 1]);
 }

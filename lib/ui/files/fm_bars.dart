@@ -10,6 +10,7 @@ import '../../files/search.dart';
 import '../layout.dart';
 import 'controller.dart';
 import 'fm_drag.dart';
+import 'fm_shelf.dart';
 import 'fm_theme.dart';
 import 'fm_views.dart' show FmFocus;
 import 'fm_widgets.dart';
@@ -36,7 +37,10 @@ IconData locIcon(Loc l) => switch (l.kind) {
 class TabStrip extends StatefulWidget {
   final FmController ctl;
   final Future<void> Function(List<String> paths, String dir) onDrop;
-  const TabStrip({super.key, required this.ctl, required this.onDrop});
+
+  /// One below the other, in a column of their own.
+  final bool side;
+  const TabStrip({super.key, required this.ctl, required this.onDrop, this.side = false});
   @override
   State<TabStrip> createState() => _TabStripState();
 }
@@ -62,7 +66,41 @@ class _TabStripState extends State<TabStrip> {
       MenuSpec('Close tabs to the left', onTap: i > 0 ? () => ctl.closeTabs((x) => x < i) : null),
       MenuSpec('Close tabs to the right', onTap: i < ctl.tabs.length - 1 ? () => ctl.closeTabs((x) => x > i) : null),
       MenuSpec('Reopen closed tab', icon: Icons.restore_rounded, shortcut: 'Ctrl+Shift+T', onTap: ctl.canReopenTab ? ctl.reopenTab : null),
+      const MenuSpec.divider(),
+      if (!context.fit.compact) MenuSpec('Tabs at the side', checked: ctl.sideTabs, onTap: ctl.toggleSideTabs),
+      MenuSpec('Workspaces…', icon: Icons.workspaces_outline, onTap: () => showSpaces(context, ctl)),
     ]);
+  }
+
+  Widget _tab(int i, TabState t, double w) {
+    final ctl = widget.ctl;
+    return FmDropTarget(
+      dir: t.pane.loc.isDir ? t.pane.loc.path : null,
+      accepts: (d) {
+        // Hovering a dragged file over a tab opens it.
+        _spring?.cancel();
+        _spring = Timer(const Duration(milliseconds: 600), () => ctl.selectTab(i));
+        return t.pane.loc.isDir;
+      },
+      onLeave: () => _spring?.cancel(),
+      onDrop: (d) {
+        _spring?.cancel();
+        widget.onDrop(d.paths, t.pane.loc.path!);
+      },
+      builder: (context, dropping) => _Tab(
+        key: ValueKey('tab-$i'),
+        width: w,
+        icon: widget.side ? locIcon(t.pane.loc) : null,
+        label: ctl.locName(t.pane.loc),
+        pinned: t.pinned,
+        current: i == ctl.tab,
+        dropping: dropping,
+        canClose: ctl.tabs.length > 1 && !t.pinned,
+        onTap: () => ctl.selectTab(i),
+        onClose: () => ctl.closeTab(i),
+        onMenu: (at) => _menu(i, at),
+      ),
+    );
   }
 
   @override
@@ -71,6 +109,19 @@ class _TabStripState extends State<TabStrip> {
     final ctl = widget.ctl;
     final fit = context.fit;
     final h = context.tall(34);
+    if (widget.side) {
+      return Container(
+        width: 190,
+        padding: const EdgeInsets.fromLTRB(8, 12, 0, 10),
+        child: ListView(
+          key: const PageStorageKey('fm-tabs'),
+          children: [
+            for (final (i, t) in ctl.tabs.indexed) Padding(padding: const EdgeInsets.only(bottom: 3), child: SizedBox(height: context.tall(38), child: _tab(i, t, 182))),
+            Align(alignment: Alignment.centerLeft, child: TbButton(icon: Icons.add_rounded, tooltip: 'New tab (Ctrl+T)', onTap: () => ctl.newTab())),
+          ],
+        ),
+      );
+    }
     return Container(
       height: h + 8,
       padding: EdgeInsets.fromLTRB(16, 0, 14, fit.short ? 4 : 8),
@@ -90,32 +141,7 @@ class _TabStripState extends State<TabStrip> {
                     scrollDirection: Axis.horizontal,
                     children: [
                       for (final (i, t) in ctl.tabs.indexed)
-                        FmDropTarget(
-                          dir: t.pane.loc.isDir ? t.pane.loc.path : null,
-                          accepts: (d) {
-                            // Hovering a dragged file over a tab opens it.
-                            _spring?.cancel();
-                            _spring = Timer(const Duration(milliseconds: 600), () => ctl.selectTab(i));
-                            return t.pane.loc.isDir;
-                          },
-                          onLeave: () => _spring?.cancel(),
-                          onDrop: (d) {
-                            _spring?.cancel();
-                            widget.onDrop(d.paths, t.pane.loc.path!);
-                          },
-                          builder: (context, dropping) => _Tab(
-                            key: ValueKey('tab-$i'),
-                            width: w,
-                            label: ctl.locName(t.pane.loc),
-                            pinned: t.pinned,
-                            current: i == ctl.tab,
-                            dropping: dropping,
-                            canClose: ctl.tabs.length > 1 && !t.pinned,
-                            onTap: () => ctl.selectTab(i),
-                            onClose: () => ctl.closeTab(i),
-                            onMenu: (at) => _menu(i, at),
-                          ),
-                        ),
+                        _tab(i, t, w),
                     ],
                   ),
                 ),
@@ -145,7 +171,10 @@ class _Tab extends StatefulWidget {
   final VoidCallback onTap, onClose;
   final void Function(Offset at) onMenu;
   final double width;
-  const _Tab({super.key, required this.width, required this.label, required this.pinned, required this.current, required this.dropping, required this.canClose, required this.onTap, required this.onClose, required this.onMenu});
+
+  /// In the column at the side: an icon and the name from the left.
+  final IconData? icon;
+  const _Tab({super.key, this.icon, required this.width, required this.label, required this.pinned, required this.current, required this.dropping, required this.canClose, required this.onTap, required this.onClose, required this.onMenu});
   @override
   State<_Tab> createState() => _TabState();
 }
@@ -169,7 +198,7 @@ class _TabState extends State<_Tab> {
           width: w.width,
           decoration: BoxDecoration(
             color: w.dropping ? c.drop : (w.current ? (c.light ? c.bg : c.here) : null),
-            borderRadius: BorderRadius.circular(40),
+            borderRadius: BorderRadius.circular(w.icon == null ? 40 : 10),
             boxShadow: w.current ? const [BoxShadow(color: Color(0x29000000), blurRadius: 3, offset: Offset(0, 1))] : null,
           ),
           child: Material(
@@ -195,16 +224,17 @@ class _TabState extends State<_Tab> {
                             ),
                           ),
                   ),
+                  if (w.icon != null) ...[Icon(w.icon, size: 18, color: w.current ? c.acc : c.mut), const SizedBox(width: 8)],
                   Expanded(
                     child: Text(
                       w.label,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      textAlign: TextAlign.center,
+                      textAlign: w.icon == null ? TextAlign.center : null,
                       style: TextStyle(fontSize: 14, fontWeight: w.current ? FontWeight.w600 : FontWeight.w400, color: w.current ? c.ink : c.mut),
                     ),
                   ),
-                  const SizedBox(width: 30),
+                  SizedBox(width: w.icon == null ? 30 : 10),
                 ],
               ),
             ),

@@ -111,23 +111,28 @@ class FilesView extends StatelessWidget {
     }
     if (pane.visible.isEmpty && (pane.look.view != ViewMode.columns || pane.found != null)) {
       final searching = pane.query.isNotEmpty || !pane.filter.isEmpty;
+      final photos = pane.look.view == ViewMode.photos && !searching;
       return _Background(
         host: host,
         pane: pane,
         child: _Empty(
           icon: searching
               ? Icons.search_off_rounded
+              : photos
+              ? Icons.photo_library_outlined
               : pane.loc.kind == 'trash'
               ? Icons.delete_outline_rounded
               : Icons.folder_open_rounded,
           title: searching
               ? (pane.searching ? 'Searching…' : 'No matches')
+              : photos
+              ? 'No photos or videos in this folder'
               : pane.loc.kind == 'trash'
               ? 'The Trash is empty'
               : pane.loc.kind == 'recent'
               ? 'Nothing opened recently'
               : 'This folder is empty',
-          sub: pane.loc.isDir && !searching ? 'Drop files here to add them.' : '',
+          sub: photos && pane.all.isNotEmpty ? 'The other views show everything that’s here.' : pane.loc.isDir && !searching ? 'Drop files here to add them.' : '',
         ),
       );
     }
@@ -137,6 +142,7 @@ class FilesView extends StatelessWidget {
       ViewMode.icons => _IconsView(host: host, pane: pane, active: active),
       ViewMode.columns => _ColumnsView(host: host, pane: pane, active: active),
       ViewMode.gallery => _GalleryView(host: host, pane: pane, active: active),
+      ViewMode.cards || ViewMode.photos => _TilesView(host: host, pane: pane, active: active),
     };
   }
 }
@@ -1200,23 +1206,112 @@ class _IconsView extends StatelessWidget {
     final c = context.fm;
     final cell = ctl.iconSize;
     final cut = ctl.clip?.cut == true ? ctl.clip!.paths.toSet() : const <String>{};
+    return _GroupGrid(
+      host: host,
+      pane: pane,
+      gap: 4,
+      columns: (w) => math.max(1, (w / (cell + 32)).ceil()),
+      tileHeight: cell * .84 + 24 + context.tall(58),
+      tile: (context, i, tileW) {
+        final it = pane.visible[i];
+        final sel = pane.sel.contains(it.path);
+        return ItemGestures(
+          key: ValueKey(it.path),
+          host: host,
+          pane: pane,
+          item: it,
+          blank: (at) => at.dy < cell * .84 + 10 && (at.dx - tileW / 2).abs() > cell / 2,
+          builder: (context, dropping) => Opacity(
+            opacity: cut.contains(it.path) ? .45 : 1,
+            child: _Hover(
+              enabled: !sel,
+              radius: BorderRadius.circular(12),
+              child: Container(
+                decoration: BoxDecoration(
+                  color: dropping ? c.drop : null,
+                  borderRadius: BorderRadius.circular(8),
+                  border: dropping ? Border.all(color: c.selBorder) : null,
+                ),
+                padding: const EdgeInsets.fromLTRB(4, 10, 4, 4),
+                child: Column(
+                  children: [
+                    Container(
+                      width: cell,
+                      height: cell * .84,
+                      alignment: Alignment.center,
+                      foregroundDecoration: ctl.picking && sel
+                          ? BoxDecoration(
+                              borderRadius: BorderRadius.circular(8),
+                              border: Border.all(color: c.acc, width: 2),
+                            )
+                          : null,
+                      decoration: BoxDecoration(
+                        color: sel ? c.hover.withValues(alpha: c.light ? .08 : .12) : null,
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: BigIcon(it, size: cell * .9),
+                    ),
+                    const SizedBox(height: 6),
+                    if (ctl.renaming == it.path)
+                      RenameField(ctl: ctl, item: it, align: TextAlign.center)
+                    else
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 7),
+                        decoration: BoxDecoration(color: sel ? (active ? c.rowSel : c.rowSelInactive) : null, borderRadius: BorderRadius.circular(6)),
+                        child: Text(
+                          it.name,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          textAlign: TextAlign.center,
+                          style: TextStyle(fontSize: 14, height: 1.3, color: sel ? c.selInk(active) : c.ink),
+                        ),
+                      ),
+                    Text(
+                      sizeCell(host, it),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 12.5, color: c.mut),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// Tiles of one size in rows, under headings when the files are grouped. Tells [pane] where each
+/// one is, for box select and the arrow keys.
+class _GroupGrid extends StatelessWidget {
+  final FmHost host;
+  final PaneState pane;
+  final double gap, tileHeight;
+
+  /// How many fit side by side in a width.
+  final int Function(double width) columns;
+  final Widget Function(BuildContext context, int i, double width) tile;
+  const _GroupGrid({required this.host, required this.pane, required this.gap, required this.tileHeight, required this.columns, required this.tile});
+  @override
+  Widget build(BuildContext context) {
     final headH = context.tall(40);
     return _Background(
       host: host,
       pane: pane,
       child: LayoutBuilder(
         builder: (context, box) {
-          final ext = cell + 28, cols = math.max(1, ((box.maxWidth - 16) / (ext + 4)).ceil());
-          final tileH = cell * .84 + 24 + context.tall(58), tileW = (box.maxWidth - 16 - (cols - 1) * 4) / cols;
+          final cols = math.max(1, columns(box.maxWidth - 16)), tileH = tileHeight, tileW = (box.maxWidth - 16 - (cols - 1) * gap) / cols;
           final groups = pane.groups.isEmpty ? [('', 0)] : pane.groups, headed = pane.groups.isNotEmpty;
           int count(int g) => headed ? _groupSize(pane, g) : pane.visible.length;
-          // Where each group's icons start.
+          // Where each group's tiles start.
           final tops = <double>[];
           var y = 8.0;
           for (var g = 0; g < groups.length; g++) {
             if (headed) y += headH;
             tops.add(y);
-            y += (count(g) / cols).ceil() * (tileH + 4);
+            y += (count(g) / cols).ceil() * (tileH + gap);
           }
           pane
             ..stepY = cols
@@ -1227,76 +1322,8 @@ class _IconsView extends StatelessWidget {
                 g--;
               }
               final n = i - groups[g].$2;
-              return Rect.fromLTWH(8 + (n % cols) * (tileW + 4), tops[g] + (n ~/ cols) * (tileH + 4), tileW, tileH);
+              return Rect.fromLTWH(8 + (n % cols) * (tileW + gap), tops[g] + (n ~/ cols) * (tileH + gap), tileW, tileH);
             };
-          Widget tile(BuildContext context, int i) {
-                final it = pane.visible[i];
-                final sel = pane.sel.contains(it.path);
-                return ItemGestures(
-                  key: ValueKey(it.path),
-                  host: host,
-                  pane: pane,
-                  item: it,
-                  blank: (at) => at.dy < cell * .84 + 10 && (at.dx - tileW / 2).abs() > cell / 2,
-                  builder: (context, dropping) => Opacity(
-                    opacity: cut.contains(it.path) ? .45 : 1,
-                    child: _Hover(
-                      enabled: !sel,
-                      radius: BorderRadius.circular(12),
-                      child: Container(
-                        decoration: BoxDecoration(
-                          color: dropping ? c.drop : null,
-                          borderRadius: BorderRadius.circular(8),
-                          border: dropping ? Border.all(color: c.selBorder) : null,
-                        ),
-                        padding: const EdgeInsets.fromLTRB(4, 10, 4, 4),
-                        child: Column(
-                          children: [
-                            Container(
-                              width: cell,
-                              height: cell * .84,
-                              alignment: Alignment.center,
-                              foregroundDecoration: ctl.picking && sel
-                                  ? BoxDecoration(
-                                      borderRadius: BorderRadius.circular(8),
-                                      border: Border.all(color: c.acc, width: 2),
-                                    )
-                                  : null,
-                              decoration: BoxDecoration(
-                                color: sel ? c.hover.withValues(alpha: c.light ? .08 : .12) : null,
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                              child: BigIcon(it, size: cell * .9),
-                            ),
-                            const SizedBox(height: 6),
-                            if (ctl.renaming == it.path)
-                              RenameField(ctl: ctl, item: it, align: TextAlign.center)
-                            else
-                              Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 7),
-                                decoration: BoxDecoration(color: sel ? (active ? c.rowSel : c.rowSelInactive) : null, borderRadius: BorderRadius.circular(6)),
-                                child: Text(
-                                  it.name,
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                  textAlign: TextAlign.center,
-                                  style: TextStyle(fontSize: 14, height: 1.3, color: sel ? c.selInk(active) : c.ink),
-                                ),
-                              ),
-                            Text(
-                              sizeCell(host, it),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(fontSize: 12.5, color: c.mut),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                );
-          }
-
           return Scrollbar(
             controller: pane.scroll,
             child: CustomScrollView(
@@ -1306,11 +1333,11 @@ class _IconsView extends StatelessWidget {
                 for (final (g, (title, from)) in groups.indexed) ...[
                   if (headed) SliverToBoxAdapter(child: SizedBox(height: headH, child: _GroupHead(title, count(g)))),
                   SliverPadding(
-                    padding: const EdgeInsets.fromLTRB(8, 0, 8, 4),
+                    padding: EdgeInsets.fromLTRB(8, 0, 8, gap),
                     sliver: SliverGrid.builder(
-                      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: cols, mainAxisExtent: tileH, crossAxisSpacing: 4, mainAxisSpacing: 4),
+                      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: cols, mainAxisExtent: tileH, crossAxisSpacing: gap, mainAxisSpacing: gap),
                       itemCount: count(g),
-                      itemBuilder: (context, i) => tile(context, from + i),
+                      itemBuilder: (context, i) => tile(context, from + i, tileW),
                     ),
                   ),
                 ],
@@ -1319,6 +1346,103 @@ class _IconsView extends StatelessWidget {
             ),
           );
         },
+      ),
+    );
+  }
+}
+
+/// Cards: a picture with the name, kind, size and date beside it. Or Photos: nothing but the
+/// pictures themselves, a heading for each month.
+class _TilesView extends StatelessWidget {
+  final FmHost host;
+  final PaneState pane;
+  final bool active;
+  const _TilesView({required this.host, required this.pane, required this.active});
+
+  @override
+  Widget build(BuildContext context) {
+    final photos = pane.look.view == ViewMode.photos, phone = context.fit.compact;
+    return _GroupGrid(
+      host: host,
+      pane: pane,
+      gap: photos ? 5 : 8,
+      columns: photos ? (w) => math.max(3, (w / 210).round()) : (w) => math.max(1, (w / context.tall(300)).floor()),
+      tileHeight: photos ? (phone ? 118 : 170) : context.tall(92),
+      tile: (context, i, _) {
+        final it = pane.visible[i], ctl = host.ctl;
+        final sel = pane.sel.contains(it.path), faint = ctl.clip?.cut == true && ctl.clip!.paths.contains(it.path);
+        return ItemGestures(
+          key: ValueKey(it.path),
+          host: host,
+          pane: pane,
+          item: it,
+          builder: (context, dropping) => Opacity(opacity: faint ? .45 : 1, child: photos ? _photo(context, it, sel) : _card(context, it, sel, dropping)),
+        );
+      },
+    );
+  }
+
+  Widget _photo(BuildContext context, FsItem it, bool sel) {
+    final c = context.fm, ctl = host.ctl, round = BorderRadius.circular(8);
+    return Tooltip(
+      message: it.name,
+      waitDuration: const Duration(milliseconds: 700),
+      child: Semantics(
+        label: it.name,
+        image: true,
+        selected: sel,
+        child: Container(
+          foregroundDecoration: BoxDecoration(borderRadius: round, border: sel ? Border.all(color: active ? c.acc : c.mut, width: 3) : null),
+          child: ClipRRect(
+            borderRadius: round,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                ExcludeSemantics(child: PhotoFill(it)),
+                if (it.kind == Kind.video) const Positioned(right: 6, bottom: 6, child: Icon(Icons.play_circle_fill_rounded, size: 26, color: Colors.white, shadows: [Shadow(blurRadius: 5)])),
+                if (ctl.picking || ctl.checks) Positioned(left: 6, top: 6, child: _Tick(child: PickBox(sel, onSelection: false))),
+                if (ctl.renaming == it.path) Align(alignment: Alignment.bottomCenter, child: ColoredBox(color: c.bg, child: RenameField(ctl: ctl, item: it))),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _card(BuildContext context, FsItem it, bool sel, bool dropping) {
+    final c = context.fm, ctl = host.ctl, ink = sel ? c.selInk(active) : c.ink, soft = sel ? ink.withValues(alpha: .8) : c.mut;
+    Widget small(String t) => Text(t, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, height: 1.35, color: soft));
+    return _Hover(
+      enabled: !sel,
+      radius: BorderRadius.circular(12),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        decoration: BoxDecoration(
+          color: dropping ? c.drop : (sel ? (active ? c.rowSel : c.rowSelInactive) : c.s1.withValues(alpha: .6)),
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Row(
+          children: [
+            if (ctl.picking || ctl.checks) _Tick(child: PickBox(sel, onSelection: sel && active)),
+            BigIcon(it, size: 62),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (ctl.renaming == it.path)
+                    RenameField(ctl: ctl, item: it)
+                  else
+                    Text(it.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 15, height: 1.3, fontWeight: FontWeight.w600, color: ink)),
+                  small(it.isDir ? sizeCell(host, it) : '${kindText(it.name)} · ${fileSize(it.size)}'),
+                  small(pane.found != null ? _foundIn(ctl, pane, it) : fileDate(it.modified)),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

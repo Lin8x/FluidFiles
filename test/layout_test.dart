@@ -309,6 +309,8 @@ void main() {
       }
     });
     await show('organize', w.organize);
+    await show('folders from a list', () => w.run('folderList'));
+    await show('workspaces', () => w.run('spaces'));
     await show('compress', w.compress);
     await show('connect to server', w.connectToServer);
     await show('transfers', () => w.run('newTab'));

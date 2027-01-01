@@ -35,6 +35,11 @@ const fmCommands = [
   FmCommand('dups', 'Find duplicates', '', files: true),
   FmCommand('compare', 'Compare two files', '', files: true),
   FmCommand('flatten', 'Take files out of folders', '', files: true),
+  FmCommand('toShelf', 'Add to the shelf', '', files: true),
+  FmCommand('shelf', 'Shelf', '', files: true),
+  FmCommand('folderList', 'New folders from a list', '', files: true),
+  FmCommand('spaces', 'Workspaces', ''),
+  FmCommand('sideTabs', 'Tabs at the side', ''),
   FmCommand('checks', 'Tick boxes', '', files: true),
   FmCommand('tree', 'Folder tree in the sidebar', ''),
   FmCommand('copyPath', 'Copy path', 'Ctrl+Shift+C', files: true),
@@ -63,6 +68,8 @@ const fmCommands = [
   FmCommand('view.icons', 'Icons view', 'Ctrl+3', files: true),
   FmCommand('view.columns', 'Columns view', 'Ctrl+4', files: true),
   FmCommand('view.gallery', 'Gallery view', 'Ctrl+5', files: true),
+  FmCommand('view.cards', 'Cards view', 'Ctrl+6', files: true),
+  FmCommand('view.photos', 'Photos by month', 'Ctrl+7', files: true),
   FmCommand('settings', 'Settings', 'Ctrl+,'),
 ];
 

@@ -1,6 +1,8 @@
 @Tags(['golden'])
 library;
 
+import 'dart:io';
+
 import 'package:fluidtransfer/app.dart';
 import 'package:fluidtransfer/ui/files/controller.dart';
 import 'package:fluidtransfer/ui/layout.dart';
@@ -81,6 +83,32 @@ void main() {
     setWindow(t, shapeSizes[WindowShape.narrowTall]!);
     await idle(t);
     await shot(t, 'narrowTall_space');
+    await finish(t);
+  });
+
+  testWidgets('cards, photos, the shelf and tabs at the side', (t) async {
+    await openFiles(t, h, size: shapeSizes[WindowShape.wide]!);
+    final ctl = fm(t).ctl;
+    ctl.setView(ViewMode.cards);
+    ctl.toShelf([h.at('Trip.jpg'), h.at('Budget 2025.xlsx')]);
+    ctl.newTab(Loc.dir(h.home));
+    ctl.toggleSideTabs();
+    await idle(t);
+    await shot(t, 'wide_cards');
+    for (var i = 1; i < 9; i++) {
+      File(h.at('Trip.jpg')).copySync(h.at('IMG_220$i.jpg'));
+      File(h.at('IMG_220$i.jpg')).setLastModifiedSync(DateTime(2025, 1 + i ~/ 3, 3 + i));
+    }
+    ctl.refresh();
+    ctl.setView(ViewMode.photos);
+    await idle(t, 4);
+    await shot(t, 'wide_photos');
+    setWindow(t, shapeSizes[WindowShape.narrowTall]!);
+    await idle(t);
+    await shot(t, 'narrowTall_photos');
+    ctl.setView(ViewMode.cards);
+    await idle(t);
+    await shot(t, 'narrowTall_cards');
     await finish(t);
   });
 

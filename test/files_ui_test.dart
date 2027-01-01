@@ -765,9 +765,59 @@ void main() {
       ctl.setView(v);
       await idle(t);
       expect(t.takeException(), isNull, reason: v.name);
-      expect(find.text('Notes.txt'), findsWidgets, reason: v.name);
+      // Photos shows nothing but pictures, without their names.
+      expect(find.text('Notes.txt'), v == ViewMode.photos ? findsNothing : findsWidgets, reason: v.name);
     }
+    expect(ctl.pane.visible.map((i) => i.name), ['Trip.jpg']);
+    expect(ctl.pane.groups, hasLength(1), reason: 'a heading for its month');
+    ctl.go(Loc.dir(docs));
+    await idle(t);
+    expect(ctl.view, isNot(ViewMode.photos), reason: 'only the folder it was picked in');
+    ctl.go(Loc.dir(home));
+    await idle(t);
+    expect(ctl.view, ViewMode.photos);
     ctl.setView(ViewMode.details);
+    expect(ctl.ownLook, isFalse);
+    await finish(t);
+  });
+
+  testWidgets('the shelf collects files from folders and puts them in one place', (t) async {
+    await open(t);
+    final ctl = fm(t).ctl;
+    ctl.selectPaths([h.at('Notes.txt'), h.at('Trip.jpg')]);
+    fm(t).run('toShelf');
+    await idle(t);
+    expect(find.text('Move here'), findsOneWidget);
+    expect(ctl.shelf, hasLength(2));
+    ctl.offShelf(h.at('Trip.jpg'));
+    ctl.go(Loc.dir(docs));
+    await idle(t);
+    await t.tap(find.text('Copy here'));
+    await idle(t, 6);
+    expect(File(p.join(docs, 'Notes.txt')).existsSync(), isTrue);
+    expect(File(h.at('Notes.txt')).existsSync(), isTrue);
+    expect(ctl.shelf, isEmpty);
+    ctl.toggleShelf();
+    await finish(t);
+  });
+
+  testWidgets('a workspace opens its tabs again; tabs can be at the side', (t) async {
+    await open(t);
+    final ctl = fm(t).ctl;
+    ctl.newTab(Loc.dir(docs));
+    await idle(t);
+    expect(ctl.saveSpace('Taxes'), isTrue);
+    ctl.toggleSideTabs();
+    await idle(t);
+    expect(t.getTopLeft(find.byKey(const ValueKey('tab-1'))).dy, greaterThan(t.getTopLeft(find.byKey(const ValueKey('tab-0'))).dy));
+    ctl.toggleSideTabs();
+    ctl.closeTab(1);
+    await idle(t);
+    await t.runAsync(() => ctl.openSpace('Taxes'));
+    await idle(t);
+    expect([for (final x in ctl.tabs) x.pane.loc], [Loc.dir(home), Loc.dir(docs)]);
+    ctl.removeSpace('Taxes');
+    expect(ctl.spaces, isEmpty);
     await finish(t);
   });
 

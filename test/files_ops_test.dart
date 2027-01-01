@@ -33,6 +33,17 @@ void main() {
 
   Future<ConflictAnswer?> never(Conflict c, int left) async => fail('no conflict expected');
 
+  test('makes folders from a list, in one step to undo', () async {
+    await Directory(p.join(a, 'Receipts')).create();
+    expect(await ops.newFolders(a, ['2027/January', '2027/February', 'Receipts']), 3);
+    expect(exists(p.join(a, '2027', 'February')), isTrue);
+    await expectLater(ops.newFolders(a, ['fine', 'x/..']), throwsA(isA<FileOpError>()));
+    expect(exists(p.join(a, 'fine')), isFalse, reason: 'nothing is made when a name is wrong');
+    await ops.undo();
+    expect(exists(p.join(a, '2027')), isFalse);
+    expect(exists(p.join(a, 'Receipts')), isTrue);
+  });
+
   test('copies files and folders into another folder, keeping dates', () async {
     await write(p.join(a, 'notes.txt'), 'hello');
     await write(p.join(a, 'Trip', 'day1', 'photo.jpg'), 'jpg');

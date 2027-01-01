@@ -55,6 +55,7 @@ import 'fm_places.dart';
 import 'fm_props.dart';
 import 'fm_quicklook.dart';
 import 'fm_rename.dart';
+import 'fm_shelf.dart';
 import 'fm_sidebar.dart';
 import 'fm_space.dart';
 import 'fm_status.dart';
@@ -1002,6 +1003,16 @@ class FileManagerState extends State<FileManager> implements FmHost, SidebarHost
         compare();
       case 'flatten':
         if (ctl.here != null) flatten(ctl.here!);
+      case 'shelf':
+        ctl.toggleShelf();
+      case 'toShelf':
+        if (_sel.isNotEmpty) ctl.toShelf([for (final x in _sel) x.path]);
+      case 'folderList':
+        if (ctl.here != null) unawaited(showFolderList(context, ctl));
+      case 'spaces':
+        unawaited(showSpaces(context, ctl));
+      case 'sideTabs':
+        ctl.toggleSideTabs();
       case 'checks':
         ctl.toggleChecks();
       case 'tree':
@@ -1242,14 +1253,18 @@ class FileManagerState extends State<FileManager> implements FmHost, SidebarHost
           ),
       ],
     );
+    final sidebar = !fit.compact && (fit.rail || !_sideOff);
+    final sideTabs = ctl.sideTabs && fit.detailsBeside ? TabStrip(ctl: ctl, onDrop: dropPaths, side: true) : null;
     final main = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _toolbar(c, fit),
-        if (ctl.tabs.length > 1) TabStrip(ctl: ctl, onDrop: dropPaths),
+        if (ctl.tabs.length > 1 && sideTabs == null) TabStrip(ctl: ctl, onDrop: dropPaths),
         if (l.hasFiles && (ctl.pane.query.isNotEmpty || !ctl.pane.filter.isEmpty)) SearchScope(ctl: ctl),
         if (l.isArc) _archiveBar(c, l),
-        Expanded(child: middle),
+        // Without the sidebar the window's buttons are in the corner, and the tabs start below them.
+        Expanded(child: sideTabs != null && !sidebar ? Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [sideTabs, const SizedBox(width: 8), Expanded(child: middle)]) : middle),
+        if (ctl.shelfOpen && l.hasFiles && !fit.tiny) Padding(padding: EdgeInsets.only(top: 8, bottom: nav), child: ShelfBar(ctl: ctl)),
         if (fit.statusBar) _status(c, fit),
       ],
     );
@@ -1259,7 +1274,8 @@ class FileManagerState extends State<FileManager> implements FmHost, SidebarHost
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (!fit.compact && (fit.rail || !_sideOff)) FmSidebar(host: this, rail: fit.rail),
+              if (sidebar) FmSidebar(host: this, rail: fit.rail),
+              if (sidebar) ?sideTabs,
               Expanded(key: const ValueKey('fm-main'), child: main),
             ],
           ),
@@ -1617,8 +1633,10 @@ class FileManagerState extends State<FileManager> implements FmHost, SidebarHost
     ViewMode.icons => Icons.grid_view_rounded,
     ViewMode.columns => Icons.view_week_rounded,
     ViewMode.gallery => Icons.view_carousel_rounded,
+    ViewMode.cards => Icons.view_agenda_rounded,
+    ViewMode.photos => Icons.photo_library_rounded,
   };
-  static String _viewName(ViewMode v) => v.name[0].toUpperCase() + v.name.substring(1);
+  static String _viewName(ViewMode v) => v.label;
 
   List<QuickAction> _quickActions(List<FsItem> sel) {
     if (sel.isEmpty || _inTrash) return const [];

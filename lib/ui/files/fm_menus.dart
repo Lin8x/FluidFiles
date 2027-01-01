@@ -18,10 +18,12 @@ extension FmMenus on FileManagerState {
   ];
 
   List<MenuSpec> _viewItems() => [
-    for (final v in ViewMode.values) MenuSpec(FileManagerState._viewName(v), icon: FileManagerState._viewIcon(v), shortcut: _k('view.${v.name}'), checked: ctl.view == v, onTap: () => ctl.setView(v)),
+    for (final v in ViewMode.values) MenuSpec(FileManagerState._viewName(v), icon: FileManagerState._viewIcon(v), shortcut: _k('view.${v.name}'), checked: ctl.view == v, onTap: v == ViewMode.photos && ctl.here == null ? null : () => ctl.setView(v)),
     const MenuSpec.divider(),
     MenuSpec('Show hidden files', shortcut: _k('hidden'), checked: ctl.showHidden, onTap: ctl.toggleHidden),
     if (!context.fit.compact) MenuSpec('Tick boxes', checked: ctl.checks, onTap: ctl.toggleChecks),
+    MenuSpec('Shelf', shortcut: _k('shelf'), checked: ctl.shelfOpen, onTap: ctl.toggleShelf),
+    if (context.fit.detailsBeside) MenuSpec('Tabs at the side', checked: ctl.sideTabs, onTap: ctl.toggleSideTabs),
     if (!context.fit.compact) MenuSpec('Folder tree', checked: ctl.tree, onTap: () => ctl.setTree(!ctl.tree)),
     if (!context.fit.compact && !context.fit.rail) MenuSpec('Sidebar', checked: !_sideOff, onTap: toggleSidebar),
     MenuSpec('Folder sizes', checked: ctl.folderSizes, onTap: ctl.toggleFolderSizes),
@@ -36,6 +38,7 @@ extension FmMenus on FileManagerState {
     const MenuSpec.divider(),
     MenuSpec('Folder', icon: Icons.create_new_folder_rounded, shortcut: _k('newFolder'), onTap: ctl.newFolder),
     MenuSpec('Text document', icon: Icons.note_add_rounded, onTap: ctl.newFile),
+    MenuSpec('Folders from a list…', icon: Icons.playlist_add_rounded, shortcut: _k('folderList'), onTap: () => run('folderList')),
     MenuSpec('Folder with the selection', icon: Icons.drive_file_move_rtl_rounded, shortcut: _k('withSelection'), onTap: ctl.selection.isEmpty || ctl.fixed ? null : ctl.folderWithSelection),
   ];
 
@@ -79,6 +82,7 @@ extension FmMenus on FileManagerState {
       MenuSpec('Undo', icon: Icons.undo_rounded, shortcut: _k('undo'), onTap: ops.undoStack.isEmpty ? null : ctl.undo),
       MenuSpec('Redo', icon: Icons.redo_rounded, shortcut: _k('redo'), onTap: ops.redoStack.isEmpty ? null : ctl.redo),
       const MenuSpec.divider(),
+      MenuSpec('Workspaces…', icon: Icons.workspaces_outline, shortcut: _k('spaces'), onTap: () => run('spaces')),
       MenuSpec('Find a command…', icon: Icons.manage_search_rounded, shortcut: _k('palette'), onTap: palette),
       MenuSpec('Refresh', icon: Icons.refresh_rounded, shortcut: _k('refresh'), onTap: ctl.refresh),
       if (!Platform.isAndroid) MenuSpec('Open terminal here', icon: Icons.terminal_rounded, shortcut: _k('terminal'), onTap: dir ? terminal : null),
@@ -226,6 +230,7 @@ extension FmMenus on FileManagerState {
             MenuSpec('No tag', icon: Icons.label_off_outlined, onTap: () => _setTag(ctl.selection, null)),
           ],
         ),
+        MenuSpec('Add to the shelf', icon: Icons.inventory_2_outlined, shortcut: _k('toShelf'), onTap: () => run('toShelf')),
         MenuSpec('Copy path', icon: Icons.link_rounded, shortcut: _k('copyPath'), onTap: copyPath),
         if (it.isDir && one) ...[
           MenuSpec('Paste into folder', icon: Icons.content_paste_rounded, onTap: ctl.canPaste ? () => ctl.paste(into: it.path) : null),
