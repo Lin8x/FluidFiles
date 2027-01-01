@@ -230,6 +230,7 @@ extension FmMenus on FileManagerState {
             MenuSpec('No tag', icon: Icons.label_off_outlined, onTap: () => _setTag(ctl.selection, null)),
           ],
         ),
+        if (git.repo != null) MenuSpec('Commit…', icon: Icons.account_tree_outlined, shortcut: _k('commit'), onTap: openGit),
         MenuSpec('Add to the shelf', icon: Icons.inventory_2_outlined, shortcut: _k('toShelf'), onTap: () => run('toShelf')),
         MenuSpec('Copy path', icon: Icons.link_rounded, shortcut: _k('copyPath'), onTap: copyPath),
         if (it.isDir && one) ...[

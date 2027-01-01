@@ -18,6 +18,7 @@ import '../../files/apps.dart';
 import '../../files/archives.dart';
 import '../../files/drives.dart';
 import '../../files/icon_theme.dart';
+import '../../files/git.dart';
 import '../../files/hidden.dart';
 import '../../files/item.dart';
 import '../../files/mounting.dart' show inFstab;
@@ -48,7 +49,9 @@ import 'fm_cloud.dart';
 import 'fm_dialogs.dart';
 import 'fm_drag.dart';
 import 'fm_drives.dart';
+import 'fm_git.dart';
 import 'fm_icons.dart';
+import 'fm_in_use.dart';
 import 'fm_keys.dart';
 import 'fm_palette.dart';
 import 'fm_places.dart';
@@ -169,6 +172,7 @@ class FileManagerState extends State<FileManager> implements FmHost, SidebarHost
     }, notes: notes);
     c = ctl = FmController(ops: ops, prefs: engine.settings.fm, onPrefs: () => unawaited(engine.store.saveSettings()), dirs: widget.dirs, home: widget.home, start: widget.start == null ? null : Loc.dir(widget.start!));
     ops.onTrouble = _askTrouble;
+    ctl.onBusy = (path) async => mounted && await showInUse(context, path);
     ctl
       ..asker = _askConflict
       ..homeInstead = Platform.isAndroid ? _homeInstead : null
@@ -218,12 +222,34 @@ class FileManagerState extends State<FileManager> implements FmHost, SidebarHost
     SystemDrag.instance.moves = _dragMoves;
     unawaited(SystemDrag.instance.init());
     ctl.addListener(_redraw);
+    ctl.addListener(_onPlace);
+    git.trusted = {for (final x in ctl.prefs['gitTrust'] as List? ?? const []) '$x'};
+    git.addListener(_redraw);
     AppWindow.instance.addListener(_redraw);
     engine.addListener(_onEngine);
   }
 
   void _redraw() {
     if (mounted) setState(() {});
+  }
+
+  final git = GitWatch();
+  List<FsItem>? _gitSaw;
+
+  /// Keeps Git in step with the open folder and what's in it.
+  void _onPlace() {
+    git.show(ctl.pane.loc.isDir ? ctl.here : null);
+    if (identical(_gitSaw, ctl.pane.all)) return;
+    _gitSaw = ctl.pane.all;
+    git.again();
+  }
+
+  @override
+  GitMark? gitOf(FsItem it) => git.of(it.path);
+
+  Future<void> openGit() async {
+    if (git.asks) return askGitTrust(context, ctl, git);
+    await showGit(context, ctl, git);
   }
 
   void _onDrives() {
@@ -294,6 +320,8 @@ class FileManagerState extends State<FileManager> implements FmHost, SidebarHost
     _resumed.dispose();
     SystemDrag.instance.moves = null;
     ctl.removeListener(_redraw);
+    ctl.removeListener(_onPlace);
+    git.dispose();
     AppWindow.instance.removeListener(_redraw);
     engine.removeListener(_onEngine);
     cloud.removeListener(_onCloud);
@@ -472,7 +500,7 @@ class FileManagerState extends State<FileManager> implements FmHost, SidebarHost
 
   Future<TroubleChoice> _askTrouble(String path, String message) async {
     if (!mounted) return TroubleChoice.stop;
-    return await showFmDialog<TroubleChoice>(context, width: 420, dismissible: false, (_) => TroubleDialog(name: p.basename(path), message: message)) ?? TroubleChoice.stop;
+    return await showFmDialog<TroubleChoice>(context, width: 420, dismissible: false, (_) => TroubleDialog(name: p.basename(path), message: message, users: Platform.isWindows ? InUseList(path) : null)) ?? TroubleChoice.stop;
   }
 
   /// Opens folders other apps asked for, each in a tab, and shows files in theirs.
@@ -583,6 +611,7 @@ class FileManagerState extends State<FileManager> implements FmHost, SidebarHost
       await drives.unmount(d);
       ctl.say('Unmounted “${d.name}”');
     } on DriveError catch (e) {
+      if (e.busy && mounted && await showInUse(context, d.path, title: '“${d.name}” is in use', why: 'It can’t be unplugged safely while a program has something open on it.')) return unmountDrive(d);
       ctl.say(e.message, error: true);
     }
   }
@@ -620,6 +649,7 @@ class FileManagerState extends State<FileManager> implements FmHost, SidebarHost
       await drives.eject(d);
       ctl.say('“${d.name}” can be unplugged now');
     } on DriveError catch (e) {
+      if (e.busy && mounted && await showInUse(context, d.path, title: '“${d.name}” is in use', why: 'It can’t be unplugged safely while a program has something open on it.')) return ejectDrive(d);
       ctl.say(e.message, error: true);
     }
   }
@@ -1003,6 +1033,8 @@ class FileManagerState extends State<FileManager> implements FmHost, SidebarHost
         compare();
       case 'flatten':
         if (ctl.here != null) flatten(ctl.here!);
+      case 'commit':
+        if (git.repo != null) unawaited(openGit());
       case 'shelf':
         ctl.toggleShelf();
       case 'toShelf':
@@ -1787,6 +1819,29 @@ class FileManagerState extends State<FileManager> implements FmHost, SidebarHost
               ),
             );
           }
+        }
+      }
+      if (here != null && !fit.compact && git.repo != null) {
+        final s = git.state;
+        Widget link(IconData? icon, String label, String tip, VoidCallback onTap) => Tooltip(
+          message: tip,
+          child: InkWell(
+            onTap: onTap,
+            borderRadius: BorderRadius.circular(6),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (icon != null) ...[Icon(icon, size: 16, color: c.mut), const SizedBox(width: 4)],
+                Flexible(child: text(label, c.ink)),
+              ],
+            ),
+          ),
+        );
+        if (git.asks) right.add(link(Icons.account_tree_outlined, 'Git…', 'Show what Git says about this folder', openGit));
+        if (s != null) {
+          final n = s.changes.length;
+          right.add(link(Icons.fork_right_rounded, s.branch.isEmpty ? 'no branch' : s.branch, 'Switch branch', () => showBranches(context, ctl, git)));
+          right.add(link(null, n == 0 ? 'No changes' : '$n change${n == 1 ? '' : 's'}', 'See and commit changes', openGit));
         }
       }
       right.add(text('$n item${n == 1 ? '' : 's'}'));

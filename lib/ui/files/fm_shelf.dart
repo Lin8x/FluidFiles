@@ -24,6 +24,22 @@ class _ShelfBarState extends State<ShelfBar> {
   Widget build(BuildContext context) {
     final c = context.fm, ctl = widget.ctl, l = ctl.shelf, here = ctl.here != null, short = context.fit.short;
     _items.removeWhere((k, _) => !l.contains(k));
+    final narrow = context.fit.compact && !short;
+    final chips = SizedBox(
+      height: context.tall(36),
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        itemCount: l.length,
+        separatorBuilder: (_, _) => const SizedBox(width: 7),
+        itemBuilder: (context, i) => _chip(context, c, l[i]),
+      ),
+    );
+    final buttons = [
+      FmBtn('Copy here', onTap: here ? () => ctl.shelfHere(move: false) : null),
+      const SizedBox(width: 8),
+      FmBtn('Move here', primary: true, onTap: here ? () => ctl.shelfHere(move: true) : null),
+      const SizedBox(width: 6),
+    ];
     return FmDropTarget(
       accepts: (_) => true,
       onDrop: (d) => ctl.toShelf(d.paths),
@@ -60,26 +76,7 @@ class _ShelfBarState extends State<ShelfBar> {
             ),
             if (l.isNotEmpty) ...[
               SizedBox(height: short ? 2 : 6),
-              Row(
-                children: [
-                  Expanded(
-                    child: SizedBox(
-                      height: context.tall(36),
-                      child: ListView.separated(
-                        scrollDirection: Axis.horizontal,
-                        itemCount: l.length,
-                        separatorBuilder: (_, _) => const SizedBox(width: 7),
-                        itemBuilder: (context, i) => _chip(context, c, l[i]),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  FmBtn('Copy here', onTap: here ? () => ctl.shelfHere(move: false) : null),
-                  const SizedBox(width: 8),
-                  FmBtn('Move here', primary: true, onTap: here ? () => ctl.shelfHere(move: true) : null),
-                  const SizedBox(width: 6),
-                ],
-              ),
+              if (narrow) ...[chips, const SizedBox(height: 8), Row(mainAxisAlignment: MainAxisAlignment.end, children: buttons)] else Row(children: [Expanded(child: chips), const SizedBox(width: 10), ...buttons]),
             ],
           ],
         ),

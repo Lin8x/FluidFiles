@@ -13,6 +13,7 @@ import '../../files/clipboard.dart';
 import '../../files/drives.dart';
 import '../../files/extras.dart';
 import '../../files/hidden.dart';
+import '../../files/in_use.dart';
 import '../../files/item.dart';
 import '../../files/ops.dart';
 import '../../files/places.dart';
@@ -317,6 +318,9 @@ class FmController extends ChangeNotifier {
 
   /// Set by the window: asks the person about a name clash.
   ConflictAsker? asker;
+
+  /// Set by the window: shows which program has a file open. True to try again.
+  Future<bool> Function(String path)? onBusy;
 
   /// Set by the window: asks for an archive's password. Null when the person gives up.
   Future<String?> Function(String archive, bool wrong)? passwordAsker;
@@ -1559,7 +1563,8 @@ class FmController extends ChangeNotifier {
 
   Future<T?> guard<T>(Future<T> Function() f) => _guard(f);
 
-  Future<T?> _guard<T>(Future<T> Function() f) async {
+  /// [again] says that [f] can simply be done once more, when a program had the file open.
+  Future<T?> _guard<T>(Future<T> Function() f, {bool again = false}) async {
     try {
       return await f();
     } on FileOpError catch (e) {
@@ -1567,6 +1572,7 @@ class FmController extends ChangeNotifier {
     } on ArchiveError catch (e) {
       say(e.message, error: true);
     } on FileSystemException catch (e) {
+      if (again && isInUse(e) && e.path != null && await (onBusy?.call(e.path!) ?? Future.value(false))) return _guard(f, again: true);
       say(_fsMessage(e), error: true);
     }
     return null;
@@ -1577,6 +1583,7 @@ class FmController extends ChangeNotifier {
     final name = e.path == null ? '' : ' “${p.basename(e.path!)}”';
     if (code == 13 || code == 1) return 'You don’t have permission to change$name.';
     if (code == HiddenFolders.helperGone) return 'Shizuku stopped. Open the folder again.';
+    if (isInUse(e)) return 'A program still has$name open. Close it, then try again.';
     if (code == 28) return 'There isn’t enough room on the drive.';
     if (code == 2) return '$name isn’t there any more.'.trim();
     return '${e.message}$name${e.osError != null ? ' (${e.osError!.message})' : ''}';
@@ -1780,6 +1787,9 @@ class FmController extends ChangeNotifier {
     try {
       recs = await ops.moveToTrash(s);
     } on FileSystemException catch (e) {
+      if (s.length == 1 && isInUse(e)) {
+        return await (onBusy?.call(s.first) ?? Future.value(false)) ? trashSel() : say(_fsMessage(e), error: true);
+      }
       // Some drives (network folders, cards) have no trash.
       if (await FileSystemEntity.type(s.first, followLinks: false) == FileSystemEntityType.notFound) return say(_fsMessage(e), error: true);
       say('This can’t go to the Trash. ${_fsMessage(e)}', error: true, action: 'Delete for good…', onAction: () => deleteAsker?.call());
@@ -1862,7 +1872,7 @@ class FmController extends ChangeNotifier {
       if (bad != null) throw FileOpError(bad);
       if (pane.all.any((i) => i.path == at)) throw FileOpError('“${name.trim()}” is already here.');
       return at;
-    });
+    }, again: true);
     if (to != null) await _guard(() async => renameOnline?.call(path, to, local: !online));
     if (to == null) {
       notifyListeners();

@@ -9,6 +9,7 @@ import 'package:path/path.dart' as p;
 import '../../app.dart';
 import '../../core/platform.dart';
 import '../../files/hidden.dart';
+import '../../files/git.dart';
 import '../../files/item.dart';
 import '../../files/kinds.dart';
 import '../layout.dart';
@@ -38,6 +39,9 @@ abstract class FmHost {
 
   /// The colour tag's colour, or null.
   Color? tagOf(FsItem it);
+
+  /// What Git says about a file, or null.
+  GitMark? gitOf(FsItem it);
 
   /// Asks for the access a folder needs (Android), or null when nothing can be asked.
   VoidCallback? get askAccess;
@@ -1027,6 +1031,7 @@ class _DetailsListState extends State<_DetailsList> {
                                                     ),
                                             ),
                                             if (host.tagOf(it) case final t?) TagDot(t),
+                                            if (host.gitOf(it) case final g?) GitLetter(g, onSelection: onSel),
                                             if (cols.status == 0) CloudMark(it, onSelection: onSel),
                                             if (it.isLink) Icon(Icons.link_rounded, size: 16, color: mut),
                                           ],
@@ -1061,6 +1066,21 @@ class _DetailsListState extends State<_DetailsList> {
       },
     );
   }
+}
+
+/// Git's letter for a changed file.
+class GitLetter extends StatelessWidget {
+  final GitMark mark;
+  final bool onSelection;
+  const GitLetter(this.mark, {super.key, this.onSelection = false});
+  @override
+  Widget build(BuildContext context) => Tooltip(
+    message: '${mark.label} since the last commit',
+    child: Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 6),
+      child: Text(mark.letter, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: onSelection ? Colors.white : Color(mark.color))),
+    ),
+  );
 }
 
 /// A small colour tag.

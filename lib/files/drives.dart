@@ -254,7 +254,7 @@ class DriveWatcher extends ChangeNotifier {
   Future<void> unmount(Drive d) async {
     if (Platform.isMacOS) {
       final r = await Process.run('diskutil', ['unmount', d.path]);
-      if (r.exitCode != 0) throw DriveError('“${d.name}” is still in use.');
+      if (r.exitCode != 0) throw DriveError('“${d.name}” is still in use.', busy: true);
     } else {
       await _udisk(d.id!, 'org.freedesktop.UDisks2.Filesystem', 'Unmount', '');
       // One that was unlocked for this is locked again.
@@ -283,12 +283,12 @@ class DriveWatcher extends ChangeNotifier {
       }
     } else if (Platform.isMacOS) {
       final r = await Process.run('diskutil', ['eject', d.path]);
-      if (r.exitCode != 0) throw DriveError('“${d.name}” is still in use.');
+      if (r.exitCode != 0) throw DriveError('“${d.name}” is still in use.', busy: true);
     } else if (Platform.isWindows) {
       final letter = d.path.substring(0, 2);
       if (!RegExp(r'^[A-Z]:$').hasMatch(letter)) return;
       await Process.run('powershell', ['-NoProfile', '-Command', "(New-Object -ComObject Shell.Application).Namespace(17).ParseName('$letter').InvokeVerb('Eject'); Start-Sleep -Milliseconds 1500"]);
-      if (Directory('$letter\\').existsSync()) throw DriveError('“${d.name}” is still in use.');
+      if (Directory('$letter\\').existsSync()) throw DriveError('“${d.name}” is still in use.', busy: true);
     } else {
       throw DriveError('“${d.name}” can be unplugged once nothing is being copied.');
     }
@@ -317,6 +317,7 @@ class DriveWatcher extends ChangeNotifier {
             : n.contains('NotAuthorized')
             ? 'Opening this drive needs your password, and it wasn’t given.'
             : 'The system couldn’t do that.',
+        busy: n.endsWith('DeviceBusy'),
       );
     }
   }
@@ -341,7 +342,10 @@ class DriveWatcher extends ChangeNotifier {
 
 class DriveError implements Exception {
   final String message;
-  DriveError(this.message);
+
+  /// A program still has something open on it.
+  final bool busy;
+  DriveError(this.message, {this.busy = false});
   @override
   String toString() => message;
 }

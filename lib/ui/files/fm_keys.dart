@@ -35,6 +35,7 @@ const fmCommands = [
   FmCommand('dups', 'Find duplicates', '', files: true),
   FmCommand('compare', 'Compare two files', '', files: true),
   FmCommand('flatten', 'Take files out of folders', '', files: true),
+  FmCommand('commit', 'Git: see and commit changes', '', files: true),
   FmCommand('toShelf', 'Add to the shelf', '', files: true),
   FmCommand('shelf', 'Shelf', '', files: true),
   FmCommand('folderList', 'New folders from a list', '', files: true),

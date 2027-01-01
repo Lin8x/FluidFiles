@@ -991,7 +991,10 @@ class _ConflictDialogState extends State<ConflictDialog> {
 /// One file of a copy failed: try again, skip it, or stop.
 class TroubleDialog extends StatefulWidget {
   final String name, message;
-  const TroubleDialog({super.key, required this.name, required this.message});
+
+  /// Who has the file open, where that can be why.
+  final Widget? users;
+  const TroubleDialog({super.key, required this.name, required this.message, this.users});
   @override
   State<TroubleDialog> createState() => _TroubleDialogState();
 }
@@ -1007,6 +1010,7 @@ class _TroubleDialogState extends State<TroubleDialog> {
       children: [
         FmTitle('“${widget.name}” couldn’t be copied', icon: Icons.error_outline_rounded),
         Text(widget.message, style: TextStyle(fontSize: 14, color: context.fm.mut)),
+        ?widget.users,
         const SizedBox(height: 8),
         FmCheck('Skip every other file that fails', all, (v) => setState(() => all = v)),
         FmButtons(lead: FmBtn('Stop', onTap: () => answer(TroubleChoice.stop)), [
