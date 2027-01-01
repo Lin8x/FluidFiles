@@ -11,9 +11,14 @@ app=$(ls build/linux/*/release/bundle/fluidtransfer)
 for _ in $(seq 40); do id=$(xdotool search --onlyvisible --name '^FluidFiles$' | tail -1); [[ -n "$id" ]] && break; sleep .5; done
 sleep 4
 exec > >(tee look/steps.log) 2>&1
-where() { eval "$(xdotool getwindowgeometry --shell "$id")"; }
+# The window without the shadow GTK draws around it.
+where() {
+  eval "$(xdotool getwindowgeometry --shell "$id")"
+  IFS=', ' read -r l r t b < <(xprop -id "$id" _GTK_FRAME_EXTENTS | sed -n 's/.*= //p') || true
+  X=$((X + ${l:-0})) Y=$((Y + ${t:-0})) WIDTH=$((WIDTH - ${l:-0} - ${r:-0})) HEIGHT=$((HEIGHT - ${t:-0} - ${b:-0}))
+}
 shot() { import -window root "look/$1.png"; where; echo "$1: $X,$Y ${WIDTH}x$HEIGHT"; }
-bar() { where; bx=$((X + WIDTH / 2 - 100)) by=$((Y + ${1:-40})); }
+bar() { where; bx=$((X + WIDTH / 2 - 100)) by=$((Y + ${1:-30})); }
 twice() { bar; xdotool mousemove $bx $by sleep .3 click 1 sleep .08 click 1; sleep 2; }
 fail=0; bad() { echo "::error::$1"; fail=1; }
 shot 1-start; w0=$WIDTH
