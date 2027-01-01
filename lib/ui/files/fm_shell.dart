@@ -28,6 +28,7 @@ import '../../files/notes.dart';
 import '../../files/ops.dart';
 import '../../files/organize.dart';
 import '../../files/places.dart';
+import '../../files/programs.dart';
 import '../../files/space.dart';
 import '../../files/status.dart';
 import '../../files/system.dart';
@@ -493,7 +494,18 @@ class FileManagerState extends State<FileManager> implements FmHost, SidebarHost
       if (await openIn(path, a)) return;
       ctl.say('${a.name} couldn’t open it. Using the system’s choice.', error: true);
     }
+    final program = await Program.of(path);
+    if (program != null) return _runProgram(path, program);
     await openWithSystem(path);
+  }
+
+  /// Programs only run after a yes: a double-click on a download is easily made.
+  Future<void> _runProgram(String path, Program program) async {
+    if (!mounted) return;
+    final name = p.basename(path);
+    final text = 'This is a program. Only run it if you trust where it came from.${program.ready ? '' : ' It also gets the permission to run.'}';
+    if (!await _confirm('Run “$name”?', text, 'Run', danger: false)) return;
+    if (!await program.run(path)) ctl.say('“$name” couldn’t be started.', error: true);
   }
 
   // ------------------------------------------------------------ drives and network
@@ -757,7 +769,7 @@ class FileManagerState extends State<FileManager> implements FmHost, SidebarHost
     if (await _confirm('Empty the Trash?', 'Everything in the Trash is deleted for good. This can’t be undone.', 'Empty Trash')) await ctl.emptyTrash();
   }
 
-  Future<bool> _confirm(String title, String text, String action) async =>
+  Future<bool> _confirm(String title, String text, String action, {bool danger = true}) async =>
       await showFmDialog<bool>(
         context,
         width: 400,
@@ -767,7 +779,7 @@ class FileManagerState extends State<FileManager> implements FmHost, SidebarHost
           children: [
             FmTitle(title),
             Text(text, style: TextStyle(fontSize: 12.5, color: c.fm.mut)),
-            FmButtons([FmBtn('Cancel', onTap: () => Navigator.of(c).pop(false)), FmBtn(action, primary: true, danger: true, onTap: () => Navigator.of(c).pop(true))]),
+            FmButtons([FmBtn('Cancel', onTap: () => Navigator.of(c).pop(false)), FmBtn(action, primary: true, danger: danger, onTap: () => Navigator.of(c).pop(true))]),
           ],
         ),
       ) ==

@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="450" viewBox="0 0 720 450" role="img" aria-label="A video moves from a phone straight to a laptop. A bar fills up and a check mark shows that it arrived.">
+<defs><filter id="sh" x="-20%" y="-30%" width="140%" height="170%"><feDropShadow dx="0" dy="5" stdDeviation="7" flood-color="#000" flood-opacity=".13"/></filter>
+<style>text{font-family:-apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif}.c{transform-box:fill-box;transform-origin:center}
+.a1{animation:a1 9s ease-in-out infinite;}@keyframes a1{0%,6%{opacity:0;transform:scale(.6)}9%{opacity:1;transform:scale(1.15)}12%{opacity:1;transform:none}16%,100%{opacity:0;transform:none}}
+.a2{animation:a2 9s ease-in-out infinite;}@keyframes a2{0%,14%{opacity:0;transform:translate(-368px,0px)}16%{opacity:1;transform:translate(-368px,0px)}46%,94%{opacity:1;transform:none}98%,100%{opacity:0;transform:none}}
+.a3{animation:a3 9s ease-in-out infinite;transform-box:fill-box;transform-origin:left;}@keyframes a3{0%,16%{transform:scaleX(0)}48%,94%{transform:none}98%,100%{transform:scaleX(0)}}
+.a4{animation:a4 9s ease-out infinite;}@keyframes a4{0%,50%{opacity:0;transform:scale(.4)}53%,94%{opacity:1;transform:none}98%,100%{opacity:0;transform:none}}
+.a5{animation:a5 9s ease-out infinite;}@keyframes a5{0%,52%{opacity:0;transform:translateY(10px)}56%,94%{opacity:1;transform:none}98%,100%{opacity:0;transform:none}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}.a1{opacity:0!important}}</style></defs>
+<rect width="720" height="450" rx="32" fill="#f2f4f8"/>
+<text x="360" y="62" fill="#141820" font-size="35" font-weight="800" text-anchor="middle">Phone to laptop in one tap</text>
+<text x="360" y="98" fill="#5b6070" font-size="22" text-anchor="middle">It goes over your own Wi-Fi, in full quality.</text>
+<rect x="70" y="150" width="130" height="240" rx="24" fill="#22262f" filter="url(#sh)"/><rect x="78" y="158" width="114" height="224" rx="17" fill="#fff" />
+<rect x="400" y="180" width="250" height="160" rx="14" fill="#22262f" filter="url(#sh)"/><rect x="408" y="188" width="234" height="144" rx="8" fill="#fff" /><path d="M376 340H674L662 356H388Z" fill="#8a909e"/>
+<path d="M222 262H372" fill="none" stroke="#c9cedb" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="3 12"/>
+<text x="525" y="378" fill="#5b6070" font-size="20" font-weight="600" text-anchor="middle">Your laptop</text>
+<text x="135" y="420" fill="#5b6070" font-size="20" font-weight="600" text-anchor="middle">Your phone</text>
+<svg x="90" y="185" width="90" height="66" viewBox="0 0 60 60" preserveAspectRatio="xMidYMid slice"><rect width="60" height="60" fill="#ffd98a"/><circle cx="43" cy="17" r="7" fill="#fff"/><path d="M0 48L18 26L32 42L42 32L60 50V60H0Z" fill="#d8743f"/></svg>
+<path d="M128 206l20 12l-20 12Z" fill="#fff" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
+<text x="135" y="276" fill="#141820" font-size="17" font-weight="600" text-anchor="middle">Beach.mp4</text>
+<g class="a1 c"><rect x="94.6" y="298" width="80.80000000000001" height="44" rx="22" fill="#0a84ff" /><text x="135" y="327" fill="#fff" font-size="20" font-weight="700" text-anchor="middle">Send</text></g>
+<rect x="90" y="298" width="90" height="44" rx="22" fill="#0a84ff" />
+<text x="135" y="327" fill="#fff" font-size="19" font-weight="700" text-anchor="middle">Send</text>
+<g class="a2"><svg x="468" y="204" width="114" height="72" viewBox="0 0 60 60" preserveAspectRatio="xMidYMid slice"><rect width="60" height="60" fill="#ffd98a"/><circle cx="43" cy="17" r="7" fill="#fff"/><path d="M0 48L18 26L32 42L42 32L60 50V60H0Z" fill="#d8743f"/></svg><path d="M516 226l22 14l-22 14Z" fill="#fff" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" /></g>
+<rect x="440" y="296" width="170" height="12" rx="6" fill="#e1e5ee" />
+<g class="a3"><rect x="440" y="296" width="170" height="12" rx="6" fill="#0a84ff" /></g>
+<g class="a4 c"><circle cx="525" cy="240" r="28" fill="#1e8e3e" /><path d="M512.4 240l8.96 10.08l16.8 -19.040000000000003" fill="none" stroke="#fff" stroke-width="6.16" stroke-linecap="round" stroke-linejoin="round" /></g>
+<g class="a5"><rect x="239.8" y="194" width="114.4" height="44" rx="22" fill="#1e8e3e" /><text x="297" y="223" fill="#fff" font-size="20" font-weight="700" text-anchor="middle">Got it!</text></g>
+</svg>

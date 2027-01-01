@@ -7,6 +7,7 @@ import 'package:fluidtransfer/files/apps.dart';
 import 'package:fluidtransfer/files/drives.dart';
 import 'package:fluidtransfer/files/network.dart';
 import 'package:fluidtransfer/files/places.dart';
+import 'package:fluidtransfer/files/programs.dart';
 import 'package:fluidtransfer/files/status.dart';
 import 'package:fluidtransfer/files/system.dart';
 import 'package:fluidtransfer/files/trash.dart';
@@ -51,6 +52,10 @@ Future<void> setUpFakeDevice() async {
     ]);
   final apps = SystemApps.instance = FakeApps();
   openWithSystemForTests = (path) async => apps.bySystem.add(p.basename(path));
+  runProgramForTests = (path) async {
+    apps.run.add(p.basename(path));
+    return true;
+  };
   Sys.freeForTests = 412 << 30;
   Desk.override = Desk.kde;
 }
@@ -72,6 +77,9 @@ class FakeApps extends SystemApps {
 
   /// What the system's own choice would have opened.
   final bySystem = <String>[];
+
+  /// Programs that would have been started.
+  final run = <String>[];
   static const editor = AppRef('editor', 'Text Editor'), viewer = AppRef('viewer', 'Picture Viewer');
   @override
   Future<AppRef?> defaultFor(String path) async => path.endsWith('.jpg') || path.endsWith('.png') ? viewer : editor;

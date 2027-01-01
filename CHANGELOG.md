@@ -5,6 +5,10 @@ downloads are on each [release page](https://github.com/Lin8x/FluidFiles/release
 
 ## Unreleased
 
+- **AppImages and other programs open on Linux.** KDE refused them with "launching executables is not
+  allowed in this context". FluidFiles now asks first, then starts the program itself, and gives a
+  download the permission to run if it's missing.
+
 ## 0.6.2 (2026-12-26)
 
 - **Home always opens on Android.** When Android refuses the storage itself, Home shows the folders that
