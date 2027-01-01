@@ -8,7 +8,7 @@ for f in "Budget 2025.xlsx" "Lease agreement.pdf" "Resume.docx" "Notes.txt" "Tri
 case "$(uname -s)" in
   Linux) d="$HOME/.local/share/io.github.lin8x.fluidtransfer" ;;
   Darwin) d="$HOME/Library/Application Support/$(defaults read "$GITHUB_WORKSPACE"/build/macos/Build/Products/Release/*.app/Contents/Info.plist CFBundleIdentifier)" ;;
-  *) d="$(cygpath "$APPDATA")/io.github.lin8x/fluidtransfer" ;;
+  *) d="$(cygpath "$APPDATA")/Lin8x/FluidTransfer" ;;
 esac
 mkdir -p "$d/state"
 echo '{"onboarded":true,"deviceName":"Demo"}' > "$d/state/settings.json"
