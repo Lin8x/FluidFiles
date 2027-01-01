@@ -388,7 +388,7 @@ class _SideTop extends StatelessWidget {
                 SizedBox(width: left),
                 const Spacer(),
                 TbButton(icon: Icons.account_tree_outlined, height: 30, pressed: ctl.tree, tooltip: ctl.tree ? 'Show places' : 'Show folders as a tree', onTap: () => ctl.setTree(!ctl.tree)),
-                TbButton(icon: Icons.view_sidebar_outlined, height: 30, tooltip: 'Hide the sidebar', onTap: host.toggleSidebar),
+                TbButton(icon: Icons.view_sidebar_outlined, mirror: true, height: 30, tooltip: 'Hide the sidebar', onTap: host.toggleSidebar),
                 const SizedBox(width: 8),
               ],
             ),

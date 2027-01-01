@@ -1093,6 +1093,7 @@ class _HoverState extends State<_Hover> {
       child: !widget.line
           ? widget.child
           : Stack(
+              fit: StackFit.expand,
               children: [
                 widget.child,
                 Positioned(left: 57, right: 0, top: 0, height: 1, child: IgnorePointer(child: ColoredBox(color: context.fm.line))),

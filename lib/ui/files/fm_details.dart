@@ -124,15 +124,17 @@ class _DetailsPaneState extends State<DetailsPane> {
         SizedBox(
           height: _previewH(context),
           child: Center(
-            child: Icon(
-              l.kind == 'trash'
-                  ? Icons.delete_outline_rounded
-                  : l.kind == 'recent'
-                  ? Icons.schedule_rounded
-                  : Icons.folder_rounded,
-              size: math.min(104, _previewH(context) * .65),
-              color: c.folder,
-            ),
+            child: l.isDir
+                ? BigIcon(FsItem(path: l.path!, name: ctl.locName(l), isDir: true, size: 0, modified: DateTime(0)), size: math.min(160, _previewH(context) * .9), badges: false)
+                : Icon(
+                    l.kind == 'trash'
+                        ? Icons.delete_outline_rounded
+                        : l.kind == 'recent'
+                        ? Icons.schedule_rounded
+                        : Icons.folder_rounded,
+                    size: math.min(104, _previewH(context) * .65),
+                    color: c.folder,
+                  ),
           ),
         ),
         Text(

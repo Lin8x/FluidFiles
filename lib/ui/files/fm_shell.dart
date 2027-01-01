@@ -1453,7 +1453,7 @@ class FileManagerState extends State<FileManager> implements FmHost, SidebarHost
         final labels = !fit.compact && box.maxWidth > 860;
         final menuSort = TbButton(buttonKey: _sortKey, icon: Icons.sort_rounded, tooltip: 'Sort', onTap: () => showMenuUnder(context, _sortKey, _sortItems()));
         final navs = [
-          if (hidden) ...[TbButton(icon: Icons.view_sidebar_outlined, tooltip: 'Show the sidebar', onTap: toggleSidebar), const SizedBox(width: 10)],
+          if (hidden) ...[TbButton(icon: Icons.view_sidebar_outlined, mirror: true, tooltip: 'Show the sidebar', onTap: toggleSidebar), const SizedBox(width: 10)],
           TbGroup([
             TbButton(icon: Icons.chevron_left_rounded, tooltip: 'Back (${_k('back')})', onTap: ctl.canBack ? ctl.back : null),
             if (!fit.compact) TbButton(icon: Icons.chevron_right_rounded, tooltip: 'Forward (${_k('forward')})', onTap: ctl.canForward ? ctl.forward : null),

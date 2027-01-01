@@ -66,9 +66,12 @@ class TbButton extends StatelessWidget {
 
   /// Narrower: the arrow next to buttons it belongs to.
   final bool slim;
+
+  /// Drawn the other way round, like the panel at the left.
+  final bool mirror;
   final double? height; // by default 36, and a finger's width in the phone layout
   final Key? buttonKey;
-  const TbButton({super.key, required this.icon, this.label, required this.tooltip, this.onTap, this.pressed = false, this.primary = false, this.menu = false, this.slim = false, this.height, this.buttonKey});
+  const TbButton({super.key, required this.icon, this.label, required this.tooltip, this.onTap, this.pressed = false, this.primary = false, this.menu = false, this.slim = false, this.mirror = false, this.height, this.buttonKey});
 
   @override
   Widget build(BuildContext context) {
@@ -82,7 +85,7 @@ class TbButton extends StatelessWidget {
     final child = Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Icon(icon, size: fit.short && !fit.compact ? 20 : 22, color: fg),
+        Transform.flip(flipX: mirror, child: Icon(icon, size: fit.short && !fit.compact ? 20 : 22, color: fg)),
         if (label != null) ...[const SizedBox(width: 7), Flexible(child: Text(label!, maxLines: 1, softWrap: false, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 14, color: fg, height: 1.1)))],
         if (menu) Icon(Icons.expand_more_rounded, size: 18, color: fg.withValues(alpha: .7)),
       ],
