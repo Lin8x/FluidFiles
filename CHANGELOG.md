@@ -3,11 +3,30 @@
 Every release of FluidFiles, newest first. Versions follow [semantic versioning](https://semver.org);
 downloads are on each [release page](https://github.com/Lin8x/FluidFiles/releases).
 
-## Unreleased
+## 0.7.0 (2027-01-01)
 
+- **A new look, closer to macOS, and everything is bigger.** One bar of round button groups instead of
+  three, a floating sidebar, folders and files drawn as folders and pages, see-through menus with rounder
+  corners, and coloured icons in Settings. Phones get a large title and a floating bar at the bottom.
+- **The window's buttons sit in the app**, round and at the left. Settings › Toolbar and sidebar puts them at
+  the right or brings your desktop's own title bar back. The sidebar can be hidden.
+- The path is in the bar at the bottom. Click the folder's name at the top, or press Ctrl+L, to type one.
+  Tabs show once there are two.
 - **AppImages and other programs open on Linux.** KDE refused them with "launching executables is not
   allowed in this context". FluidFiles now asks first, then starts the program itself, and gives a
-  download the permission to run if it's missing.
+  download the permission to run if it's missing. Scripts, launchers and Java programs too, AppImages
+  also without FUSE 2, and it says why when something can't start.
+- **Windows:** deleted files go to the real Recycle Bin and can be put back from either side, programs start
+  in their own folder, and there's Run as administrator.
+- **Mac:** apps start instead of opening as folders, and disk images and installers open in macOS.
+- **Much faster** listing, sorting, copying, deleting and searching, most of all in big folders.
+- **Find duplicates** by what's in the files, compare two files or both panes, and save a search as a smart folder.
+- **Folder tree** in the sidebar, tick boxes, pinned tabs, a new folder from the selection, and taking files out
+  of folders. Quick Look shows tables, coloured code and bytes. Ctrl+K does sums.
+- Search understands ext:, kind:, -word and re:.
+
+Good to know: on Linux, FluidFiles now uses its own file icons. Settings › File icons › System icons brings your
+desktop's back. On a Mac, deleted files are in FluidFiles' Trash, not in Finder's.
 
 ## 0.6.2 (2026-12-26)
 

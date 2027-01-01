@@ -490,8 +490,8 @@ class _ChooseScreenState extends State<ChooseScreen> {
         if (tooBig) Note(icon: Icons.sd_card_alert_rounded, kind: NoteKind.err, text: 'Not enough space on ${widget.peer.name}. Leave a few things out.'),
         Row(crossAxisAlignment: CrossAxisAlignment.baseline, textBaseline: TextBaseline.alphabetic, children: [
           Text(counting ? 'Counting…' : sizeText(t), style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700, color: pal.ink)),
-          const Spacer(),
-          Text(engine.settings.method == 'ask' ? 'next: pick Wi-Fi or cable' : 'over ${linkLabel(engine.settings.method)}', style: TextStyle(fontSize: 15, color: pal.mut)),
+          const SizedBox(width: 12),
+          Expanded(child: Text(engine.settings.method == 'ask' ? 'next: pick Wi-Fi or cable' : 'over ${linkLabel(engine.settings.method)}', textAlign: TextAlign.end, style: TextStyle(fontSize: 15, color: pal.mut))),
         ]),
         Btn(preparing ? 'Getting ready…' : 'Send', icon: Icons.arrow_upward_rounded, big: true, onTap: (t > 0 || custom.isNotEmpty) && !tooBig && !preparing ? _send : null),
       ],

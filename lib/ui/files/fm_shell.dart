@@ -1771,11 +1771,10 @@ class FileManagerState extends State<FileManager> implements FmHost, SidebarHost
           }
         }
       }
-      if (sel.isEmpty) {
-        right.add(text('$n item${n == 1 ? '' : 's'}'));
-      } else {
+      right.add(text('$n item${n == 1 ? '' : 's'}'));
+      if (sel.isNotEmpty) {
         final bytes = sel.fold<int>(0, (a, i) => a + (i.isDir ? ctl.sizeOf(i) ?? 0 : i.size));
-        right.add(text('${sel.length} of $n selected${bytes > 0 ? ' · ${fileSize(bytes)}' : ''}'));
+        right.add(text('${sel.length} selected${bytes > 0 ? ' · ${fileSize(bytes)}' : ''}'));
       }
       if (here != null && !fit.rail) {
         final free = _free[here];

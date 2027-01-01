@@ -123,6 +123,8 @@ void main() {
       expect(inDrawer(s), findsWidgets, reason: s);
     }
     await t.scrollUntilVisible(inDrawer('Documents'), -60, scrollable: list);
+    await t.drag(list, const Offset(0, 300));
+    await t.pump();
     await t.tap(find.descendant(of: find.byType(FmSidebar), matching: find.text('Documents')));
     await idle(t);
     expect(find.byType(FmSidebar), findsNothing, reason: 'going somewhere closes it');

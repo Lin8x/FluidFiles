@@ -640,8 +640,8 @@ void main() {
 
   testWidgets('Show more options opens the system’s menu where the app’s menu was', (t) async {
     await open(t);
-    final spot = t.getCenter(row('Notes.txt'));
-    await click(t, row('Notes.txt'), buttons: kSecondaryMouseButton);
+    final spot = t.getCenter(row('Budget 2025.xlsx'));
+    await click(t, row('Budget 2025.xlsx'), buttons: kSecondaryMouseButton);
     await idle(t);
     Rect box() => t.getRect(find.byKey(const ValueKey('fm-menu')));
     final first = box();
@@ -807,6 +807,8 @@ void main() {
     await open(t);
     final ctl = fm(t).ctl;
     for (final (name, shows) in [('Nearby', 'Send to'), ('This computer', 'See what takes space'), ('Network', 'Connect to server'), ('Settings', 'Your devices')]) {
+      await t.ensureVisible(place(name).last);
+      await t.pump();
       await t.tap(place(name).last);
       await idle(t);
       expect(ctl.pane.loc.isApp, isTrue, reason: name);

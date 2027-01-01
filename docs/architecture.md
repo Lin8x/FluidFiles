@@ -18,6 +18,7 @@ system calls differ (`lib/core/platform.dart`, and `MainActivity.kt` on Android)
 | `lib/core/categories.dart` | What "Photos", "Documents" and the rest mean on each system. |
 | `lib/core/handover.dart` | Hands a folder opened from another app to the FluidFiles that's already running. |
 | `lib/core/look.dart` | Everything about the look: colours, presets, icons per file type, toolbar, sidebar, shortcuts. |
+| `lib/ui/window.dart` | The window's buttons inside the app and moving the window by its bar. Each desktop's runner answers the `fluidtransfer/window` channel (`window_frame.cc`, `window_frame.cpp`, `MainFlutterWindow.swift`). |
 | `lib/files/` | The file manager's file work: listing, copy and move on a background isolate, trash, undo (`ops.dart`), archives through libarchive (`archives.dart`), organizing, comments and tags (`notes.dart`), the shared clipboard (`clipboard.dart`), search (`search.dart`), new names for many files (`rename.dart`), Open with (`apps.dart`), system menus (`system.dart`), Properties (`props.dart`), drives (`drives.dart`), network places (`network.dart` finds them, `netplaces.dart` connects), disk space (`space.dart`, `ntfs.dart`). |
 | `lib/cloud/` | Cloud accounts: the services behind `CloudProvider` (`webdav.dart`, `s3.dart`, `sftp.dart`, `oauth.dart`), keeping a folder in step (`sync.dart`), the queue and settings (`service.dart`), backups to an account (`cloud_backup.dart`), encryption (`crypt.dart`), the keychain (`secrets.dart`), the command line (`command.dart`). |
 | `lib/ui/files/` | The window, built from `mockups/files/`: `fm_shell.dart` (frame, commands, keys), `controller.dart` (tabs, panes, selection), `fm_views.dart`, `fm_sidebar.dart`, `fm_details.dart`, `fm_menus.dart`, `fm_cloud.dart` (Cloud and backup), `fm_places.dart` (This computer, Network), `fm_space.dart`. |
@@ -62,7 +63,8 @@ computer, Network, Space, Settings).
 
 Every change to files goes through `FileOps`, which records an undo step for it. Copies run on a
 background isolate with pause and cancel; name clashes are asked about before anything is written.
-Deleting moves to the trash: on Linux the desktop's own, elsewhere one in the app's data.
+Deleting moves to the trash: the desktop's own on Linux, the Recycle Bin on Windows (`recycle_bin.dart`),
+and one in the app's data on macOS and Android. Programs are started by `programs.dart`, each system's own way.
 
 Android 11 and newer hide `Android/data` and `Android/obb` from every app. `lib/files/hidden.dart` says
 which paths those are and sends work on them over the `fluidtransfer/hidden` channel to `FileHelper.kt`,

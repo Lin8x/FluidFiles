@@ -491,7 +491,7 @@ class _MenuPanelState extends State<_MenuPanel> {
   @override
   Widget build(BuildContext context) {
     final c = context.fm;
-    final rowH = context.tall(32), titleH = widget.title == null ? 0.0 : context.tall(24);
+    final rowH = context.tall(32), titleH = widget.title == null ? 0.0 : context.tall(28);
     // Wider with larger text, never wider than the window.
     final menuW = math.min(context.tall(widget.quick.isEmpty ? 262 : 290), widget.screen.width - 16);
     final head = titleH + (widget.quick.isNotEmpty ? context.tall(58) + 6 : 0);
