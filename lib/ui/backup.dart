@@ -54,9 +54,9 @@ class _BackupScreenState extends State<BackupScreen> {
               const SizedBox(width: 18),
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(s.lastBackup == null ? 'Not backed up yet' : 'Backed up ${agoText(s.lastBackup!)}', style: TextStyle(fontSize: 18, height: 1.2, fontWeight: FontWeight.w600, color: pal.ink)),
+                  Text(s.lastBackup == null ? 'Not backed up yet' : 'Backed up ${agoText(s.lastBackup!)}', style: TextStyle(fontSize: 20, height: 1.2, fontWeight: FontWeight.w600, color: pal.ink)),
                   const SizedBox(height: 4),
-                  Text(left.isEmpty ? 'Everything is included.' : 'All but ${left.map((c) => c.name).join(', ')}.', style: TextStyle(fontSize: 14, color: pal.mut)),
+                  Text(left.isEmpty ? 'Everything is included.' : 'All but ${left.map((c) => c.name).join(', ')}.', style: TextStyle(fontSize: 15, color: pal.mut)),
                   if (left.isNotEmpty)
                     TextButton(
                       style: TextButton.styleFrom(padding: EdgeInsets.zero, minimumSize: const Size(0, 36), foregroundColor: pal.p),
@@ -257,7 +257,7 @@ class _RestoreScreenState extends State<RestoreScreen> {
           const SheetTitle('Pick items to restore'),
           Group(color: c.pal.bg, children: [
             for (final e in g.entries)
-              Opt(title: e.key, selected: chosen.contains(e.key), check: true, trail: Text(sizeText(e.value), style: TextStyle(color: c.pal.mut, fontSize: 13)), onTap: () => set(() => chosen.contains(e.key) ? chosen.remove(e.key) : chosen.add(e.key))),
+              Opt(title: e.key, selected: chosen.contains(e.key), check: true, trail: Text(sizeText(e.value), style: TextStyle(color: c.pal.mut, fontSize: 15)), onTap: () => set(() => chosen.contains(e.key) ? chosen.remove(e.key) : chosen.add(e.key))),
           ]),
           Btn('Use these', big: true, onTap: () => Navigator.of(c).pop()),
         ])));

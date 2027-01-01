@@ -71,7 +71,7 @@ class NearbyView extends StatelessWidget {
             children: [
               Text(
                 sendList.isEmpty ? 'Add files to send, or drop them here' : '${sendList.length} to send · pick a device below',
-                style: TextStyle(fontSize: 12.5, color: c.ink, fontWeight: FontWeight.w500),
+                style: TextStyle(fontSize: 14, color: c.ink, fontWeight: FontWeight.w500),
               ),
               Wrap(
                 spacing: 6,
@@ -111,12 +111,12 @@ class NearbyView extends StatelessWidget {
                                 p.basename(x),
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: TextStyle(fontSize: 12, color: c.ink),
+                                style: TextStyle(fontSize: 13, color: c.ink),
                               ),
                             ),
                             InkWell(
                               onTap: () => onChange([...sendList]..remove(x)),
-                              child: Padding(padding: const EdgeInsets.all(5), child: Icon(Icons.close_rounded, size: 14, color: c.faint, semanticLabel: 'Remove')),
+                              child: Padding(padding: const EdgeInsets.all(5), child: Icon(Icons.close_rounded, size: 16, color: c.faint, semanticLabel: 'Remove')),
                             ),
                           ],
                         ),
@@ -209,12 +209,12 @@ class TransferRow extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(t.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w500, color: c.ink)),
+                  Text(t.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: c.ink)),
                   Text(
                     '${t.outgoing ? 'To' : 'From'} ${t.peerName} · ${t.paused ? 'paused · ' : ''}${t.percent}% of ${fileSize(t.total)}',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 11, color: c.mut),
+                    style: TextStyle(fontSize: 12.5, color: c.mut),
                   ),
                   const SizedBox(height: 4),
                   ClipRRect(
@@ -242,7 +242,7 @@ class _Bullet extends StatelessWidget {
     width: 30,
     height: 30,
     decoration: BoxDecoration(color: context.fm.s2, borderRadius: BorderRadius.circular(8)),
-    child: Icon(icon, size: 17, color: color),
+    child: Icon(icon, size: 20, color: color),
   );
 }
 
@@ -266,11 +266,11 @@ class TransfersPopover extends StatelessWidget {
             children: [
               const SizedBox(width: 8),
               Expanded(
-                child: Text('Transfers', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: c.ink)),
+                child: Text('Transfers', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: c.ink)),
               ),
               TextButton(
                 onPressed: onAll,
-                child: Text('Show all', style: TextStyle(fontSize: 12.5, color: c.acc)),
+                child: Text('Show all', style: TextStyle(fontSize: 14, color: c.acc)),
               ),
             ],
           ),
@@ -287,12 +287,12 @@ class TransfersPopover extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(e.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w500, color: c.ink)),
+                        Text(e.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: c.ink)),
                         Text(
                           '${e.outgoing ? 'To' : 'From'} ${e.peerName} · ${e.status == 'failed' ? 'didn’t finish' : e.status == 'canceled' ? 'canceled' : fileSize(e.total)} · ${agoText(e.when)}',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: TextStyle(fontSize: 11, color: c.mut),
+                          style: TextStyle(fontSize: 12.5, color: c.mut),
                         ),
                       ],
                     ),
@@ -303,7 +303,7 @@ class TransfersPopover extends StatelessWidget {
           if (recent.isEmpty && ops.jobs.isEmpty && !(t?.active ?? false))
             Padding(
               padding: const EdgeInsets.fromLTRB(8, 4, 8, 12),
-              child: Text('Nothing sent or received yet.', style: TextStyle(fontSize: 12.5, color: c.mut)),
+              child: Text('Nothing sent or received yet.', style: TextStyle(fontSize: 14, color: c.mut)),
             ),
         ],
       );
@@ -345,12 +345,12 @@ class DeviceView extends StatelessWidget {
                     textAlign: TextAlign.center,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600, color: c.ink),
+                    style: TextStyle(fontSize: 19, fontWeight: FontWeight.w600, color: c.ink),
                   ),
                   const SizedBox(height: 2),
                   Text(
                     online ? '${peer.os} · online' : (peer.lastSeen == null ? '${peer.os} · offline' : 'Offline · last seen ${agoText(peer.lastSeen!)}'),
-                    style: TextStyle(fontSize: 12.5, color: c.mut),
+                    style: TextStyle(fontSize: 14, color: c.mut),
                   ),
                   const SizedBox(height: 18),
                   Wrap(
@@ -415,7 +415,7 @@ class FmPage extends StatelessWidget {
                 spacing: 10,
                 runSpacing: 8,
                 children: [
-                  Text(title, style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: context.fm.ink)),
+                  Text(title, style: TextStyle(fontSize: 20, fontWeight: FontWeight.w600, color: context.fm.ink)),
                   Wrap(spacing: 8, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: actions),
                 ],
               ),
@@ -467,7 +467,7 @@ class PageHead extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.fromLTRB(2, 16, 2, 7),
-    child: Text(text, style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: context.fm.ink)),
+    child: Text(text, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: context.fm.ink)),
   );
 }
 
@@ -475,5 +475,5 @@ class PageText extends StatelessWidget {
   final String text;
   const PageText(this.text, {super.key});
   @override
-  Widget build(BuildContext context) => Text(text, style: TextStyle(fontSize: 12.5, height: 1.4, color: context.fm.mut));
+  Widget build(BuildContext context) => Text(text, style: TextStyle(fontSize: 14, height: 1.4, color: context.fm.mut));
 }

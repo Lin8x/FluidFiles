@@ -14,7 +14,7 @@ import 'fm_views.dart';
 import 'fm_widgets.dart';
 
 /// The big preview, smaller in short windows so the rows below it show.
-double _previewH(BuildContext context) => context.fit.short ? 90 : 160;
+double _previewH(BuildContext context) => context.fit.short ? 90 : 190;
 
 /// A round quick action under the preview.
 class QuickAction {
@@ -62,7 +62,7 @@ class _DetailsPaneState extends State<DetailsPane> {
           maxLines: 4,
           overflow: TextOverflow.ellipsis,
           textAlign: TextAlign.center,
-          style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: c.ink, height: 1.3),
+          style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: c.ink, height: 1.3),
         ),
         const SizedBox(height: 2),
         Text(
@@ -70,14 +70,14 @@ class _DetailsPaneState extends State<DetailsPane> {
               ? 'Folder${widget.host.folderCount(it) != null ? ' · ${sizeCell(widget.host, it)}' : ''}'
               : '${kindText(it.name)}${it.ext.isNotEmpty && kindOfName(it.name) != Kind.other ? ' (${it.ext.toUpperCase()})' : ''} · ${fileSize(it.size)}',
           textAlign: TextAlign.center,
-          style: TextStyle(fontSize: 12, color: c.mut),
+          style: TextStyle(fontSize: 14, color: c.mut),
         ),
         _H5(
           'Information',
           trailing: TextButton(
             onPressed: () => setState(() => more = !more),
             style: TextButton.styleFrom(minimumSize: Size.zero, padding: const EdgeInsets.symmetric(horizontal: 4), tapTargetSize: MaterialTapTargetSize.shrinkWrap),
-            child: Text(more ? 'Show less' : 'Show more', style: TextStyle(fontSize: 11.5, color: c.acc)),
+            child: Text(more ? 'Show less' : 'Show more', style: TextStyle(fontSize: 14, color: c.acc)),
           ),
         ),
         if (rec != null) ...[_Row('Deleted', fileDate(rec.deletedAt)), _Row('From', p.dirname(rec.originalPath))],
@@ -110,12 +110,12 @@ class _DetailsPaneState extends State<DetailsPane> {
         Text(
           '${sel.length} items',
           textAlign: TextAlign.center,
-          style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: c.ink),
+          style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: c.ink),
         ),
         Text(
           [if (bytes > 0) fileSize(bytes), if (dirs > 0) '$dirs folder${dirs == 1 ? '' : 's'}'].join(' · '),
           textAlign: TextAlign.center,
-          style: TextStyle(fontSize: 12, color: c.mut),
+          style: TextStyle(fontSize: 14, color: c.mut),
         ),
       ]);
     } else {
@@ -140,12 +140,12 @@ class _DetailsPaneState extends State<DetailsPane> {
           maxLines: 4,
           overflow: TextOverflow.ellipsis,
           textAlign: TextAlign.center,
-          style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: c.ink),
+          style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: c.ink),
         ),
         Text(
           '${pn.visible.length} item${pn.visible.length == 1 ? '' : 's'}',
           textAlign: TextAlign.center,
-          style: TextStyle(fontSize: 12, color: c.mut),
+          style: TextStyle(fontSize: 14, color: c.mut),
         ),
         if (l.isDir) ...[const _H5('Information'), _Row('Where', p.dirname(l.path!) == l.path ? '—' : p.dirname(l.path!))],
       ]);
@@ -160,7 +160,7 @@ class _DetailsPaneState extends State<DetailsPane> {
       );
     }
     final fit = context.fit;
-    final list = ListView(key: const PageStorageKey('fm-details'), shrinkWrap: widget.over && fit.compact, padding: EdgeInsets.fromLTRB(14, fit.short ? 8 : 16, 14, 18), children: kids);
+    final list = ListView(key: const PageStorageKey('fm-details'), shrinkWrap: widget.over && fit.compact, padding: EdgeInsets.fromLTRB(18, fit.short ? 8 : 20, 18, 22), children: kids);
     final body = widget.over
         ? Stack(
             children: [
@@ -175,10 +175,11 @@ class _DetailsPaneState extends State<DetailsPane> {
         : list;
     if (widget.over && fit.compact) return body;
     return Container(
-      width: widget.over ? math.min(context.tall(300), fit.w * .92) : (fit.large ? Breakpoints.detailsWide : Breakpoints.detailsWidth),
+      width: widget.over ? math.min(context.tall(310), fit.w * .92) : fit.detailsWidth,
       decoration: BoxDecoration(
-        color: c.side,
-        border: Border(left: BorderSide(color: c.line)),
+        color: widget.over ? c.float : c.bg,
+        borderRadius: widget.over ? BorderRadius.circular(16) : null,
+        border: widget.over ? null : Border(left: BorderSide(color: c.line)),
         boxShadow: widget.over ? c.shadow : null,
       ),
       child: Material(type: MaterialType.transparency, child: body),
@@ -235,8 +236,8 @@ class _CommentState extends State<_Comment> {
             alignment: Alignment.centerLeft,
             child: TextButton.icon(
               onPressed: () => setState(() => open = true),
-              icon: Icon(Icons.add_comment_outlined, size: 15, color: context.fm.acc),
-              label: Text('Add a comment', style: TextStyle(fontSize: 12, color: context.fm.acc)),
+              icon: Icon(Icons.add_comment_outlined, size: 17, color: context.fm.acc),
+              label: Text('Add a comment', style: TextStyle(fontSize: 14, color: context.fm.acc)),
             ),
           ),
   );
@@ -248,7 +249,7 @@ class _H5 extends StatelessWidget {
   const _H5(this.text, {this.trailing});
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(top: 12, bottom: 2),
+    padding: const EdgeInsets.only(top: 16, bottom: 2),
     child: Row(
       children: [
         Expanded(
@@ -256,7 +257,7 @@ class _H5 extends StatelessWidget {
             text,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: context.fm.ink),
+            style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: context.fm.ink),
           ),
         ),
         ?trailing,
@@ -274,14 +275,14 @@ class _Row extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.fm;
     return Container(
-      padding: const EdgeInsets.symmetric(vertical: 6),
+      padding: const EdgeInsets.symmetric(vertical: 8),
       decoration: BoxDecoration(
         border: Border(bottom: BorderSide(color: c.line)),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(label, style: TextStyle(fontSize: 12, color: c.mut)),
+          Text(label, style: TextStyle(fontSize: 14, color: c.mut)),
           const SizedBox(width: 12),
           Expanded(
             child: Align(
@@ -291,7 +292,7 @@ class _Row extends StatelessWidget {
                   SelectableText(
                     text ?? '',
                     textAlign: TextAlign.right,
-                    style: TextStyle(fontSize: 12, color: c.ink),
+                    style: TextStyle(fontSize: 14, color: c.ink),
                   ),
             ),
           ),
@@ -308,7 +309,7 @@ class _Qa extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.fm;
     return SizedBox(
-      width: context.tall(58),
+      width: context.tall(64),
       child: InkWell(
         onTap: a.onTap,
         borderRadius: BorderRadius.circular(8),
@@ -317,17 +318,17 @@ class _Qa extends StatelessWidget {
           child: Column(
             children: [
               Container(
-                width: 36,
-                height: 36,
+                width: 44,
+                height: 44,
                 decoration: BoxDecoration(color: c.s2, shape: BoxShape.circle),
-                child: Icon(a.icon, size: 18, color: c.ink),
+                child: Icon(a.icon, size: 22, color: c.acc),
               ),
               const SizedBox(height: 5),
               Text(
                 a.label,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 11, color: c.ink),
+                style: TextStyle(fontSize: 12.5, color: c.ink),
               ),
             ],
           ),
@@ -343,7 +344,7 @@ class _Preview extends StatelessWidget {
   @override
   Widget build(BuildContext context) => SizedBox(
     height: _previewH(context),
-    child: Center(child: BigIcon(item, size: item.kind.visual ? math.min(200, _previewH(context) * 1.18) : math.min(120, _previewH(context) * .75))),
+    child: Center(child: BigIcon(item, size: item.kind.visual ? math.min(220, _previewH(context) * 1.16) : math.min(160, _previewH(context) * .9))),
   );
 }
 

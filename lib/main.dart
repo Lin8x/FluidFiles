@@ -15,6 +15,7 @@ import 'files/apps.dart';
 import 'files/clipboard.dart';
 import 'files/drives.dart';
 import 'files/hidden.dart';
+import 'ui/window.dart';
 
 Future<void> main([List<String> args = const []]) async {
   runZonedGuarded(() async {
@@ -36,6 +37,7 @@ Future<void> main([List<String> args = const []]) async {
     await HiddenFolders.init();
     unawaited(HiddenFolders.clearCopies());
     unawaited(startCloud());
+    await AppWindow.instance.init();
     runApp(const FluidApp());
     if (Platform.isMacOS) asked.addAll(await shellChannel.invokeListMethod<String>('opened').catchError((_) => null) ?? const []);
     if (asked.isNotEmpty) openFromOutside(asked);

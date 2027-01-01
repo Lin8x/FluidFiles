@@ -23,6 +23,7 @@ extension FmMenus on FileManagerState {
     MenuSpec('Show hidden files', shortcut: _k('hidden'), checked: ctl.showHidden, onTap: ctl.toggleHidden),
     if (!context.fit.compact) MenuSpec('Tick boxes', checked: ctl.checks, onTap: ctl.toggleChecks),
     if (!context.fit.compact) MenuSpec('Folder tree', checked: ctl.tree, onTap: () => ctl.setTree(!ctl.tree)),
+    if (!context.fit.compact && !context.fit.rail) MenuSpec('Sidebar', checked: !_sideOff, onTap: toggleSidebar),
     MenuSpec('Folder sizes', checked: ctl.folderSizes, onTap: ctl.toggleFolderSizes),
     if (ctl.here != null) MenuSpec('Own view for this folder', checked: ctl.ownLook, onTap: ctl.toggleOwnLook),
     MenuSpec('Details pane', shortcut: _k('details'), checked: context.fit.detailsBeside ? ctl.detailsPane : ctl.detailsOver, onTap: toggleDetails),
@@ -31,6 +32,8 @@ extension FmMenus on FileManagerState {
   ];
 
   List<MenuSpec> _newItems() => [
+    MenuSpec('New tab', icon: Icons.tab_rounded, shortcut: _k('newTab'), onTap: ctl.newTab),
+    const MenuSpec.divider(),
     MenuSpec('Folder', icon: Icons.create_new_folder_rounded, shortcut: _k('newFolder'), onTap: ctl.newFolder),
     MenuSpec('Text document', icon: Icons.note_add_rounded, onTap: ctl.newFile),
     MenuSpec('Folder with the selection', icon: Icons.drive_file_move_rtl_rounded, shortcut: _k('withSelection'), onTap: ctl.selection.isEmpty || ctl.fixed ? null : ctl.folderWithSelection),
@@ -40,6 +43,20 @@ extension FmMenus on FileManagerState {
   List<MenuSpec> _moreItems() {
     final sel = ctl.selection.isNotEmpty, dir = ctl.here != null, fixed = ctl.fixed;
     return [
+      if (_folded.isNotEmpty && !_inTrash) ...[
+        if (_folded.contains('new')) MenuSpec('New', icon: Icons.add_rounded, sub: dir ? _newItems() : null),
+        if (_folded.contains('share') && engine.settings.feature('send')) MenuSpec('Share…', icon: Icons.ios_share_rounded, shortcut: _k('share'), onTap: sel ? share : null),
+      ],
+      if (_folded.contains('view')) MenuSpec('View', icon: Icons.grid_view_rounded, sub: _viewItems()),
+      if (_folded.contains('sort')) MenuSpec('Sort by', icon: Icons.sort_rounded, sub: _sortItems()),
+      if (_folded.contains('transfers')) MenuSpec('Transfers', icon: Icons.swap_vert_rounded, onTap: () => ctl.go(const Loc.app('activity'))),
+      if (_folded.isNotEmpty) const MenuSpec.divider(),
+      if (_inTrash) ...[
+        MenuSpec('Put back', icon: Icons.restore_from_trash_rounded, onTap: sel ? ctl.restoreSel : null),
+        MenuSpec('Delete for good', icon: Icons.delete_forever_rounded, onTap: sel ? deleteForever : null),
+        MenuSpec('Empty Trash', icon: Icons.delete_sweep_rounded, onTap: ctl.pane.visible.isNotEmpty ? emptyTrash : null),
+        const MenuSpec.divider(),
+      ],
       MenuSpec('Organize…', icon: Icons.auto_awesome_mosaic_rounded, shortcut: _k('organize'), onTap: dir ? organize : null),
       MenuSpec('See what takes space', icon: Icons.donut_large_rounded, shortcut: _k('space'), onTap: () => run('space')),
       MenuSpec('Find duplicates…', icon: Icons.file_copy_outlined, shortcut: _k('dups'), onTap: dir ? () => run('dups') : null),

@@ -53,13 +53,13 @@ class OpensWith extends StatelessWidget {
               s.data?.name ?? (s.connectionState == ConnectionState.done ? 'No app yet' : '…'),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: 12.5, color: c.ink),
+              style: TextStyle(fontSize: 14, color: c.ink),
             ),
           ),
         ),
         TextButton(
           onPressed: onChange,
-          child: Text('Change…', style: TextStyle(fontSize: 12.5, color: c.acc)),
+          child: Text('Change…', style: TextStyle(fontSize: 14, color: c.acc)),
         ),
       ],
     );
@@ -137,7 +137,7 @@ class _OpenWithDialogState extends State<_OpenWithDialog> {
           child: list == null
               ? const Padding(padding: EdgeInsets.all(20), child: Center(child: CircularProgressIndicator(strokeWidth: 2)))
               : list.isEmpty
-              ? Padding(padding: const EdgeInsets.all(16), child: Text('No app for this was found.', style: TextStyle(fontSize: 12.5, color: c.mut)))
+              ? Padding(padding: const EdgeInsets.all(16), child: Text('No app for this was found.', style: TextStyle(fontSize: 14, color: c.mut)))
               : ListView(
                   shrinkWrap: true,
                   children: [
@@ -159,8 +159,8 @@ class _OpenWithDialogState extends State<_OpenWithDialog> {
           Align(
             alignment: Alignment.centerLeft,
             child: TextButton.icon(
-              icon: Icon(Icons.apps_rounded, size: 16, color: c.acc),
-              label: Text('Another app…', style: TextStyle(fontSize: 12.5, color: c.acc)),
+              icon: Icon(Icons.apps_rounded, size: 18, color: c.acc),
+              label: Text('Another app…', style: TextStyle(fontSize: 14, color: c.acc)),
               onPressed: () async {
                 // Windows and Android have their own list of every app.
                 if (Platform.isWindows || Platform.isAndroid) {
@@ -173,7 +173,7 @@ class _OpenWithDialogState extends State<_OpenWithDialog> {
             ),
           ),
         const SizedBox(height: 6),
-        Text('Remember this for', style: TextStyle(fontSize: 12.5, color: c.mut)),
+        Text('Remember this for', style: TextStyle(fontSize: 14, color: c.mut)),
         const SizedBox(height: 6),
         Wrap(
           spacing: 6,
@@ -188,7 +188,7 @@ class _OpenWithDialogState extends State<_OpenWithDialog> {
               FmChip(l, on: scope == s, onTap: () => setState(() => scope = s)),
           ],
         ),
-        if (problem != null) Padding(padding: const EdgeInsets.only(top: 10), child: Text(problem!, style: TextStyle(fontSize: 12.5, color: c.err))),
+        if (problem != null) Padding(padding: const EdgeInsets.only(top: 10), child: Text(problem!, style: TextStyle(fontSize: 14, color: c.err))),
         FmButtons([FmBtn('Cancel', onTap: () => Navigator.of(context).pop()), FmBtn(pick == AppRef.self ? 'Save' : 'Open', primary: true, onTap: pick == null ? null : _go)]),
       ],
     );
@@ -220,12 +220,12 @@ class _Choice extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, color: c.ink)),
-                    if (sub != null) Text(sub!, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11.5, color: c.mut)),
+                    Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 15, color: c.ink)),
+                    if (sub != null) Text(sub!, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, color: c.mut)),
                   ],
                 ),
               ),
-              if (on) Icon(Icons.check_circle_rounded, size: 17, color: c.acc),
+              if (on) Icon(Icons.check_circle_rounded, size: 20, color: c.acc),
             ],
           ),
         ),
@@ -307,7 +307,7 @@ class _OrganizeDialogState extends State<_OrganizeDialog> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         FmTitle('Organize ${widget.ctl.locName(Loc.dir(widget.dir))}', icon: Icons.auto_awesome_mosaic_rounded),
-        Text(count == null ? 'Sort files into folders by' : 'Sort $count file${count == 1 ? '' : 's'} into folders by', style: TextStyle(fontSize: 12.5, color: c.mut)),
+        Text(count == null ? 'Sort files into folders by' : 'Sort $count file${count == 1 ? '' : 's'} into folders by', style: TextStyle(fontSize: 14, color: c.mut)),
         const SizedBox(height: 8),
         LayoutBuilder(
           builder: (context, box) {
@@ -339,10 +339,10 @@ class _OrganizeDialogState extends State<_OrganizeDialog> {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Icon(_icons[b], size: 18, color: b == by ? c.acc : c.mut),
+                                Icon(_icons[b], size: 20, color: b == by ? c.acc : c.mut),
                                 const SizedBox(height: 3),
-                                Text(b.label, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w500, color: c.ink)),
-                                Text(b.example, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11, color: c.faint)),
+                                Text(b.label, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: c.ink)),
+                                Text(b.example, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12.5, color: c.faint)),
                               ],
                             ),
                           ),
@@ -355,12 +355,12 @@ class _OrganizeDialogState extends State<_OrganizeDialog> {
           },
         ),
         const SizedBox(height: 12),
-        Text('Preview', style: TextStyle(fontSize: 12.5, color: c.mut)),
+        Text('Preview', style: TextStyle(fontSize: 14, color: c.mut)),
         const SizedBox(height: 6),
         if (plan == null)
           const SizedBox(height: 24)
         else if (plan!.isEmpty)
-          Text('There are no files to sort here.', style: TextStyle(fontSize: 12.5, color: c.faint))
+          Text('There are no files to sort here.', style: TextStyle(fontSize: 14, color: c.faint))
         else
           Wrap(
             spacing: 6,
@@ -377,7 +377,7 @@ class _OrganizeDialogState extends State<_OrganizeDialog> {
             _plan();
           }),
         if (engine.settings.feature('auto')) FmCheck('Keep doing this for new files', keep, (v) => setState(() => keep = v)),
-        Text('Folders stay where they are. You can undo it in one step.', style: TextStyle(fontSize: 12, color: c.faint)),
+        Text('Folders stay where they are. You can undo it in one step.', style: TextStyle(fontSize: 13, color: c.faint)),
         FmButtons([
           FmBtn('Cancel', onTap: () => Navigator.of(context).pop()),
           FmBtn(busy ? 'Sorting…' : 'Organize', primary: true, onTap: busy || (plan?.isEmpty ?? true) ? null : _go),
@@ -418,7 +418,7 @@ class _PasswordState extends State<_Password> {
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       FmTitle('“${widget.name}” is protected', icon: Icons.lock_rounded),
-      Text(widget.wrong ? 'That password isn’t right. Try again.' : 'Type its password. It’s remembered until you close FluidFiles.', style: TextStyle(fontSize: 12.5, color: widget.wrong ? context.fm.err : context.fm.mut)),
+      Text(widget.wrong ? 'That password isn’t right. Try again.' : 'Type its password. It’s remembered until you close FluidFiles.', style: TextStyle(fontSize: 14, color: widget.wrong ? context.fm.err : context.fm.mut)),
       const SizedBox(height: 10),
       FmField(t, label: 'Password', obscure: true, autofocus: true, onSubmitted: (_) => _ok()),
       FmButtons([FmBtn('Cancel', onTap: () => Navigator.of(context).pop()), FmBtn('Open', primary: true, onTap: _ok)]),
@@ -471,7 +471,7 @@ class _CompressDialogState extends State<_CompressDialog> {
   @override
   Widget build(BuildContext context) {
     final c = context.fm;
-    Widget label(String t) => Padding(padding: const EdgeInsets.only(top: 12, bottom: 6), child: Text(t, style: TextStyle(fontSize: 12.5, color: c.mut)));
+    Widget label(String t) => Padding(padding: const EdgeInsets.only(top: 12, bottom: 6), child: Text(t, style: TextStyle(fontSize: 14, color: c.mut)));
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -607,7 +607,7 @@ class _ConnectDialogState extends State<_ConnectDialog> {
         FmCheck('Add to the sidebar', keep, (v) => setState(() => keep = v)),
         if (keep && Platform.isWindows) FmCheck('Map as a drive (${_letter()})', map, (v) => setState(() => map = v)),
         if (keep) FmCheck('Connect when FluidFiles starts', atStart, (v) => setState(() => atStart = v)),
-        if (problem != null) Padding(padding: const EdgeInsets.only(top: 6), child: Text(problem!, style: TextStyle(fontSize: 12.5, color: c.err))),
+        if (problem != null) Padding(padding: const EdgeInsets.only(top: 6), child: Text(problem!, style: TextStyle(fontSize: 14, color: c.err))),
         FmButtons([FmBtn('Cancel', onTap: () => Navigator.of(context).pop()), FmBtn(busy ? 'Connecting…' : 'Connect', primary: true, onTap: busy ? null : _go)]),
       ],
     );

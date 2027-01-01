@@ -38,15 +38,15 @@ class _CardHead extends StatelessWidget {
           width: 40,
           height: 40,
           decoration: BoxDecoration(color: c.s2, borderRadius: BorderRadius.circular(10)),
-          child: Icon(icon, size: 21, color: c.ink),
+          child: Icon(icon, size: 23, color: c.ink),
         ),
         const SizedBox(width: 12),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: c.ink)),
-              Text(sub, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: c.mut)),
+              Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: c.ink)),
+              Text(sub, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, color: c.mut)),
             ],
           ),
         ),
@@ -164,18 +164,18 @@ class _LinkRow extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
         child: Row(
           children: [
-            Icon(icon, size: 20, color: c.mut),
+            Icon(icon, size: 22, color: c.mut),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w500, color: c.ink)),
-                  Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: c.mut)),
+                  Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w500, color: c.ink)),
+                  Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, color: c.mut)),
                 ],
               ),
             ),
-            Icon(Icons.chevron_right_rounded, size: 18, color: c.faint),
+            Icon(Icons.chevron_right_rounded, size: 20, color: c.faint),
           ],
         ),
       ),
@@ -243,7 +243,7 @@ class _NetworkPageState extends State<NetworkPage> {
                   if (f.scanning)
                     SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: context.fm.acc))
                   else
-                    Icon(Icons.travel_explore_rounded, size: 20, color: context.fm.mut),
+                    Icon(Icons.travel_explore_rounded, size: 22, color: context.fm.mut),
                   const SizedBox(width: 12),
                   Expanded(
                     child: PageText(f.scanning || f.last == null ? 'Looking on your network…' : 'Nothing found. Is file sharing on, and are you on the same network?${opens ? ' You can also type an address with “Connect to server”.' : ''}'),

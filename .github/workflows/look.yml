@@ -1,0 +1,69 @@
+name: Look
+# On a working branch: starts the built app on Linux, Windows and macOS with made-up files and
+# takes pictures of its window, and draws the pictures in test/goldens again. Both are attached
+# to the run, to look at before a change goes to main.
+on:
+  push:
+    branches: ['claude/**']
+    paths: ['lib/**', 'assets/**', 'linux/**', 'windows/**', 'macos/**', 'test/**', 'tool/look/**', 'pubspec.*', '.github/workflows/look.yml']
+permissions:
+  contents: read
+env:
+  FLUTTER_VERSION: 3.50.3
+jobs:
+  goldens:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - run: flutter test --update-goldens --tags golden --timeout 120s
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: goldens
+          path: test/goldens
+  window:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: linux, os: ubuntu-24.04 }
+          - { name: windows, os: windows-latest }
+          - { name: macos, os: macos-latest }
+    name: window (${{ matrix.name }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - name: Linux build dependencies
+        if: matrix.name == 'linux'
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev xvfb xfwm4 xdotool imagemagick dbus-x11 libgl1-mesa-dri
+      - run: flutter build ${{ matrix.name }} --release
+      - name: Made-up files
+        shell: bash
+        run: bash tool/look/files.sh
+      - name: Pictures (Linux)
+        if: matrix.name == 'linux'
+        run: xvfb-run -a -s "-screen 0 1440x900x24 +extension Composite" dbus-run-session -- bash tool/look/linux.sh
+      - name: Pictures (Windows)
+        if: matrix.name == 'windows'
+        shell: pwsh
+        run: tool/look/windows.ps1
+      - name: Pictures (macOS)
+        if: matrix.name == 'macos'
+        run: bash tool/look/macos.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: window-${{ matrix.name }}
+          path: look/

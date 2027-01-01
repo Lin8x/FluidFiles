@@ -5,6 +5,7 @@
 #include "file_clipboard.h"
 #include "file_drag.h"
 #include "flutter/generated_plugin_registrant.h"
+#include "window_frame.h"
 
 struct _MyApplication {
   GtkApplication parent_instance;
@@ -24,20 +25,13 @@ static void my_application_activate(GApplication* application) {
 
   GtkWindow* window =
       GTK_WINDOW(gtk_application_window_new(GTK_APPLICATION(application)));
-  gtk_window_set_default_size(window, 980, 760);
+  gtk_window_set_default_size(window, 1180, 760);
   GdkGeometry hints;
   hints.min_width = 320;
   hints.min_height = 240;
   gtk_window_set_geometry_hints(window, nullptr, &hints, GDK_HINT_MIN_SIZE);
 
-  // If you want to use a header bar, uncomment the following lines.
-  // Header bars are commonly used in GNOME based desktop environments and
-  // allow additional widgets to be added to the title bar.
-  // See https://docs.gtk.org/gtk3/class.HeaderBar.html
-  // GtkHeaderBar* header_bar = GTK_HEADER_BAR(gtk_header_bar_new());
-  // gtk_widget_show(GTK_WIDGET(header_bar));
-  // gtk_header_bar_set_show_close_button(header_bar, TRUE);
-  // gtk_window_set_titlebar(window, GTK_WIDGET(header_bar));
+  window_frame_prepare(window);
 
   gtk_window_set_title(window, "FluidFiles");
   {
@@ -56,8 +50,7 @@ static void my_application_activate(GApplication* application) {
 
   FlView* view = fl_view_new(project);
   GdkRGBA background_color;
-  // The app's own grey, so the window doesn't flash black while it starts.
-  gdk_rgba_parse(&background_color, "#1e1e1e");
+  window_frame_background(&background_color);
   fl_view_set_background_color(view, &background_color);
   gtk_widget_show(GTK_WIDGET(view));
   gtk_container_add(GTK_CONTAINER(window), GTK_WIDGET(view));
@@ -71,6 +64,7 @@ static void my_application_activate(GApplication* application) {
   fl_register_plugins(FL_PLUGIN_REGISTRY(view));
   file_drag_init(view);
   file_clipboard_init(view);
+  window_frame_init(window, view);
 
   gtk_widget_grab_focus(GTK_WIDGET(view));
 }

@@ -260,7 +260,7 @@ class _PropertiesDialogState extends State<PropertiesDialog> {
         if (problem != null || factsError != null)
           Padding(
             padding: const EdgeInsets.only(top: 10),
-            child: Text(problem ?? factsError!, style: TextStyle(fontSize: 12.5, color: c.err)),
+            child: Text(problem ?? factsError!, style: TextStyle(fontSize: 14, color: c.err)),
           ),
         FmButtons(
           lead: d.properties.isEmpty
@@ -355,7 +355,7 @@ class _PropertiesDialogState extends State<PropertiesDialog> {
     );
     Widget head(String t) => FittedBox(
       fit: BoxFit.scaleDown,
-      child: Text(t, maxLines: 1, style: TextStyle(fontSize: 11.5, color: c.mut)),
+      child: Text(t, maxLines: 1, style: TextStyle(fontSize: 13, color: c.mut)),
     );
     final dir = widget.items.any((x) => x.isDir);
     return Column(
@@ -372,10 +372,10 @@ class _PropertiesDialogState extends State<PropertiesDialog> {
                   [cell(shift + 2, '$label can read'), cell(shift + 1, '$label can change'), cell(shift, '$label can run')],
                   Row(
                     children: [
-                      Icon(icon, size: 16, color: c.mut),
+                      Icon(icon, size: 18, color: c.mut),
                       const SizedBox(width: 6),
                       Expanded(
-                        child: Text(label, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12.5, color: c.ink)),
+                        child: Text(label, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 14, color: c.ink)),
                       ),
                     ],
                   ),
@@ -449,7 +449,7 @@ class _PropertiesDialogState extends State<PropertiesDialog> {
     Widget line(String v) => Row(
       children: [
         Expanded(
-          child: SelectableText(v, style: TextStyle(fontSize: 11.5, fontFamily: 'monospace', fontFamilyFallback: const ['Roboto Flex'], color: c.ink)),
+          child: SelectableText(v, style: TextStyle(fontSize: 13, fontFamily: 'monospace', fontFamilyFallback: const ['Roboto Flex'], color: c.ink)),
         ),
         TbButton(icon: Icons.copy_rounded, tooltip: 'Copy', height: 28, onTap: () => Clipboard.setData(ClipboardData(text: v))),
       ],
@@ -465,10 +465,10 @@ class _PropertiesDialogState extends State<PropertiesDialog> {
             padding: const EdgeInsets.only(top: 8),
             child: Row(
               children: [
-                Icon(hit != null ? Icons.check_circle_rounded : Icons.cancel_rounded, size: 17, color: hit != null ? c.ok : c.err),
+                Icon(hit != null ? Icons.check_circle_rounded : Icons.cancel_rounded, size: 20, color: hit != null ? c.ok : c.err),
                 const SizedBox(width: 6),
                 Expanded(
-                  child: Text(hit != null ? 'It matches ($hit). This is the same file.' : 'It doesn’t match any of the three.', style: TextStyle(fontSize: 12.5, color: c.ink)),
+                  child: Text(hit != null ? 'It matches ($hit). This is the same file.' : 'It doesn’t match any of the three.', style: TextStyle(fontSize: 14, color: c.ink)),
                 ),
               ],
             ),
@@ -527,14 +527,14 @@ class _PropertiesDialogState extends State<PropertiesDialog> {
                 Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(Icons.history_rounded, size: 18, color: c.mut),
+                    Icon(Icons.history_rounded, size: 20, color: c.mut),
                     const SizedBox(width: 9),
                     Flexible(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(fileDate(x.when), style: TextStyle(fontSize: 13, color: c.ink)),
-                          Text('${x.place} · ${fileSize(x.size)}', style: TextStyle(fontSize: 11.5, color: c.mut)),
+                          Text(fileDate(x.when), style: TextStyle(fontSize: 15, color: c.ink)),
+                          Text('${x.place} · ${fileSize(x.size)}', style: TextStyle(fontSize: 13, color: c.mut)),
                         ],
                       ),
                     ),
@@ -557,7 +557,7 @@ class _Hint extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.symmetric(vertical: 4),
-    child: Text(text, style: TextStyle(fontSize: 12.5, height: 1.4, color: context.fm.mut)),
+    child: Text(text, style: TextStyle(fontSize: 14, height: 1.4, color: context.fm.mut)),
   );
 }
 
@@ -577,8 +577,8 @@ class Facts extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 4),
               child: () {
-                final l = Text(label, style: TextStyle(fontSize: 12.5, color: c.mut));
-                final v = w ?? SelectableText(text ?? '', style: TextStyle(fontSize: 12.5, color: c.ink));
+                final l = Text(label, style: TextStyle(fontSize: 14, color: c.mut));
+                final v = w ?? SelectableText(text ?? '', style: TextStyle(fontSize: 14, color: c.ink));
                 return narrow
                     ? Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [l, const SizedBox(height: 2), v])
                     : Row(
@@ -627,7 +627,7 @@ class FmTabs extends StatelessWidget {
                       borderRadius: BorderRadius.circular(6),
                       child: Padding(
                         padding: EdgeInsets.symmetric(horizontal: 12, vertical: context.fit.compact ? 10 : 5),
-                        child: Text(label, style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w500, color: id == value ? c.ink : c.mut)),
+                        child: Text(label, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: id == value ? c.ink : c.mut)),
                       ),
                     ),
                   ),

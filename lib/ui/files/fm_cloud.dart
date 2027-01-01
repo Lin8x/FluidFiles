@@ -173,8 +173,8 @@ class _Line extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: c.ink)),
-                Text(sub, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11.5, color: bad ? c.warn : c.mut)),
+                Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w500, color: c.ink)),
+                Text(sub, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, color: bad ? c.warn : c.mut)),
                 if (bar != null) Padding(padding: const EdgeInsets.only(top: 5), child: _Bar(bar!)),
               ],
             ),
@@ -300,8 +300,8 @@ class CloudFlyout extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(u.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: c.ink)),
-                    if (u.live > 0 && eta.isNotEmpty) Text('Done in $eta', style: TextStyle(fontSize: 11.5, color: c.mut)),
+                    Text(u.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: c.ink)),
+                    if (u.live > 0 && eta.isNotEmpty) Text('Done in $eta', style: TextStyle(fontSize: 13, color: c.mut)),
                   ],
                 ),
               ),
@@ -324,13 +324,13 @@ class CloudFlyout extends StatelessWidget {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text('${a.name} · ${a.email}', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: c.ink)),
+                          Text('${a.name} · ${a.email}', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, color: c.ink)),
                           if (a.used != null && a.total != null && a.total! > 0) ...[const SizedBox(height: 3), _Bar(a.used! / a.total!, full: true)],
                         ],
                       ),
                     ),
                     const SizedBox(width: 10),
-                    Text(_room(a, short: true), style: TextStyle(fontSize: 11, color: c.mut)),
+                    Text(_room(a, short: true), style: TextStyle(fontSize: 12.5, color: c.mut)),
                   ],
                 ),
               ),
@@ -341,13 +341,13 @@ class CloudFlyout extends StatelessWidget {
           if (b == null && cloud.jobs.isEmpty)
             Padding(
               padding: const EdgeInsets.fromLTRB(8, 6, 8, 8),
-              child: Text(cloud.accounts.isEmpty ? 'Add a cloud account or set up a backup, and it shows here.' : 'New and changed files upload on their own.', style: TextStyle(fontSize: 12.5, color: c.mut)),
+              child: Text(cloud.accounts.isEmpty ? 'Add a cloud account or set up a backup, and it shows here.' : 'New and changed files upload on their own.', style: TextStyle(fontSize: 14, color: c.mut)),
             ),
           Align(
             alignment: Alignment.center,
             child: TextButton(
               onPressed: onAll,
-              child: Text(cloud.accounts.isEmpty ? 'Open Cloud and backup' : 'See all uploads', style: TextStyle(fontSize: 12.5, color: c.acc)),
+              child: Text(cloud.accounts.isEmpty ? 'Open Cloud and backup' : 'See all uploads', style: TextStyle(fontSize: 14, color: c.acc)),
             ),
           ),
         ],
@@ -385,7 +385,7 @@ class _Open extends StatelessWidget {
             final beside = box.maxWidth > context.tall(420);
             final room = [
               if (bar != null) _Bar(bar!, height: 4, full: true),
-              if (end != null && end!.isNotEmpty) Text(end!, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11.5, color: c.mut)),
+              if (end != null && end!.isNotEmpty) Text(end!, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, color: c.mut)),
             ];
             return Row(
               children: [
@@ -395,8 +395,8 @@ class _Open extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w500, color: c.ink)),
-                      if (sub != null) Text(sub!, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: warn ? c.warn : c.mut)),
+                      Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w500, color: c.ink)),
+                      if (sub != null) Text(sub!, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, color: warn ? c.warn : c.mut)),
                       if (!beside && room.isNotEmpty) ...[const SizedBox(height: 5), ...room],
                     ],
                   ),
@@ -407,7 +407,7 @@ class _Open extends StatelessWidget {
                     child: SizedBox(width: context.tall(130), child: Column(crossAxisAlignment: CrossAxisAlignment.end, spacing: 4, children: room)),
                   ),
                 const SizedBox(width: 6),
-                Icon(Icons.chevron_right_rounded, size: 18, color: c.faint),
+                Icon(Icons.chevron_right_rounded, size: 20, color: c.faint),
               ],
             );
           },
@@ -453,8 +453,8 @@ class _CloudPageState extends State<CloudPage> {
       alignment: Alignment.centerLeft,
       child: TextButton.icon(
         onPressed: () => widget.view.value = null,
-        icon: Icon(Icons.arrow_back_rounded, size: 17, color: context.fm.acc),
-        label: Text('Cloud and backup', style: TextStyle(fontSize: 13, color: context.fm.acc)),
+        icon: Icon(Icons.arrow_back_rounded, size: 20, color: context.fm.acc),
+        label: Text('Cloud and backup', style: TextStyle(fontSize: 15, color: context.fm.acc)),
       ),
     ),
   );
@@ -474,7 +474,7 @@ class _CloudPageState extends State<CloudPage> {
     final rows = _sorted(cloud.jobs.where((j) => showDone || j.state != JobState.done));
     final backup = s.feature('backup'), accounts = s.feature('cloud');
     final trouble = [for (final a in cloud.accounts) if (cloud.syncOf(a.id) case final x? when x.held.isNotEmpty) (a, x)];
-    Widget link(String t, VoidCallback f) => TextButton(onPressed: f, child: Text(t, style: TextStyle(fontSize: 12.5, color: c.acc)));
+    Widget link(String t, VoidCallback f) => TextButton(onPressed: f, child: Text(t, style: TextStyle(fontSize: 14, color: c.acc)));
     return [
       FmCard(
         child: LayoutBuilder(
@@ -497,7 +497,7 @@ class _CloudPageState extends State<CloudPage> {
                         alignment: Alignment.center,
                         children: [
                           SizedBox(width: 42, height: 42, child: CircularProgressIndicator(value: u.fraction, strokeWidth: 3, backgroundColor: c.line, color: u.live > 0 ? c.acc : c.ok)),
-                          Icon(u.live > 0 ? Icons.cloud_upload_rounded : Icons.cloud_done_rounded, size: 20, color: u.live > 0 ? c.acc : c.ok),
+                          Icon(u.live > 0 ? Icons.cloud_upload_rounded : Icons.cloud_done_rounded, size: 22, color: u.live > 0 ? c.acc : c.ok),
                         ],
                       ),
                     ),
@@ -506,7 +506,7 @@ class _CloudPageState extends State<CloudPage> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(u.title, style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600, color: c.ink)),
+                          Text(u.title, style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w600, color: c.ink)),
                           Text(
                             cloud.waitingFor ??
                                 (u.live > 0 && !u.paused
@@ -516,7 +516,7 @@ class _CloudPageState extends State<CloudPage> {
                                     : cloud.accounts.isEmpty && s.backupPlaces.isEmpty
                                     ? 'Add a cloud account or set up a backup below.'
                                     : 'New and changed files upload on their own.'),
-                            style: TextStyle(fontSize: 12.5, color: c.mut),
+                            style: TextStyle(fontSize: 14, color: c.mut),
                           ),
                         ],
                       ),
@@ -583,7 +583,7 @@ class _CloudPageState extends State<CloudPage> {
                 padding: const EdgeInsets.all(14),
                 child: Row(
                   children: [
-                    Icon(Icons.cloud_done_outlined, size: 18, color: c.mut),
+                    Icon(Icons.cloud_done_outlined, size: 20, color: c.mut),
                     const SizedBox(width: 10),
                     const Expanded(child: PageText('Nothing is uploading.')),
                   ],
@@ -619,7 +619,7 @@ class _CloudPageState extends State<CloudPage> {
       const SizedBox(height: 14),
       FmCard(
         padding: EdgeInsets.zero,
-        child: _Open(lead: Icon(Icons.tune_rounded, size: 20, color: c.mut), title: 'Upload settings', sub: 'Speed limit, files at once, battery, free up space', onTap: () => widget.view.value = 'set'),
+        child: _Open(lead: Icon(Icons.tune_rounded, size: 22, color: c.mut), title: 'Upload settings', sub: 'Speed limit, files at once, battery, free up space', onTap: () => widget.view.value = 'set'),
       ),
     ];
   }
@@ -676,10 +676,10 @@ class _Held extends StatelessWidget {
       children: [
         Row(
           children: [
-            Icon(Icons.warning_amber_rounded, size: 20, color: context.fm.warn),
+            Icon(Icons.warning_amber_rounded, size: 22, color: context.fm.warn),
             const SizedBox(width: 10),
             Expanded(
-              child: Text('${sync.held.length} files of ${a.email} were deleted on this ${engine.kind}', style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: context.fm.ink)),
+              child: Text('${sync.held.length} files of ${a.email} were deleted on this ${engine.kind}', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: context.fm.ink)),
             ),
           ],
         ),
@@ -770,15 +770,15 @@ class _AccountState extends State<_Account> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(a.email, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: c.ink)),
-                        Text(a.used == null ? 'It doesn’t say how full it is' : '${_room(a)}${a.total == null ? '' : ' used'}', style: TextStyle(fontSize: 12, color: c.mut)),
+                        Text(a.email, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: c.ink)),
+                        Text(a.used == null ? 'It doesn’t say how full it is' : '${_room(a)}${a.total == null ? '' : ' used'}', style: TextStyle(fontSize: 13, color: c.mut)),
                       ],
                     ),
                   ),
                 ],
               ),
               if (a.used != null && a.total != null && a.total! > 0) ...[const SizedBox(height: 10), _Bar(a.used! / a.total!, height: 6, full: true)],
-              if (bad != null) ...[const SizedBox(height: 10), Text(bad.message, style: TextStyle(fontSize: 12.5, color: c.warn))],
+              if (bad != null) ...[const SizedBox(height: 10), Text(bad.message, style: TextStyle(fontSize: 14, color: c.warn))],
               const SizedBox(height: 12),
               Wrap(
                 spacing: 8,
@@ -820,8 +820,8 @@ class _AccountState extends State<_Account> {
           alignment: Alignment.centerLeft,
           child: TextButton.icon(
             onPressed: () => setState(() => more = !more),
-            icon: Icon(more ? Icons.expand_less_rounded : Icons.expand_more_rounded, size: 18, color: c.acc),
-            label: Text('Advanced', style: TextStyle(fontSize: 13, color: c.acc)),
+            icon: Icon(more ? Icons.expand_less_rounded : Icons.expand_more_rounded, size: 20, color: c.acc),
+            label: Text('Advanced', style: TextStyle(fontSize: 15, color: c.acc)),
           ),
         ),
         if (more)
@@ -860,7 +860,7 @@ class _AccountState extends State<_Account> {
                   SettingRow(
                     title: 'Command line',
                     sub: 'For scripts and timers',
-                    control: SelectableText('fluidfiles cloud sync ${a.id}', style: TextStyle(fontSize: 12, fontFamily: 'monospace', color: c.ink)),
+                    control: SelectableText('fluidfiles cloud sync ${a.id}', style: TextStyle(fontSize: 13, fontFamily: 'monospace', color: c.ink)),
                   ),
               ],
             ),
@@ -899,7 +899,7 @@ Future<bool> _ask(BuildContext context, String title, String text, String action
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           FmTitle(title),
-          Text(text, style: TextStyle(fontSize: 12.5, height: 1.4, color: c.fm.mut)),
+          Text(text, style: TextStyle(fontSize: 14, height: 1.4, color: c.fm.mut)),
           FmButtons([FmBtn('Cancel', onTap: () => Navigator.of(c).pop(false)), FmBtn(action, primary: true, danger: true, onTap: () => Navigator.of(c).pop(true))]),
         ],
       ),
@@ -996,7 +996,7 @@ class _EncryptDialogState extends State<_EncryptDialog> {
         const SizedBox(height: 8),
         FmField(b, label: 'Password again', hint: 'Password again', obscure: true, onChanged: (_) => setState(() {})),
         FmCheck('I wrote the password down', noted, (v) => setState(() => noted = v)),
-        if (a.text.isNotEmpty && why != null) Text(why, style: TextStyle(fontSize: 12.5, color: context.fm.warn)),
+        if (a.text.isNotEmpty && why != null) Text(why, style: TextStyle(fontSize: 14, color: context.fm.warn)),
         FmButtons([FmBtn('Cancel', onTap: () => Navigator.of(context).pop()), FmBtn('Encrypt', primary: true, onTap: why == null && noted ? () => Navigator.of(context).pop(a.text) : null)]),
       ],
     );
@@ -1160,7 +1160,7 @@ class _AddDialogState extends State<_AddDialog> {
   @override
   Widget build(BuildContext context) {
     final c = context.fm, k = kind;
-    final trouble = problem == null ? null : Padding(padding: const EdgeInsets.only(top: 8), child: Text(problem!, style: TextStyle(fontSize: 12.5, height: 1.4, color: c.err)));
+    final trouble = problem == null ? null : Padding(padding: const EdgeInsets.only(top: 8), child: Text(problem!, style: TextStyle(fontSize: 14, height: 1.4, color: c.err)));
     if (remotes case final l?) {
       return Column(
         mainAxisSize: MainAxisSize.min,
@@ -1195,8 +1195,8 @@ class _AddDialogState extends State<_AddDialog> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(name, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: c.ink)),
-                        if (note != null) Text(note, style: TextStyle(fontSize: 11.5, color: c.mut)),
+                        Text(name, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w500, color: c.ink)),
+                        if (note != null) Text(note, style: TextStyle(fontSize: 13, color: c.mut)),
                       ],
                     ),
                   ),
@@ -1240,7 +1240,7 @@ class _AddDialogState extends State<_AddDialog> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Padding(padding: const EdgeInsets.only(bottom: 4), child: Text(label, style: TextStyle(fontSize: 12, color: c.mut))),
+          Padding(padding: const EdgeInsets.only(bottom: 4), child: Text(label, style: TextStyle(fontSize: 13, color: c.mut))),
           FmField(f[id]!, label: label, hint: hint, obscure: secret, autofocus: first, onSubmitted: (_) => busy ? null : _go()),
         ],
       ),
@@ -1256,7 +1256,7 @@ class _AddDialogState extends State<_AddDialog> {
             children: [
               CloudTile(k, size: 26),
               const SizedBox(width: 10),
-              Expanded(child: Text(again == null ? k.label : 'Sign in to ${again.email}', maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: c.ink))),
+              Expanded(child: Text(again == null ? k.label : 'Sign in to ${again.email}', maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 16.5, fontWeight: FontWeight.w600, color: c.ink))),
             ],
           ),
         ),
@@ -1315,8 +1315,8 @@ Future<void> showOnlineInfo(BuildContext context, {required String name, require
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          SizedBox(width: math.min(110, ctx.tall(90)), child: Text(a, style: TextStyle(fontSize: 12.5, color: c.mut))),
-          Expanded(child: Text(b, style: TextStyle(fontSize: 12.5, color: c.ink))),
+          SizedBox(width: math.min(110, ctx.tall(90)), child: Text(a, style: TextStyle(fontSize: 14, color: c.mut))),
+          Expanded(child: Text(b, style: TextStyle(fontSize: 14, color: c.ink))),
         ],
       ),
     );

@@ -119,12 +119,12 @@ class _PaletteState extends State<_Palette> {
               icon,
               const SizedBox(width: 10),
               Expanded(
-                child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, color: c.ink)),
+                child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 15, color: c.ink)),
               ),
               if (trail.isNotEmpty)
                 ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 160),
-                  child: Text(trail, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11.5, color: c.faint)),
+                  child: Text(trail, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, color: c.faint)),
                 ),
             ],
           ),
@@ -150,12 +150,12 @@ class _PaletteState extends State<_Palette> {
         children: [
           FmField(_t, hint: 'Type a command, a place or a file name', label: 'Command or file', autofocus: true, onChanged: _typed, onSubmitted: (_) => _run(math.min(_at, math.max(0, n - 1)))),
           const SizedBox(height: 8),
-          for (final (i, e) in cmds.indexed) row(i, Icon(e.icon, size: 17, color: c.mut), e.label, e.keys),
+          for (final (i, e) in cmds.indexed) row(i, Icon(e.icon, size: 20, color: c.mut), e.label, e.keys),
           for (final (i, f) in _files.indexed) row(cmds.length + i, FileIcon(f, size: 17), f.name, shortPlace(p.dirname(f.path), widget.ctl.home)),
           if (n == 0)
             Padding(
               padding: const EdgeInsets.all(8),
-              child: Text('Nothing found', style: TextStyle(fontSize: 12.5, color: c.mut)),
+              child: Text('Nothing found', style: TextStyle(fontSize: 14, color: c.mut)),
             ),
         ],
       ),

@@ -3,7 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/look.dart';
 import '../../files/kinds.dart';
 
-/// The file manager's colours, from the approved mockup (draft 12): neutral greys like Finder,
+/// The file manager's colours, from the approved mockup (draft 16): neutral greys like Finder,
 /// one system-blue accent, solid blue row selection (grey in the inactive pane).
 class FmColors {
   final bool light;
@@ -40,16 +40,16 @@ class FmColors {
 
   static const dark = FmColors._(
     light: false,
-    bg: Color(0xFF1E1E1E),
-    side: Color(0xFF252526),
-    bar: Color(0xFF2A2A2B),
-    s1: Color(0xFF2C2C2E),
-    s2: Color(0xFF3A3A3C),
-    hover: Color(0x0EFFFFFF),
-    line: Color(0x16FFFFFF),
-    ink: Color(0xFFECECEE),
-    mut: Color(0xFFA1A1A6),
-    faint: Color(0xFF6E6E73),
+    bg: Color(0xFF1D1D1F),
+    side: Color(0xFF2A2B2E),
+    bar: Color(0xFF2B2B2E),
+    s1: Color(0xFF28282B),
+    s2: Color(0xFF3C3C40),
+    hover: Color(0x12FFFFFF),
+    line: Color(0x1AFFFFFF),
+    ink: Color(0xFFF2F2F4),
+    mut: Color(0xFFAEAEB4),
+    faint: Color(0xFF85858C),
     acc: Color(0xFF0A84FF),
     onAcc: Color(0xFFFFFFFF),
     sel: Color(0x380A84FF),
@@ -58,8 +58,8 @@ class FmColors {
     ok: Color(0xFF32D74B),
     err: Color(0xFFFF453A),
     warn: Color(0xFFFF9F0A),
-    folder: Color(0xFF5AA9FF),
-    rowSel: Color(0xFF0A64D8),
+    folder: Color(0xFF58AEF2),
+    rowSel: Color(0xFF0A62D6),
     rowSelInactive: Color(0xFF3A3A3C),
     shadow: [BoxShadow(color: Color(0x80000000), blurRadius: 36, offset: Offset(0, 12))],
   );
@@ -67,15 +67,15 @@ class FmColors {
   static const lightTheme = FmColors._(
     light: true,
     bg: Color(0xFFFFFFFF),
-    side: Color(0xFFF3F3F5),
-    bar: Color(0xFFF7F7F8),
-    s1: Color(0xFFF2F2F4),
-    s2: Color(0xFFE5E5EA),
-    hover: Color(0x0B000000),
-    line: Color(0x17000000),
+    side: Color(0xFFEEF0F3),
+    bar: Color(0xFFF8F8FA),
+    s1: Color(0xFFF5F5F7),
+    s2: Color(0xFFE3E3E8),
+    hover: Color(0x0D000000),
+    line: Color(0x1A000000),
     ink: Color(0xFF1D1D1F),
-    mut: Color(0xFF6E6E73),
-    faint: Color(0xFFA1A1A6),
+    mut: Color(0xFF63636A),
+    faint: Color(0xFF85858C),
     acc: Color(0xFF007AFF),
     onAcc: Color(0xFFFFFFFF),
     sel: Color(0x21007AFF),
@@ -84,8 +84,8 @@ class FmColors {
     ok: Color(0xFF28A745),
     err: Color(0xFFE5352B),
     warn: Color(0xFFD97706),
-    folder: Color(0xFF3D8EF0),
-    rowSel: Color(0xFF0A6CFF),
+    folder: Color(0xFF46A4EE),
+    rowSel: Color(0xFF0A66E0),
     rowSelInactive: Color(0xFFDCDCE1),
     shadow: [BoxShadow(color: Color(0x29000000), blurRadius: 32, offset: Offset(0, 12))],
   );
@@ -142,6 +142,22 @@ class FmColors {
   /// Black or white, whichever reads better on [c].
   static Color on(Color c) => c.computeLuminance() > .4 ? const Color(0xFF111113) : Colors.white;
 
+  /// Every other row of a list.
+  Color get stripe => light ? const Color(0x07000000) : const Color(0x08FFFFFF);
+
+  /// The round groups the toolbar's buttons sit in, and their edge.
+  Color get group => light ? bg : const Color(0x16FFFFFF);
+  Color get groupLine => light ? const Color(0x17000000) : const Color(0x17FFFFFF);
+
+  /// Behind the cards of a page such as Settings.
+  Color get page => light ? Color.alphaBlend(const Color(0x0A000000), bg) : bg;
+
+  /// What floats over the files: menus and dialogs.
+  Color get float => light ? bg : bar;
+
+  /// The folder or page that's open, in the sidebar.
+  Color get here => ink.withValues(alpha: light ? .1 : .13);
+
   Color kind(Kind k) => k == Kind.folder ? folder : kinds[k] ?? k.color;
 
   /// The colour behind an id from Settings › Appearance.
@@ -176,11 +192,11 @@ class FmColors {
     dividerColor: line,
     tooltipTheme: TooltipThemeData(
       waitDuration: const Duration(milliseconds: 600),
-      decoration: BoxDecoration(color: light ? const Color(0xFF3A3A3C) : const Color(0xFFE5E5EA), borderRadius: BorderRadius.circular(6)),
-      textStyle: TextStyle(fontSize: 12, color: light ? Colors.white : const Color(0xFF1D1D1F)),
+      decoration: BoxDecoration(color: light ? const Color(0xFF3A3A3C) : const Color(0xFFE5E5EA), borderRadius: BorderRadius.circular(8)),
+      textStyle: TextStyle(fontSize: 13, color: light ? Colors.white : const Color(0xFF1D1D1F)),
     ),
     textSelectionTheme: TextSelectionThemeData(cursorColor: acc, selectionColor: acc.withValues(alpha: .35), selectionHandleColor: acc),
-    scrollbarTheme: ScrollbarThemeData(thickness: const WidgetStatePropertyAll(6), radius: const Radius.circular(3), thumbColor: WidgetStatePropertyAll(mut.withValues(alpha: .4))),
+    scrollbarTheme: ScrollbarThemeData(thickness: const WidgetStatePropertyAll(7), radius: const Radius.circular(4), thumbColor: WidgetStatePropertyAll(mut.withValues(alpha: .4))),
     checkboxTheme: CheckboxThemeData(
       fillColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? acc : Colors.transparent),
       checkColor: WidgetStatePropertyAll(onAcc),
@@ -203,7 +219,7 @@ extension FmX on BuildContext {
 
 /// Text sizes from the mockup.
 abstract final class FmText {
-  static const double body = 13;
-  static const double small = 12;
-  static const double tiny = 11.5;
+  static const double body = 15;
+  static const double small = 13;
+  static const double tiny = 12.5;
 }

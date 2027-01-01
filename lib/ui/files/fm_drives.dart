@@ -63,7 +63,7 @@ class _PasswordState extends State<_Password> {
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       FmTitle('Unlock “${widget.name}”', icon: Icons.lock_rounded),
-      Text(widget.problem ?? 'This drive is encrypted. Type its password.', style: TextStyle(fontSize: 12.5, color: widget.problem == null ? context.fm.mut : context.fm.err)),
+      Text(widget.problem ?? 'This drive is encrypted. Type its password.', style: TextStyle(fontSize: 14, color: widget.problem == null ? context.fm.mut : context.fm.err)),
       const SizedBox(height: 10),
       FmField(t, label: 'Password', hint: 'Password', obscure: true, autofocus: true, onSubmitted: (_) => _ok()),
       FmButtons([FmBtn('Cancel', onTap: () => Navigator.of(context).pop()), FmBtn('Unlock', primary: true, onTap: _ok)]),
@@ -256,8 +256,8 @@ class _AddDriveState extends State<_AddDrive> {
   @override
   Widget build(BuildContext context) {
     final c = context.fm;
-    final trouble = problem == null ? null : Padding(padding: const EdgeInsets.only(top: 8), child: Text(problem!, style: TextStyle(fontSize: 12.5, height: 1.4, color: c.err)));
-    Widget text(String t) => Text(t, style: TextStyle(fontSize: 12.5, height: 1.4, color: c.mut));
+    final trouble = problem == null ? null : Padding(padding: const EdgeInsets.only(top: 8), child: Text(problem!, style: TextStyle(fontSize: 14, height: 1.4, color: c.err)));
+    Widget text(String t) => Text(t, style: TextStyle(fontSize: 14, height: 1.4, color: c.mut));
     Widget row(IconData i, String title, String sub, VoidCallback? f, {bool dim = false}) => Opacity(
       opacity: dim ? .6 : 1,
       child: InkWell(
@@ -267,25 +267,25 @@ class _AddDriveState extends State<_AddDrive> {
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
           child: Row(
             children: [
-              Icon(i, size: 21, color: c.mut),
+              Icon(i, size: 23, color: c.mut),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(title, style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w500, color: c.ink)),
-                    Text(sub, style: TextStyle(fontSize: 12, color: c.mut)),
+                    Text(title, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w500, color: c.ink)),
+                    Text(sub, style: TextStyle(fontSize: 13, color: c.mut)),
                   ],
                 ),
               ),
-              if (f != null) Icon(Icons.chevron_right_rounded, size: 18, color: c.faint),
+              if (f != null) Icon(Icons.chevron_right_rounded, size: 20, color: c.faint),
             ],
           ),
         ),
       ),
     );
     Widget back(VoidCallback f) => FmBtn('Back', onTap: busy ? null : f);
-    Widget label(String t) => Padding(padding: const EdgeInsets.only(top: 10, bottom: 4), child: Text(t, style: TextStyle(fontSize: 12, color: c.mut)));
+    Widget label(String t) => Padding(padding: const EdgeInsets.only(top: 10, bottom: 4), child: Text(t, style: TextStyle(fontSize: 13, color: c.mut)));
     final List<Widget> kids;
     if (step == null) {
       kids = [
@@ -339,7 +339,7 @@ class _AddDriveState extends State<_AddDrive> {
         Container(
           padding: const EdgeInsets.all(10),
           decoration: BoxDecoration(color: c.s1, borderRadius: BorderRadius.circular(8), border: Border.all(color: c.line)),
-          child: SelectableText(line!, style: TextStyle(fontSize: 12, fontFamily: 'monospace', color: c.ink)),
+          child: SelectableText(line!, style: TextStyle(fontSize: 13, fontFamily: 'monospace', color: c.ink)),
         ),
         const SizedBox(height: 8),
         text('Your system asks for your password. If the drive doesn’t mount this way, the line is taken out again.'),

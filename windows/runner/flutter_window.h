@@ -9,6 +9,7 @@
 #include "file_drag.h"
 #include "shell_integration.h"
 #include "win32_window.h"
+#include "window_frame.h"
 
 // A window that does nothing but host a Flutter view.
 class FlutterWindow : public Win32Window {
@@ -36,6 +37,9 @@ class FlutterWindow : public Win32Window {
 
   // Files dragged in and out.
   std::unique_ptr<FileDrag> drag_;
+
+  // The window's own title bar, or the app's.
+  std::unique_ptr<WindowFrame> frame_;
 };
 
 #endif  // RUNNER_FLUTTER_WINDOW_H_

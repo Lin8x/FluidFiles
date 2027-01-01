@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
@@ -73,7 +74,7 @@ class FileIcon extends StatelessWidget {
     final fallback = _AppIcon(item: item, size: size, onSelection: onSelection, look: look);
     // An icon picked for this file type wins over everything, thumbnails too.
     if (!FmLook.system || !item.isDir && look.ext.containsKey(item.ext)) return fallback;
-    final Widget sys = look.icons != 'auto' ? fallback : _SystemIcon(item: item, size: size, fallback: fallback);
+    final Widget sys = look.icons != 'system' ? fallback : _SystemIcon(item: item, size: size, fallback: fallback);
     if (item.isDir || item.online || item.archive != null || !look.thumbs) return sys;
     final k = item.kind;
     if (k == Kind.image && drawable.contains(item.ext) && item.size > 0 && item.size < maxThumbSource) {
@@ -114,16 +115,17 @@ class _Thumb extends StatelessWidget {
   const _Thumb({required this.size, required this.video, required this.child});
   @override
   Widget build(BuildContext context) {
-    final big = size > 30;
-    return Container(
+    final big = size > 40;
+    final frame = Container(
       width: size,
-      height: big ? size * .84 : size,
-      clipBehavior: Clip.antiAlias,
+      height: size * (big ? .84 : .8),
+      padding: EdgeInsets.all(big ? math.min(4, size * .04) : 1),
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(big ? 6 : 3),
-        boxShadow: big ? const [BoxShadow(color: Color(0x4D000000), blurRadius: 3, offset: Offset(0, 1))] : null,
+        color: _paper,
+        borderRadius: BorderRadius.circular(big ? 6 : 4),
+        boxShadow: [BoxShadow(color: const Color(0x52000000), blurRadius: big ? 6 : 2, offset: Offset(0, big ? 2 : 1))],
       ),
-      child: Stack(
+      child: ClipRRect(borderRadius: BorderRadius.circular(3), child: Stack(
         fit: StackFit.expand,
         children: [
           child,
@@ -132,8 +134,9 @@ class _Thumb extends StatelessWidget {
               child: Icon(Icons.play_circle_fill_rounded, size: size * (big ? .3 : .6), color: Colors.white.withValues(alpha: .9)),
             ),
         ],
-      ),
+      )),
     );
+    return big ? frame : SizedBox(width: size, height: size, child: Center(child: frame));
   }
 }
 
@@ -192,16 +195,18 @@ class _SystemIcon extends StatelessWidget {
     if (sys == null) return fallback;
     final f = sys.lookup(sys.namesFor(item.name, dir: item.isDir, special: SystemIcons.special[item.path]), size);
     if (f == null) return fallback;
-    final file = File(f.path);
+    final file = File(f.path), room = size;
+    final inner = room > 40 ? room * .8 : room;
     final Widget img = f.path.endsWith('.svg')
         ? SvgPicture.file(
             file,
-            width: size,
-            height: size,
-            placeholderBuilder: (_) => SizedBox(width: size, height: size),
+            width: inner,
+            height: inner,
+            placeholderBuilder: (_) => SizedBox(width: inner, height: inner),
           )
-        : Image.file(file, width: size, height: size, filterQuality: FilterQuality.medium, errorBuilder: (_, _, _) => fallback);
-    return SizedBox(width: size, height: size, child: img);
+        : Image.file(file, width: inner, height: inner, filterQuality: FilterQuality.medium, errorBuilder: (_, _, _) => fallback);
+    if (room == inner) return SizedBox(width: inner, height: inner, child: img);
+    return SizedBox(width: room, height: room * .84, child: Center(child: img));
   }
 }
 
@@ -218,16 +223,163 @@ class _AppIcon extends StatelessWidget {
     final c = context.fm;
     final k = item.kind, mine = item.isDir ? null : look.ext[item.ext];
     if (mine == null && k.visual && look.icons != 'mono' && look.thumbs) return _Tile(name: item.name, size: size, video: k == Kind.video);
-    final glyph = k == Kind.folder ? (Icons.folder_rounded, Icons.folder_outlined) : fileGlyphs[mine?.glyph] ?? fileGlyphs[glyphOf(k)]!;
-    final color = onSelection
-        ? c.selInk(true)
-        : mine != null
+    final big = size > 40, h = big ? size * .84 : size;
+    if (k == Kind.folder) {
+      final mark = _marks[item.name];
+      final w = math.min(size, h / 54 * 64);
+      return SizedBox(
+        width: size,
+        height: h,
+        child: Center(
+          child: CustomPaint(
+            size: Size(w, w * 54 / 64),
+            painter: _FolderPainter(c.folder, big),
+            child: !big || mark == null
+                ? null
+                : SizedBox(
+                    width: w,
+                    height: w * 54 / 64,
+                    child: Padding(
+                      padding: EdgeInsets.only(top: h * .13),
+                      child: Icon(mark, size: h * .34, color: Color.lerp(c.folder, const Color(0xFF0B2C4A), .38)!.withValues(alpha: .8)),
+                    ),
+                  ),
+          ),
+        ),
+      );
+    }
+    final glyph = fileGlyphs[mine?.glyph] ?? fileGlyphs[glyphOf(k)]!;
+    final color = mine != null
         ? Color(mine.color)
-        : look.icons == 'mono' && k != Kind.folder
-        ? c.mut
+        : look.icons == 'mono'
+        ? const Color(0xFF7C8088)
         : c.kind(k);
-    return Icon(look.filled ? glyph.$1 : glyph.$2, size: size, color: color);
+    final ph = big ? h : size, pw = ph * 46 / 58, ext = item.ext.toUpperCase();
+    return SizedBox(
+      width: size,
+      height: h,
+      child: Center(
+        child: CustomPaint(
+          size: Size(pw, ph),
+          painter: _PagePainter(big),
+          child: SizedBox(
+            width: pw,
+            height: ph,
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                Padding(
+                  padding: EdgeInsets.only(bottom: big ? ph * .06 : 0, top: big ? 0 : ph * .08),
+                  child: Icon(look.filled ? glyph.$1 : glyph.$2, size: ph * (big ? .42 : .52), color: color),
+                ),
+                if (ph > 54 && ext.isNotEmpty && ext.length < 6)
+                  Positioned(
+                    bottom: ph * .08,
+                    child: ExcludeSemantics(
+                      child: Text(ext, textScaler: TextScaler.noScaling, style: TextStyle(fontSize: ph * .1, height: 1, fontWeight: FontWeight.w700, color: const Color(0xFF8A8D95))),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
   }
+}
+
+const _paper = Color(0xFFFBFBFD);
+
+/// What's drawn on the folders every system has.
+const _marks = <String, IconData>{
+  'Documents': Icons.description_rounded,
+  'Downloads': Icons.download_rounded,
+  'Download': Icons.download_rounded,
+  'Pictures': Icons.image_rounded,
+  'DCIM': Icons.photo_camera_rounded,
+  'Music': Icons.music_note_rounded,
+  'Videos': Icons.movie_rounded,
+  'Movies': Icons.movie_rounded,
+  'Desktop': Icons.desktop_windows_rounded,
+  'Applications': Icons.apps_rounded,
+  'FluidFiles': Icons.cell_tower_rounded,
+};
+
+class _FolderPainter extends CustomPainter {
+  final Color color;
+  final bool shadow;
+  const _FolderPainter(this.color, this.shadow);
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.scale(size.width / 64);
+    const r = Radius.circular(6), r5 = Radius.circular(5);
+    final back = Path()
+      ..moveTo(3, 10)
+      ..arcToPoint(const Offset(9, 4), radius: r)
+      ..lineTo(22.5, 4)
+      ..arcToPoint(const Offset(26.8, 5.8), radius: r)
+      ..lineTo(30, 9)
+      ..lineTo(55, 9)
+      ..arcToPoint(const Offset(61, 15), radius: r)
+      ..lineTo(61, 25)
+      ..lineTo(3, 25)
+      ..close();
+    final front = RRect.fromLTRBAndCorners(3, 15, 61, 51, topLeft: r5, topRight: r5, bottomLeft: r, bottomRight: r);
+    if (shadow) canvas.drawShadow(Path()..addRRect(front), const Color(0x99000000), 2.5, false);
+    canvas.drawPath(back, Paint()..color = Color.lerp(color, const Color(0xFF0A3050), .24)!);
+    canvas.drawRRect(front, Paint()..color = color);
+    canvas.save();
+    canvas.clipRRect(front);
+    // Light along the top edge, a little shade at the bottom.
+    canvas.drawDRRect(front, front.shift(const Offset(0, 1.6)), Paint()..color = const Color(0x73FFFFFF));
+    canvas.drawRect(const Rect.fromLTRB(3, 38, 61, 51), Paint()..color = const Color(0x1704233D));
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_FolderPainter old) => old.color != color || old.shadow != shadow;
+}
+
+class _PagePainter extends CustomPainter {
+  final bool shadow;
+  const _PagePainter(this.shadow);
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.scale(size.width / 46, size.height / 58);
+    const r = Radius.circular(4);
+    final page = Path()
+      ..moveTo(5, 1)
+      ..lineTo(29, 1)
+      ..lineTo(41, 13)
+      ..lineTo(41, 53)
+      ..arcToPoint(const Offset(37, 57), radius: r)
+      ..lineTo(5, 57)
+      ..arcToPoint(const Offset(1, 53), radius: r)
+      ..lineTo(1, 5)
+      ..arcToPoint(const Offset(5, 1), radius: r)
+      ..close();
+    canvas.translate(2, 0);
+    if (shadow) canvas.drawShadow(page, const Color(0x99000000), 2.5, false);
+    canvas.drawPath(page, Paint()..color = _paper);
+    canvas.drawPath(
+      page,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..color = const Color(0x29000000),
+    );
+    canvas.drawPath(
+      Path()
+        ..moveTo(29, 1)
+        ..lineTo(41, 13)
+        ..lineTo(32, 13)
+        ..arcToPoint(const Offset(29, 10), radius: const Radius.circular(3))
+        ..close(),
+      Paint()..color = const Color(0xFFD5D8DE),
+    );
+  }
+
+  @override
+  bool shouldRepaint(_PagePainter old) => old.shadow != shadow;
 }
 
 /// The mockup's photo-like tile: a soft gradient picked from the name.
@@ -242,14 +394,14 @@ class _Tile extends StatelessWidget {
     const hues = [205.0, 28, 150, 195, 15, 222, 165, 38];
     final h = hues[name.codeUnits.fold<int>(0, (a, ch) => a + ch) % hues.length].toDouble();
     Color hsl(double hue, double s, double l) => HSLColor.fromAHSL(1, hue % 360, s, l).toColor();
-    return Container(
-      width: size,
-      height: size * (size > 30 ? .84 : 1),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(size > 30 ? 6 : 3),
-        gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [hsl(h, .34, .64), hsl(h + 22, .28, .44), hsl(h + 38, .24, .28)], stops: const [0, .55, 1]),
+    return _Thumb(
+      size: size,
+      video: video,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [hsl(h, .34, .64), hsl(h + 22, .28, .44), hsl(h + 38, .24, .28)], stops: const [0, .55, 1]),
+        ),
       ),
-      child: video ? Icon(Icons.play_arrow_rounded, size: size * .6, color: Colors.white) : null,
     );
   }
 }

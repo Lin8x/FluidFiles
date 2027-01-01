@@ -19,6 +19,7 @@ import 'ui/onboarding.dart';
 import 'ui/theme.dart';
 import 'ui/update.dart';
 import 'ui/widgets.dart';
+import 'ui/window.dart';
 
 final engine = Engine();
 final cloud = CloudService();
@@ -193,7 +194,7 @@ class _FluidAppState extends State<FluidApp> with WidgetsBindingObserver {
                 pal: pal,
                 child: FmTheme(
                   c: FmColors.of(t, mq.platformBrightness),
-                  child: AdaptiveLayout(child: child!),
+                  child: AdaptiveLayout(child: WindowFrame(child: child!)),
                 ),
               ),
             ),

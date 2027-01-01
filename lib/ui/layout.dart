@@ -84,11 +84,18 @@ abstract final class Breakpoints {
   static const double finger = 44;
 
   /// Sizes of the navigation chrome.
-  static const double railWidth = 58;
-  static const double sidebarWidth = 212;
-  static const double sidebarWide = 240;
-  static const double detailsWidth = 264;
-  static const double detailsWide = 320;
+  static const double railWidth = 76;
+  static const double sidebarWidth = 248;
+  static const double sidebarWide = 280;
+  static const double detailsNarrow = 270;
+  static const double detailsWidth = 300;
+  static const double detailsWide = 360;
+
+  /// The sidebar floats this far from the window's edges.
+  static const double sideGap = 9;
+
+  /// From this width every way to view a folder has its own button.
+  static const double viewButtons = 1080;
 
   /// A page inside the window (Settings, Backup) shows its list and content side by side from here.
   static const double pagePanes = 620;
@@ -166,6 +173,7 @@ class Fit {
   bool get statusBar => !compact && !tiny;
   bool get allLabels => w >= Breakpoints.labels && !tiny;
   bool get mainLabels => !compact && !tiny;
+  double get detailsWidth => large ? Breakpoints.detailsWide : w < Breakpoints.labels ? Breakpoints.detailsNarrow : Breakpoints.detailsWidth;
   bool get searchFolds => w < Breakpoints.search;
 }
 

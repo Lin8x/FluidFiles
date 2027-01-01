@@ -163,7 +163,7 @@ class _PermsScreenState extends State<PermsScreen> with WidgetsBindingObserver {
             Row1(
               icon: p.icon,
               title: p.title,
-              subWidget: Text(denied.contains(p.id) ? 'Not allowed. Turn it on later in Settings.' : p.why, style: TextStyle(fontSize: 13, color: denied.contains(p.id) ? const Color(0xFFFFB547) : pal.onSurfaceVariant)),
+              subWidget: Text(denied.contains(p.id) ? 'Not allowed. Turn it on later in Settings.' : p.why, style: TextStyle(fontSize: 15, color: denied.contains(p.id) ? const Color(0xFFFFB547) : pal.onSurfaceVariant)),
               trail: ok.contains(p.id) ? Icon(Icons.check_circle_rounded, color: pal.secondary) : Btn(p.button, kind: BtnKind.tonal, small: true, onTap: () => _ask(p)),
             ),
         ]),

@@ -63,7 +63,7 @@ class CloudMark extends StatelessWidget {
     final (icon, color) = cloudLook(s, context.fm);
     return Padding(
       padding: const EdgeInsets.only(left: 5),
-      child: Tooltip(message: s.label, child: Icon(icon, size: 14, color: onSelection ? Colors.white : color, semanticLabel: s.label)),
+      child: Tooltip(message: s.label, child: Icon(icon, size: 16, color: onSelection ? Colors.white : color, semanticLabel: s.label)),
     );
   }
 }
@@ -87,12 +87,12 @@ class StatusCell extends StatelessWidget {
     String? word;
     if (cl != null) {
       final (icon, color) = cloudLook(cl, c);
-      kids.add(_Spin(on: cl == CloudState.busy, child: Icon(icon, size: 15, color: onSelection ? Colors.white : color, semanticLabel: cl.label)));
+      kids.add(_Spin(on: cl == CloudState.busy, child: Icon(icon, size: 17, color: onSelection ? Colors.white : color, semanticLabel: cl.label)));
       word = cl == CloudState.local ? null : cl.label;
     }
     if (l != null) {
       final (icon, label) = lockLook(l);
-      kids.add(Icon(icon, size: 15, color: onSelection ? Colors.white : c.ink, semanticLabel: label));
+      kids.add(Icon(icon, size: 17, color: onSelection ? Colors.white : c.ink, semanticLabel: label));
       word ??= label;
     }
     if (b != null) {
@@ -100,7 +100,7 @@ class StatusCell extends StatelessWidget {
       kids.add(
         _Spin(
           on: b == BackupState.sync,
-          child: Icon(icon, size: 15, color: onSelection ? Colors.white : color, semanticLabel: b.label),
+          child: Icon(icon, size: 17, color: onSelection ? Colors.white : color, semanticLabel: b.label),
         ),
       );
       // Quiet: only a backup in progress or an old one is spelled out.
@@ -118,7 +118,7 @@ class StatusCell extends StatelessWidget {
                     word,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 12, color: onSelection ? Colors.white.withValues(alpha: .82) : c.mut),
+                    style: TextStyle(fontSize: 13, color: onSelection ? Colors.white.withValues(alpha: .82) : c.mut),
                   ),
                 ),
               ],
@@ -184,13 +184,13 @@ List<(String, Widget)> statusRows(BuildContext context, FsItem it, {DateTime? la
   Widget line(IconData icon, Color color, String text) => Row(
     mainAxisSize: MainAxisSize.min,
     children: [
-      Icon(icon, size: 13, color: color),
+      Icon(icon, size: 15, color: color),
       const SizedBox(width: 4),
       Flexible(
         child: Text(
           text,
           textAlign: TextAlign.right,
-          style: TextStyle(fontSize: 12, color: c.ink),
+          style: TextStyle(fontSize: 13, color: c.ink),
         ),
       ),
     ],

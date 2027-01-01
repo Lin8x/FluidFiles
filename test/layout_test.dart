@@ -188,7 +188,7 @@ void main() {
     final ctl = fm(t).ctl..go(Loc.dir(h.at('Projects')));
     await idle(t);
     ctl.selectPaths([h.at('Projects/item 30.txt'), h.at('Projects/item 31.txt')]);
-    ctl.pane.scroll.jumpTo(28.0 * 25);
+    ctl.pane.scroll.jumpTo(36.0 * 25);
     await idle(t);
     for (final s in [WindowShape.narrowTall, WindowShape.medium, WindowShape.veryShort, WindowShape.shortWide, WindowShape.veryWide, WindowShape.wide]) {
       setWindow(t, shapeSizes[s]!);
@@ -196,7 +196,11 @@ void main() {
       expect(t.takeException(), isNull, reason: s.name);
       expect(ctl.pane.loc, Loc.dir(h.at('Projects')), reason: s.name);
       expect(ctl.selection.length, 2, reason: s.name);
-      final row = s == WindowShape.narrowTall ? 44 : 28;
+      final row = s == WindowShape.narrowTall
+          ? 58
+          : s == WindowShape.shortWide || s == WindowShape.veryShort
+          ? 30
+          : 36;
       expect(ctl.pane.scroll.offset / row, closeTo(25, 1.5), reason: 'the same files at the top in ${s.name}');
     }
     await t.enterText(find.byKey(const ValueKey('search-field')), 'item 3');

@@ -73,8 +73,8 @@ class _FolderTreeState extends State<FolderTree> {
     }
     return ListView.builder(
       key: const PageStorageKey('fm-tree'),
-      padding: const EdgeInsets.fromLTRB(6, 4, 6, 12),
-      itemExtent: context.tall(widget.big ? 44 : 28),
+      padding: const EdgeInsets.fromLTRB(10, 4, 10, 12),
+      itemExtent: context.tall(widget.big ? 48 : 34),
       itemCount: rows.length,
       itemBuilder: (context, i) {
         final (path, name, depth) = rows[i];
@@ -87,11 +87,11 @@ class _FolderTreeState extends State<FolderTree> {
             color: dropping
                 ? c.drop
                 : now
-                ? c.s2
+                ? c.here
                 : Colors.transparent,
-            borderRadius: BorderRadius.circular(6),
+            borderRadius: BorderRadius.circular(9),
             child: InkWell(
-              borderRadius: BorderRadius.circular(6),
+              borderRadius: BorderRadius.circular(9),
               hoverColor: c.hover,
               onTap: () => ctl.go(Loc.dir(path)),
               onDoubleTap: null,
@@ -109,13 +109,13 @@ class _FolderTreeState extends State<FolderTree> {
                         child: SizedBox(
                           width: 24,
                           height: double.infinity,
-                          child: Icon(open ? Icons.expand_more_rounded : Icons.chevron_right_rounded, size: 16, color: c.mut, semanticLabel: open ? 'Fold $name' : 'Unfold $name'),
+                          child: Icon(open ? Icons.expand_more_rounded : Icons.chevron_right_rounded, size: 18, color: c.mut, semanticLabel: open ? 'Fold $name' : 'Unfold $name'),
                         ),
                       ),
-                    Icon(depth > 0 ? Icons.folder_rounded : p.equals(path, ctl.home) ? Icons.home_rounded : Icons.storage_rounded, size: 16, color: now ? c.acc : c.mut),
+                    Icon(depth > 0 ? Icons.folder_rounded : p.equals(path, ctl.home) ? Icons.home_rounded : Icons.storage_rounded, size: widget.big ? 24 : 20, color: depth > 0 ? c.folder : c.acc),
                     const SizedBox(width: 7),
                     Expanded(
-                      child: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12.5, color: c.ink)),
+                      child: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: widget.big ? 16.5 : 15, color: c.ink)),
                     ),
                   ],
                 ),

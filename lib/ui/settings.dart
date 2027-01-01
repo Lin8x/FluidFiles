@@ -39,23 +39,26 @@ class SettingsSection {
   final IconData icon;
   final String? feature;
   final Widget Function() page;
-  const SettingsSection(this.id, this.name, this.icon, this.page, {this.feature});
+
+  /// The colour of its little tile.
+  final Color tile;
+  const SettingsSection(this.id, this.name, this.icon, this.page, {this.feature, this.tile = const Color(0xFF8E8E93)});
 }
 
 final settingsSections = <SettingsSection>[
-  SettingsSection('features', 'Features', Icons.toggle_on_outlined, () => const FeaturesScreen()),
-  SettingsSection('backup', 'Backup', Icons.backup_outlined, () => const BackupMoved(), feature: 'backup'),
-  SettingsSection('devices', 'Your devices', Icons.devices_rounded, () => const DevicesScreen()),
-  SettingsSection('auto', 'Automations', Icons.bolt_rounded, () => const AutomationsScreen(), feature: 'auto'),
-  SettingsSection('receive', 'Receiving', Icons.download_rounded, () => const ReceivingScreen()),
-  SettingsSection('conn', 'Connection', Icons.wifi_rounded, () => const ConnectionScreen()),
-  SettingsSection('privacy', 'Privacy', Icons.shield_outlined, () => const PrivacyScreen()),
-  SettingsSection('look', 'Appearance', Icons.palette_outlined, () => const LookScreen()),
-  SettingsSection('icons', 'File icons', Icons.interests_outlined, () => const FileIconsScreen()),
+  SettingsSection('features', 'Features', Icons.toggle_on_outlined, () => const FeaturesScreen(), tile: const Color(0xFF34A853)),
+  SettingsSection('backup', 'Backup', Icons.backup_outlined, () => const BackupMoved(), feature: 'backup', tile: const Color(0xFF0A84FF)),
+  SettingsSection('devices', 'Your devices', Icons.devices_rounded, () => const DevicesScreen(), tile: const Color(0xFF5E5CE6)),
+  SettingsSection('auto', 'Automations', Icons.bolt_rounded, () => const AutomationsScreen(), feature: 'auto', tile: const Color(0xFFFF9F0A)),
+  SettingsSection('receive', 'Receiving', Icons.download_rounded, () => const ReceivingScreen(), tile: const Color(0xFF0A84FF)),
+  SettingsSection('conn', 'Connection', Icons.wifi_rounded, () => const ConnectionScreen(), tile: const Color(0xFF0A84FF)),
+  SettingsSection('privacy', 'Privacy', Icons.shield_outlined, () => const PrivacyScreen(), tile: const Color(0xFF2F7CF6)),
+  SettingsSection('look', 'Appearance', Icons.palette_outlined, () => const LookScreen(), tile: const Color(0xFF32ADE6)),
+  SettingsSection('icons', 'File icons', Icons.interests_outlined, () => const FileIconsScreen(), tile: const Color(0xFF5E5CE6)),
   SettingsSection('bars', 'Toolbar and sidebar', Icons.dashboard_customize_outlined, () => const BarsScreen()),
   SettingsSection('integr', 'System integration', Icons.ads_click_rounded, () => const IntegrationScreen()),
   SettingsSection('types', 'File types', Icons.extension_outlined, () => const FileTypesScreen()),
-  SettingsSection('notif', 'Notifications', Icons.notifications_outlined, () => const NotifScreen()),
+  SettingsSection('notif', 'Notifications', Icons.notifications_outlined, () => const NotifScreen(), tile: const Color(0xFFFF453A)),
   SettingsSection('about', 'About and updates', Icons.info_outline_rounded, () => const AboutScreen()),
 ];
 
@@ -101,7 +104,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ? Row(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      SizedBox(width: box.maxWidth >= 1100 ? 230 : 196, child: list),
+                      SizedBox(width: box.maxWidth >= 900 ? 236 : 212, child: list),
                       VerticalDivider(width: 1, thickness: 1, color: pal.line),
                       Expanded(child: page!),
                     ],
@@ -134,30 +137,35 @@ class _SectionList extends StatelessWidget {
     final pal = context.pal;
     return ListView(
       key: const PageStorageKey<String>('scroll:settings-list'),
-      padding: EdgeInsets.symmetric(horizontal: big ? 12 : 8, vertical: 10),
+      padding: EdgeInsets.symmetric(horizontal: big ? 12 : 10, vertical: 14),
       children: [
         for (final s in sections) ...[
-          if (s.id == 'receive') Divider(height: 13, thickness: 1, indent: 8, endIndent: 8, color: pal.line),
+          if (s.id == 'receive') const SizedBox(height: 12),
           Semantics(
             selected: selected == s.id,
             child: Material(
-              color: selected == s.id ? pal.s2 : Colors.transparent,
+              color: selected == s.id ? pal.p : Colors.transparent,
               borderRadius: BorderRadius.circular(pal.r2),
               child: InkWell(
                 onTap: () => open(s.id),
                 borderRadius: BorderRadius.circular(pal.r2),
                 child: ConstrainedBox(
-                  constraints: BoxConstraints(minHeight: big ? 48 : 32),
+                  constraints: BoxConstraints(minHeight: big ? 52 : 38),
                   child: Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                     child: Row(
                       children: [
-                        Icon(s.icon, size: big ? 20 : 17, color: selected == s.id ? pal.p : pal.mut),
-                        SizedBox(width: big ? 14 : 10),
-                        Expanded(
-                          child: Text(s.name, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: big ? 14.5 : 13, color: pal.ink)),
+                        Container(
+                          width: big ? 30 : 26,
+                          height: big ? 30 : 26,
+                          decoration: BoxDecoration(color: s.tile, borderRadius: BorderRadius.circular(7)),
+                          child: Icon(s.icon, size: big ? 20 : 18, color: Colors.white),
                         ),
-                        if (big) Icon(Icons.chevron_right_rounded, size: 19, color: pal.mut),
+                        SizedBox(width: big ? 14 : 11),
+                        Expanded(
+                          child: Text(s.name, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: big ? 16.5 : 15, fontWeight: selected == s.id ? FontWeight.w500 : FontWeight.w400, color: selected == s.id ? pal.onP : pal.ink)),
+                        ),
+                        if (big) Icon(Icons.chevron_right_rounded, size: 22, color: pal.mut),
                       ],
                     ),
                   ),
@@ -201,7 +209,7 @@ Future<void> _rename(BuildContext context) async {
           controller: ctl,
           autofocus: true,
           onSubmitted: (v) => Navigator.of(c).pop(v),
-          style: TextStyle(color: c.pal.ink, fontSize: 15),
+          style: TextStyle(color: c.pal.ink, fontSize: 16.5),
         ),
         const SizedBox(height: 16),
         Btn('Save', big: true, onTap: () => Navigator.of(c).pop(ctl.text)),
@@ -292,7 +300,7 @@ class IntegrationScreen extends StatelessWidget {
     final d = Desk.here, phone = d == Desk.android;
     return [
       Group(children: [
-        Row1(title: 'This ${engine.kind}', sub: 'Found automatically. Decides which system menus and windows open.', trail: Text(d.label, style: TextStyle(fontSize: 13, color: context.pal.mut))),
+        Row1(title: 'This ${engine.kind}', sub: 'Found automatically. Decides which system menus and windows open.', trail: Text(d.label, style: TextStyle(fontSize: 15, color: context.pal.mut))),
         SettingRow(
           title: phone ? 'Touch and hold opens' : 'Right-click opens',
           sub: phone ? 'The other one is always at the bottom of the menu' : 'The other one is always at the bottom of the menu, or Shift+right-click',
@@ -356,7 +364,7 @@ class _FileTypesScreenState extends State<FileTypesScreen> {
       const SheetTitle('Another file type'),
       const Sub('Type the ending, like “psd”.'),
       const SizedBox(height: 8),
-      TextField(controller: ctl, autofocus: true, onSubmitted: (v) => Navigator.of(c).pop(v), style: TextStyle(color: c.pal.ink, fontSize: 15)),
+      TextField(controller: ctl, autofocus: true, onSubmitted: (v) => Navigator.of(c).pop(v), style: TextStyle(color: c.pal.ink, fontSize: 16.5)),
       const SizedBox(height: 16),
       Btn('Add', big: true, onTap: () => Navigator.of(c).pop(ctl.text)),
     ]));
@@ -402,7 +410,7 @@ class _FileTypesScreenState extends State<FileTypesScreen> {
             Row1(
               title: f.label,
               sub: t.canOpen(f) || f.create ? 'Open, extract${f.create || (f.exts.contains('7z') && t.sevenZip != null) ? ', create' : ''}' : Platform.isAndroid ? 'Not on Android. FluidFiles on a computer can open them.' : 'Install 7-Zip to open these',
-              trail: Icon(t.canOpen(f) ? Icons.check_circle_rounded : Icons.remove_circle_outline_rounded, size: 18, color: t.canOpen(f) ? pal.p : pal.mut, semanticLabel: t.canOpen(f) ? 'Works here' : 'Doesn’t work here'),
+              trail: Icon(t.canOpen(f) ? Icons.check_circle_rounded : Icons.remove_circle_outline_rounded, size: 20, color: t.canOpen(f) ? pal.p : pal.mut, semanticLabel: t.canOpen(f) ? 'Works here' : 'Doesn’t work here'),
             ),
       ]),
     ];
@@ -705,7 +713,7 @@ class _DeviceSheetState extends State<_DeviceSheet> {
           final ctl = TextEditingController(text: d.name);
           final v = await showSheet<String>(context, (c) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                 const SheetTitle('Rename'),
-                TextField(controller: ctl, autofocus: true, onSubmitted: (v) => Navigator.of(c).pop(v), style: TextStyle(color: c.pal.ink, fontSize: 15)),
+                TextField(controller: ctl, autofocus: true, onSubmitted: (v) => Navigator.of(c).pop(v), style: TextStyle(color: c.pal.ink, fontSize: 16.5)),
                 const SizedBox(height: 16),
                 Btn('Save', big: true, onTap: () => Navigator.of(c).pop(ctl.text)),
               ]));
@@ -745,7 +753,7 @@ class HistoryScreen extends StatelessWidget {
                     Row1(
                       lead: Icon(e.status == 'failed' ? Icons.error_rounded : e.outgoing ? Icons.arrow_upward_rounded : Icons.arrow_downward_rounded, color: e.status == 'failed' ? pal.err : pal.mut),
                       title: e.title,
-                      subWidget: Text.rich(TextSpan(style: TextStyle(fontSize: 13, color: pal.mut), children: [
+                      subWidget: Text.rich(TextSpan(style: TextStyle(fontSize: 15, color: pal.mut), children: [
                         TextSpan(text: '${e.outgoing ? 'To' : 'From'} ${e.peerName} · ${dayText(e.when)} · '),
                         if (e.status == 'failed')
                           TextSpan(text: 'Stopped at ${e.total == 0 ? 0 : (e.bytes / e.total * 100).floor()}%', style: TextStyle(color: pal.err))
@@ -781,7 +789,7 @@ class AboutScreen extends StatelessWidget {
         body: [
           Padding(
             padding: const EdgeInsets.fromLTRB(0, 8, 0, 18),
-            child: Column(children: [const Logo(size: 84), const SizedBox(height: 8), Text('FluidFiles', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: pal.ink))]),
+            child: Column(children: [const Logo(size: 84), const SizedBox(height: 8), Text('FluidFiles', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700, color: pal.ink))]),
           ),
           Group(children: [
             Row1(title: 'Version', trail: Text(kVersion, style: TextStyle(color: pal.mut))),

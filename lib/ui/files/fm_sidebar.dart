@@ -11,6 +11,7 @@ import '../../files/drives.dart';
 import '../../files/netplaces.dart';
 import '../layout.dart';
 import '../widgets.dart' show deviceIcon;
+import '../window.dart';
 import 'controller.dart';
 import 'fm_cloud.dart';
 import 'fm_drag.dart';
@@ -40,6 +41,9 @@ abstract class SidebarHost {
   void networkMenu(NetPlace pl, Offset at);
   void cloudMenu(CloudAccount a, Offset at);
   void openCloud([String? view]);
+
+  /// Hides the sidebar; the toolbar brings it back.
+  void toggleSidebar();
 }
 
 IconData driveIcon(DriveKind k) => switch (k) {
@@ -53,7 +57,7 @@ IconData driveIcon(DriveKind k) => switch (k) {
 };
 
 /// The places on the left: Favourites, Devices, Drives and Network, then Trash and Settings.
-/// As an icon rail ([rail]) only the icons show, with names in tooltips; in the phone layout
+/// It floats beside the files, with the window's buttons in its top row. As an icon rail ([rail]) only the icons show, with names in tooltips; in the phone layout
 /// ([drawer]) it slides in with taller rows.
 class FmSidebar extends StatelessWidget {
   final SidebarHost host;
@@ -78,7 +82,7 @@ class FmSidebar extends StatelessWidget {
       onDrop: (paths) => host.dropPaths(paths, path),
       dropKey: path,
     );
-    Widget head(String t, {Widget? trail}) => rail ? Divider(height: 11, indent: 8, endIndent: 8, color: c.line) : _Head(t, trail: trail);
+    Widget head(String t, {Widget? trail}) => rail ? Divider(height: 13, indent: 10, endIndent: 10, color: c.line) : _Head(t, trail: trail);
     _Item place(Loc l, String label, IconData icon) => _Item(
       label: label,
       icon: icon,
@@ -96,6 +100,7 @@ class FmSidebar extends StatelessWidget {
     final send = engine.settings.feature('send');
     final hide = engine.settings.theme.hidden;
     final accounts = engine.settings.feature('cloud'), backup = engine.settings.feature('backup');
+    final corner = BorderRadius.circular(14);
     return Container(
       width: drawer
           ? null
@@ -104,24 +109,29 @@ class FmSidebar extends StatelessWidget {
           : fit.large
           ? Breakpoints.sidebarWide
           : Breakpoints.sidebarWidth,
+      margin: drawer ? null : EdgeInsets.fromLTRB(fit.short ? 6 : Breakpoints.sideGap, fit.short ? 6 : Breakpoints.sideGap, 0, fit.short ? 6 : Breakpoints.sideGap),
       decoration: BoxDecoration(
-        color: c.side,
-        border: Border(right: BorderSide(color: c.line)),
+        // A breath of the accent at the top, as if light came through.
+        gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color.alphaBlend(c.acc.withValues(alpha: .05), c.side), c.side], stops: const [0, .4]),
+        borderRadius: drawer ? null : corner,
+        border: drawer ? Border(right: BorderSide(color: c.line)) : Border.all(color: c.line),
+        boxShadow: drawer ? null : [BoxShadow(color: Colors.black.withValues(alpha: c.light ? .06 : .22), blurRadius: 10, offset: const Offset(0, 2))],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (ctl.tree && !rail)
+          if (!drawer)
+            _SideTop(host: host, rail: rail)
+          else if (ctl.tree)
             Padding(
-              padding: const EdgeInsets.fromLTRB(8, 6, 8, 2),
+              padding: const EdgeInsets.fromLTRB(12, 12, 12, 2),
               child: Wrap(spacing: 6, children: [FmChip('Places', onTap: () => ctl.setTree(false)), const FmChip('Folders', on: true)]),
             ),
           Expanded(
             child: ctl.tree && !rail ? FolderTree(ctl: ctl, onDrop: host.dropPaths, onMenu: host.placeMenu, big: drawer) : ListView(
               key: const PageStorageKey('fm-sidebar'),
-              padding: EdgeInsets.fromLTRB(6, fit.short ? 2 : 6, 6, 12),
+              padding: EdgeInsets.fromLTRB(10, drawer ? 10 : 0, 10, 12),
               children: [
-                if (rail) const SizedBox(height: 4),
                 if (!hide.contains('fav')) ...[
                 // Folders dropped on the heading become favourites.
                 if (!rail)
@@ -129,7 +139,7 @@ class FmSidebar extends StatelessWidget {
                     accepts: (d) => d.external && d.paths.isEmpty || d.paths.any((x) => !ctl.isPinned(x) && FileSystemEntity.isDirectorySync(x)),
                     onDrop: (d) => ctl.pin(d.paths),
                     builder: (context, dropping) => DecoratedBox(
-                      decoration: BoxDecoration(color: dropping ? c.drop : null, borderRadius: BorderRadius.circular(6)),
+                      decoration: BoxDecoration(color: dropping ? c.drop : null, borderRadius: BorderRadius.circular(9)),
                       child: head('Favourites'),
                     ),
                   ),
@@ -242,9 +252,9 @@ class FmSidebar extends StatelessWidget {
               ],
             ),
           ),
-          Divider(height: 1, color: c.line),
+          Divider(height: 1, indent: 14, endIndent: 14, color: c.line),
           Padding(
-            padding: EdgeInsets.fromLTRB(6, fit.short ? 2 : 6, 6, fit.short ? 2 : 8),
+            padding: EdgeInsets.fromLTRB(10, fit.short ? 3 : 7, 10, fit.short ? 3 : 9),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -293,12 +303,12 @@ class FmSidebar extends StatelessWidget {
         _Item(
           label: a.name,
           icon: Icons.cloud_rounded,
-          lead: CloudTile(a.kind, size: drawer ? 22 : 18),
+          lead: CloudTile(a.kind, size: drawer ? 24 : 21),
           rail: rail,
           big: drawer,
           current: cur == Loc.dir(a.root),
           tooltip: '${a.kind.label} · ${a.email}${cloud.syncOf(a.id)?.problem == null ? '' : '\n${cloud.syncOf(a.id)!.problem!.message}'}',
-          below: rail ? null : Text(a.email, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11, height: 1.2, color: c.faint)),
+          below: rail ? null : Text(a.email, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12.5, height: 1.2, color: c.faint)),
           lines: 2,
           trail: Row(
             mainAxisSize: MainAxisSize.min,
@@ -357,13 +367,45 @@ class FmSidebar extends StatelessWidget {
   static String _gb(int b) => b >= 1 << 40 ? '${(b / (1 << 40)).toStringAsFixed(1)} TB' : '${(b / (1 << 30)).round()} GB';
 }
 
+/// The sidebar's top row: room for the window's buttons, folders as a tree, and hiding the sidebar.
+class _SideTop extends StatelessWidget {
+  final SidebarHost host;
+  final bool rail;
+  const _SideTop({required this.host, required this.rail});
+  @override
+  Widget build(BuildContext context) {
+    final ctl = host.ctl, short = context.fit.short;
+    return ListenableBuilder(
+      listenable: AppWindow.instance,
+      builder: (context, _) {
+        final left = AppWindow.instance.room(engine.settings.theme.uiScale / 100).$1;
+        if (rail) return WindowHandle(child: SizedBox(height: left > 0 ? (short ? 28 : 40) : 8));
+        return WindowHandle(
+          child: SizedBox(
+            height: short ? 36 : 46,
+            child: Row(
+              children: [
+                SizedBox(width: left),
+                const Spacer(),
+                TbButton(icon: Icons.account_tree_outlined, height: 30, pressed: ctl.tree, tooltip: ctl.tree ? 'Show places' : 'Show folders as a tree', onTap: () => ctl.setTree(!ctl.tree)),
+                TbButton(icon: Icons.view_sidebar_outlined, height: 30, tooltip: 'Hide the sidebar', onTap: host.toggleSidebar),
+                const SizedBox(width: 8),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
 class _Head extends StatelessWidget {
   final String text;
   final Widget? trail;
   const _Head(this.text, {this.trail});
   @override
   Widget build(BuildContext context) => Padding(
-    padding: EdgeInsets.fromLTRB(8, context.fit.short ? 4 : 10, 4, 2),
+    padding: EdgeInsets.fromLTRB(9, context.fit.short ? 6 : 14, 4, 4),
     child: Row(
       children: [
         Expanded(
@@ -371,7 +413,7 @@ class _Head extends StatelessWidget {
             text,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: context.fm.faint, letterSpacing: .1),
+            style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: context.fm.faint, letterSpacing: .1),
           ),
         ),
         ?trail,
@@ -393,11 +435,11 @@ class _Small extends StatelessWidget {
       message: label,
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(5),
+        borderRadius: BorderRadius.circular(7),
         child: SizedBox(
-          width: big ? 40 : 22,
-          height: big ? 40 : 22,
-          child: Icon(icon, size: big ? 19 : 16, color: context.fm.mut, semanticLabel: label),
+          width: big ? 42 : 26,
+          height: big ? 42 : 26,
+          child: Icon(icon, size: big ? 22 : 18, color: context.fm.mut, semanticLabel: label),
         ),
       ),
     );
@@ -453,9 +495,9 @@ class _Item extends StatelessWidget {
     Widget tile(bool dropping) => Opacity(
       opacity: dim ? .45 : 1,
       child: Material(
-        color: dropping ? c.drop : (current ? c.s2 : Colors.transparent),
+        color: dropping ? c.drop : (current ? c.here : Colors.transparent),
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(6),
+          borderRadius: BorderRadius.circular(9),
           side: dropping ? BorderSide(color: c.selBorder) : BorderSide.none,
         ),
         child: InkWell(
@@ -467,18 +509,18 @@ class _Item extends StatelessWidget {
                   final box = context.findRenderObject() as RenderBox?;
                   onMenu!(box?.localToGlobal(box.size.center(Offset.zero)) ?? Offset.zero);
                 },
-          borderRadius: BorderRadius.circular(6),
+          borderRadius: BorderRadius.circular(9),
           hoverColor: c.hover,
           splashFactory: NoSplash.splashFactory,
           child: Container(
-            height: context.tall(big ? Breakpoints.finger : lines == 2 && !rail ? 40 : context.fit.short ? 26 : below == null ? 28 : 34),
-            padding: EdgeInsets.symmetric(horizontal: rail ? 0 : 8),
+            height: context.tall(big ? 48 : rail ? (context.fit.short ? 34 : 42) : lines == 2 ? 48 : context.fit.short ? 30 : below == null ? 34 : 42),
+            padding: EdgeInsets.symmetric(horizontal: rail ? 0 : 9),
             child: rail
-                ? Center(child: lead ?? Icon(icon, size: 18, color: current ? c.acc : c.mut))
+                ? Center(child: lead ?? Icon(icon, size: context.fit.short ? 22 : 24, color: c.acc))
                 : Row(
                     children: [
-                      lead ?? Icon(icon, size: big ? 20 : 17, color: current ? c.acc : c.mut),
-                      SizedBox(width: big ? 13 : 9),
+                      lead ?? Icon(icon, size: big ? 24 : 21, color: c.acc),
+                      SizedBox(width: big ? 13 : 10),
                       Expanded(
                         child: Column(
                           mainAxisAlignment: MainAxisAlignment.center,
@@ -488,7 +530,7 @@ class _Item extends StatelessWidget {
                               label,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: TextStyle(fontSize: big ? 14 : 13, color: c.ink),
+                              style: TextStyle(fontSize: big ? 16.5 : 15, height: 1.2, fontWeight: current ? FontWeight.w600 : FontWeight.w400, color: c.ink),
                             ),
                             if (below != null) Padding(padding: EdgeInsets.only(top: lines == 2 ? 1 : 3), child: below!),
                           ],
@@ -524,7 +566,7 @@ class _Count extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
     decoration: BoxDecoration(color: context.fm.sel, borderRadius: BorderRadius.circular(9)),
-    child: Text(n > 999 ? '999+' : '$n', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: context.fm.ink)),
+    child: Text(n > 999 ? '999+' : '$n', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: context.fm.ink)),
   );
 }
 

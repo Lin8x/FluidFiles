@@ -76,7 +76,7 @@ class _DuplicatesState extends State<_Duplicates> {
               : l.isEmpty
               ? 'No two files here are the same.'
               : '${l.length} group${l.length == 1 ? '' : 's'} · ${fileSize(free)} you could free. Files are compared by content, not just name.',
-          style: TextStyle(fontSize: 12.5, color: c.mut),
+          style: TextStyle(fontSize: 14, color: c.mut),
         ),
         const SizedBox(height: 10),
         if (l == null) LinearProgressIndicator(color: c.acc, backgroundColor: c.s2),
@@ -95,8 +95,8 @@ class _DuplicatesState extends State<_Duplicates> {
                       child: Text.rich(
                         TextSpan(
                           text: p.basename(g.files.first.path),
-                          style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: c.ink),
-                          children: [TextSpan(text: '   ${g.files.length} copies · ${fileSize(g.size)} each', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w400, color: c.mut))],
+                          style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: c.ink),
+                          children: [TextSpan(text: '   ${g.files.length} copies · ${fileSize(g.size)} each', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w400, color: c.mut))],
                         ),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
@@ -116,7 +116,7 @@ class _DuplicatesState extends State<_Duplicates> {
         if (risky)
           Padding(
             padding: const EdgeInsets.only(top: 8),
-            child: Text('Every copy of at least one file is ticked. Leave one of each unticked.', style: TextStyle(fontSize: 12.5, color: c.warn)),
+            child: Text('Every copy of at least one file is ticked. Leave one of each unticked.', style: TextStyle(fontSize: 14, color: c.warn)),
           ),
         FmButtons([
           FmBtn('Close', onTap: () => Navigator.of(context).pop()),
@@ -188,9 +188,9 @@ class _CompareState extends State<_Compare> {
           children: [
             BigIcon(it, size: 56, badges: false),
             const SizedBox(height: 8),
-            Text(it.name, maxLines: 2, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center, style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w500, color: c.ink)),
-            Text('${fileSize(it.size)} · ${fileDate(it.modified)}', textAlign: TextAlign.center, style: TextStyle(fontSize: 11.5, color: c.mut)),
-            if (r != null) Text('SHA-256 ${r.sums[n].substring(0, 8)}…${r.sums[n].substring(56)}', style: TextStyle(fontSize: 11, fontFamily: 'monospace', color: c.faint)),
+            Text(it.name, maxLines: 2, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: c.ink)),
+            Text('${fileSize(it.size)} · ${fileDate(it.modified)}', textAlign: TextAlign.center, style: TextStyle(fontSize: 13, color: c.mut)),
+            if (r != null) Text('SHA-256 ${r.sums[n].substring(0, 8)}…${r.sums[n].substring(56)}', style: TextStyle(fontSize: 12.5, fontFamily: 'monospace', color: c.faint)),
           ],
         ),
       ),
@@ -212,7 +212,7 @@ class _CompareState extends State<_Compare> {
                   : a.size == b.size
                   ? 'Same size, different content.'
                   : 'Different size and content.'),
-          style: TextStyle(fontSize: 13, color: c.ink),
+          style: TextStyle(fontSize: 15, color: c.ink),
         ),
         if (_show && lines != null)
           Flexible(
@@ -231,7 +231,7 @@ class _CompareState extends State<_Compare> {
                   return Container(
                     color: s == 0 ? null : (s < 0 ? c.err : c.ok).withValues(alpha: .16),
                     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1),
-                    child: Text('${s == 0 ? ' ' : s < 0 ? '−' : '+'} $t', style: TextStyle(fontSize: 12, fontFamily: 'monospace', color: c.ink)),
+                    child: Text('${s == 0 ? ' ' : s < 0 ? '−' : '+'} $t', style: TextStyle(fontSize: 13, fontFamily: 'monospace', color: c.ink)),
                   );
                 },
               ),

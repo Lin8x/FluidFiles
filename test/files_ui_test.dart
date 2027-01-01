@@ -71,8 +71,8 @@ void main() {
     for (final s in ['Activity', 'Backup', 'Your devices', 'Automations']) {
       expect(place(s), findsNothing, reason: '$s lives in Settings or behind the transfers button');
     }
-    for (final s in ['New', 'Share', 'Sort']) {
-      expect(find.text(s), findsWidgets, reason: 'command bar: $s');
+    for (final s in ['New folder or file', 'Share (Ctrl+Shift+S)', 'Sort', 'View', 'More']) {
+      expect(find.byTooltip(s), findsOneWidget, reason: 'toolbar: $s');
     }
     for (final s in ['Convert', 'Encrypt']) {
       expect(find.text(s), findsNothing, reason: '$s doesn’t work yet');
@@ -124,7 +124,7 @@ void main() {
 
   testWidgets('New folder, then name it in place', (t) async {
     await open(t);
-    await t.tap(find.text('New'));
+    await t.tap(find.byTooltip('New folder or file'));
     await t.pumpAndSettle();
     await t.tap(menu('Folder'));
     await until(t, () => Directory(p.join(home, 'New folder')).existsSync());
@@ -161,7 +161,7 @@ void main() {
     expect(ctl.pane.loc, const Loc.trash());
     expect(find.text('Trip.jpg'), findsWidgets);
     await click(t, row('Trip.jpg'));
-    await t.tap(find.text('Put back'));
+    await t.tap(find.byTooltip('Put back where it was'));
     await until(t, () => File(p.join(home, 'Trip.jpg')).existsSync());
     await finish(t);
   });
@@ -436,7 +436,7 @@ void main() {
       expect(find.textContaining('Folders  5', findRichText: true), findsOneWidget, reason: v.name);
       // The boxes the keys and the mouse go by are where the items are drawn.
       final view = t.getRect(find.byType(FilesView)), i = ctl.pane.visible.indexWhere((x) => x.name == 'Music');
-      final at = ctl.pane.rectOf!(i).shift(view.topLeft + Offset(0, v == ViewMode.details ? 28 : 0));
+      final at = ctl.pane.rectOf!(i).shift(view.topLeft + Offset(0, v == ViewMode.details ? 37 : 0));
       expect(at.contains(t.getCenter(row('Music'))), isTrue, reason: '${v.name}: $at');
     }
     await finish(t);
@@ -611,9 +611,10 @@ void main() {
       return [c.status > 0, c.date > 0, c.size > 0, c.kind > 0];
     }
 
-    expect(shown(505), [false, true, true, true], reason: 'a 980 wide window with the Details pane open');
+    expect(shown(680), [false, true, true, true]);
+    expect(shown(505), [false, true, true, false], reason: 'a 1050 wide window with the Details pane open');
     expect(shown(505, status: true), [true, true, true, false]);
-    expect(shown(400), [false, true, true, false]);
+    expect(shown(400), [false, false, true, false]);
     expect(shown(300), [false, false, true, false]);
     expect(shown(412, compact: true), [false, false, true, false], reason: 'a phone');
     expect(shown(200), [false, false, false, false]);
@@ -751,7 +752,7 @@ void main() {
       ..hidden = {'network', 'devices'};
     await open(t);
     expect(find.byTooltip('Share'), findsNothing);
-    expect(find.textContaining('Split'), findsWidgets);
+    expect(find.byTooltip('Split view (F3)'), findsOneWidget);
     expect(place('Network'), findsNothing);
     expect(place('Pixel Demo'), findsNothing);
     await finish(t);
@@ -834,7 +835,7 @@ void main() {
     engine.settings.theme.usePreset('ff-dark');
     await open(t);
     expect(colors().light, isFalse);
-    expect(colors().rowSel, const Color(0xFF0A64D8));
+    expect(colors().rowSel, const Color(0xFF0A62D6));
     expect(colors().rowSelInactive, const Color(0xFF3A3A3C));
     await finish(t);
   });

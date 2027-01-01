@@ -218,6 +218,12 @@ void on_method_call(FlMethodChannel* channel, FlMethodCall* call, gpointer data)
 
 }  // namespace
 
+GdkEvent* file_drag_press() {
+  const bool held = g_press != nullptr &&
+                    (keys_and_buttons(gdk_event_get_device(g_press)) & GDK_BUTTON1_MASK) != 0;
+  return held ? g_press : nullptr;
+}
+
 void file_drag_init(FlView* view) {
   g_view = GTK_WIDGET(view);
   g_autoptr(FlStandardMethodCodec) codec = fl_standard_method_codec_new();

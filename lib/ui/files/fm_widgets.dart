@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -18,7 +19,42 @@ bool get ctrlDown {
 bool get shiftDown => HardwareKeyboard.instance.isShiftPressed;
 bool get altDown => HardwareKeyboard.instance.isAltPressed;
 
-/// A toolbar or command bar button: an icon, and a label when there's room.
+/// Tells the buttons inside that they share one round group.
+class _InGroup extends InheritedWidget {
+  const _InGroup({required super.child});
+  static bool of(BuildContext context) => context.dependOnInheritedWidgetOfExactType<_InGroup>() != null;
+  @override
+  bool updateShouldNotify(_InGroup old) => false;
+}
+
+/// How tall a group of toolbar buttons is, and the search box next to it.
+double groupHeight(BuildContext context) {
+  final fit = context.fit;
+  return context.tall(fit.compact ? 46 : fit.short ? 34 : 40);
+}
+
+/// Toolbar buttons that belong together, in one round shape.
+class TbGroup extends StatelessWidget {
+  final List<Widget> children;
+  const TbGroup(this.children, {super.key});
+  @override
+  Widget build(BuildContext context) {
+    final c = context.fm, h = groupHeight(context);
+    return Container(
+      height: h,
+      padding: const EdgeInsets.symmetric(horizontal: 2),
+      decoration: BoxDecoration(
+        color: c.group,
+        borderRadius: BorderRadius.circular(h / 2),
+        border: Border.all(color: c.groupLine),
+        boxShadow: c.light ? const [BoxShadow(color: Color(0x0F000000), blurRadius: 3, offset: Offset(0, 1))] : null,
+      ),
+      child: _InGroup(child: Row(mainAxisSize: MainAxisSize.min, children: children)),
+    );
+  }
+}
+
+/// A toolbar button: an icon, and a label when there's room.
 class TbButton extends StatelessWidget {
   final IconData icon;
   final String? label;
@@ -27,23 +63,28 @@ class TbButton extends StatelessWidget {
   final bool pressed;
   final bool primary;
   final bool menu;
-  final double? height; // by default 32, and a finger's width in the phone layout
+
+  /// Narrower: the arrow next to buttons it belongs to.
+  final bool slim;
+  final double? height; // by default 36, and a finger's width in the phone layout
   final Key? buttonKey;
-  const TbButton({super.key, required this.icon, this.label, required this.tooltip, this.onTap, this.pressed = false, this.primary = false, this.menu = false, this.height, this.buttonKey});
+  const TbButton({super.key, required this.icon, this.label, required this.tooltip, this.onTap, this.pressed = false, this.primary = false, this.menu = false, this.slim = false, this.height, this.buttonKey});
 
   @override
   Widget build(BuildContext context) {
     final c = context.fm;
     final on = onTap != null;
     final fit = context.fit;
-    final height = context.tall(fit.compact ? math.max(40, this.height ?? 40) : math.min(this.height ?? 32, fit.short ? 28 : 40));
-    final fg = primary ? c.onAcc : c.ink;
+    final grouped = _InGroup.of(context);
+    final height = grouped ? groupHeight(context) - 6 : context.tall(fit.compact ? math.max(42, this.height ?? 42) : math.min(this.height ?? 36, fit.short ? 30 : 40));
+    final width = slim ? context.tall(26) : grouped ? context.tall(fit.compact ? 44 : fit.short ? 34 : 40) : height;
+    final fg = primary ? c.onAcc : c.ink, round = BorderRadius.circular(height / 2);
     final child = Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Icon(icon, size: 18, color: fg),
-        if (label != null) ...[const SizedBox(width: 6), Flexible(child: Text(label!, maxLines: 1, softWrap: false, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12.5, color: fg, height: 1.1)))],
-        if (menu) Icon(Icons.arrow_drop_down_rounded, size: 18, color: fg.withValues(alpha: .7)),
+        Icon(icon, size: fit.short && !fit.compact ? 20 : 22, color: fg),
+        if (label != null) ...[const SizedBox(width: 7), Flexible(child: Text(label!, maxLines: 1, softWrap: false, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 14, color: fg, height: 1.1)))],
+        if (menu) Icon(Icons.expand_more_rounded, size: 18, color: fg.withValues(alpha: .7)),
       ],
     );
     return Tooltip(
@@ -56,17 +97,17 @@ class TbButton extends StatelessWidget {
           opacity: on ? 1 : .35,
           child: Material(
             key: buttonKey,
-            color: primary ? c.acc : (pressed ? c.s2 : Colors.transparent),
-            borderRadius: BorderRadius.circular(6),
+            color: primary ? c.acc : (pressed ? c.here : Colors.transparent),
+            borderRadius: round,
             child: InkWell(
               onTap: onTap,
-              borderRadius: BorderRadius.circular(6),
+              borderRadius: round,
               hoverColor: primary ? Colors.white.withValues(alpha: .08) : c.hover,
               splashFactory: NoSplash.splashFactory,
               child: ConstrainedBox(
-                constraints: BoxConstraints(minWidth: height, minHeight: height),
+                constraints: BoxConstraints(minWidth: width, minHeight: height, maxHeight: height),
                 child: Padding(
-                  padding: EdgeInsets.symmetric(horizontal: label == null && !menu ? 7 : (primary ? 11 : 9)),
+                  padding: EdgeInsets.symmetric(horizontal: label == null ? (slim ? 2 : 4) : 12),
                   child: Center(widthFactor: 1, child: child),
                 ),
               ),
@@ -82,6 +123,30 @@ class VSep extends StatelessWidget {
   const VSep({super.key});
   @override
   Widget build(BuildContext context) => Container(width: 1, height: 20, margin: const EdgeInsets.symmetric(horizontal: 6), color: context.fm.line);
+}
+
+/// What menus and panels float on: round, a little see-through, with what's behind it blurred.
+class FloatBox extends StatelessWidget {
+  final double radius;
+  final Widget child;
+  const FloatBox({super.key, this.radius = 14, required this.child});
+  @override
+  Widget build(BuildContext context) {
+    final c = context.fm, r = BorderRadius.circular(radius);
+    return DecoratedBox(
+      decoration: BoxDecoration(borderRadius: r, boxShadow: c.shadow),
+      child: ClipRRect(
+        borderRadius: r,
+        child: BackdropFilter(
+          filter: ui.ImageFilter.blur(sigmaX: 24, sigmaY: 24),
+          child: Container(
+            decoration: BoxDecoration(color: c.float.withValues(alpha: .9), borderRadius: r, border: Border.all(color: c.line)),
+            child: Material(type: MaterialType.transparency, child: child),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 // ------------------------------------------------------------------ menus
@@ -109,6 +174,9 @@ class QuickSpec {
   final String label;
   final VoidCallback? onTap;
   const QuickSpec(this.icon, this.label, this.onTap);
+
+  /// The label under the icon: one word.
+  String get short => label.split(' ').first == 'Move' ? 'Trash' : label.split(' ').first;
 }
 
 /// Shows a compact menu at [at] (global position). In the phone layout it slides up from the
@@ -209,15 +277,7 @@ Future<void> showFmPopover(BuildContext context, Offset at, Widget Function(Buil
                   width: w,
                   child: ConstrainedBox(
                     constraints: BoxConstraints(maxHeight: math.max(120, fit.h - math.min(at.dy, fit.h * .6) - 10)),
-                    child: Container(
-                      decoration: BoxDecoration(
-                        color: c.light ? c.bg : c.bar,
-                        borderRadius: BorderRadius.circular(10),
-                        border: Border.all(color: c.line),
-                        boxShadow: c.shadow,
-                      ),
-                      child: Material(type: MaterialType.transparency, child: SingleChildScrollView(padding: const EdgeInsets.all(6), child: build(ctx))),
-                    ),
+                    child: FloatBox(radius: 16, child: SingleChildScrollView(padding: const EdgeInsets.all(8), child: build(ctx))),
                   ),
                 ),
               ],
@@ -251,10 +311,10 @@ class FmSheet extends StatelessWidget {
           child: ConstrainedBox(
             constraints: BoxConstraints(maxHeight: math.max(120, room * maxFraction), maxWidth: 640),
             child: Material(
-              color: c.light ? c.bg : c.bar,
+              color: c.float,
               clipBehavior: Clip.antiAlias,
               shape: RoundedRectangleBorder(
-                borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
+                borderRadius: const BorderRadius.vertical(top: Radius.circular(26)),
                 side: BorderSide(color: c.line),
               ),
               child: SafeArea(
@@ -265,8 +325,8 @@ class FmSheet extends StatelessWidget {
                   children: [
                     Center(
                       child: Container(
-                        width: 38,
-                        height: 4,
+                        width: 40,
+                        height: 5,
                         margin: const EdgeInsets.only(top: 8, bottom: 4),
                         decoration: BoxDecoration(color: c.faint.withValues(alpha: .5), borderRadius: BorderRadius.circular(2)),
                       ),
@@ -343,7 +403,7 @@ class _MenuTitle extends StatelessWidget {
       text,
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
-      style: TextStyle(fontSize: 11, color: context.fm.faint),
+      style: TextStyle(fontSize: 12.5, color: context.fm.faint),
     ),
   );
 }
@@ -367,16 +427,28 @@ class _QuickRow extends StatelessWidget {
                 child: Opacity(
                   opacity: q.onTap == null ? .35 : 1,
                   child: InkWell(
-                    borderRadius: BorderRadius.circular(8),
+                    borderRadius: BorderRadius.circular(10),
                     onTap: q.onTap == null
                         ? null
                         : () {
                             Navigator.of(context).pop();
                             q.onTap!();
                           },
-                    child: SizedBox(
-                      height: big ? Breakpoints.finger : 36,
-                      child: Icon(q.icon, size: big ? 21 : 18, color: c.ink, semanticLabel: q.label),
+                    child: Container(
+                      height: context.tall(big ? 64 : 58),
+                      margin: const EdgeInsets.symmetric(horizontal: 2),
+                      decoration: BoxDecoration(color: c.hover, borderRadius: BorderRadius.circular(10)),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(q.icon, size: big ? 24 : 21, color: c.ink),
+                          const SizedBox(height: 4),
+                          Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 2),
+                            child: Text(q.short, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11.5, color: c.mut)),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ),
@@ -416,10 +488,10 @@ class _MenuPanelState extends State<_MenuPanel> {
   @override
   Widget build(BuildContext context) {
     final c = context.fm;
-    final rowH = context.tall(30), titleH = widget.title == null ? 0.0 : context.tall(24);
+    final rowH = context.tall(32), titleH = widget.title == null ? 0.0 : context.tall(24);
     // Wider with larger text, never wider than the window.
-    final menuW = math.min(context.tall(238), widget.screen.width - 16);
-    final head = titleH + (widget.quick.isNotEmpty ? 42 : 0);
+    final menuW = math.min(context.tall(widget.quick.isEmpty ? 262 : 290), widget.screen.width - 16);
+    final head = titleH + (widget.quick.isNotEmpty ? context.tall(58) + 6 : 0);
     final h = math.min(_menuHeight(widget.items, head, rowH), widget.screen.height - 16);
     var x = widget.at.dx, y = widget.at.dy;
     if (x + menuW > widget.screen.width - 8) x = widget.isSub ? widget.at.dx - menuW * 2 + 8 : widget.screen.width - menuW - 8;
@@ -453,16 +525,9 @@ class _MenuPanelState extends State<_MenuPanel> {
         key: widget.isSub ? null : const ValueKey('fm-menu'),
         width: menuW,
         constraints: BoxConstraints(maxHeight: widget.screen.height - 16),
-        padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 5),
-        decoration: BoxDecoration(
-          color: c.light ? c.bg : c.bar,
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: c.line),
-          boxShadow: c.shadow,
-        ),
-        child: Material(
-          type: MaterialType.transparency,
+        child: FloatBox(
           child: SingleChildScrollView(
+            padding: const EdgeInsets.all(5),
             controller: _scroll,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -510,7 +575,7 @@ class _MenuRow extends StatelessWidget {
       child: Opacity(
         opacity: enabled ? 1 : .4,
         child: InkWell(
-          borderRadius: BorderRadius.circular(6),
+          borderRadius: BorderRadius.circular(8),
           hoverColor: c.hover,
           splashFactory: NoSplash.splashFactory,
           onTap: !enabled
@@ -526,15 +591,15 @@ class _MenuRow extends StatelessWidget {
             builder: (context) {
               final hovered = open;
               return Container(
-                height: context.tall(big ? Breakpoints.finger : 30),
+                height: context.tall(big ? 48 : 32),
                 padding: const EdgeInsets.symmetric(horizontal: 8),
-                decoration: BoxDecoration(color: hovered ? c.s2 : null, borderRadius: BorderRadius.circular(6)),
+                decoration: BoxDecoration(color: hovered ? c.here : null, borderRadius: BorderRadius.circular(8)),
                 child: Row(
                   children: [
                     SizedBox(
-                      width: 22,
+                      width: big ? 26 : 22,
                       child: spec.checked
-                          ? Icon(Icons.check_rounded, size: 16, color: fg)
+                          ? Icon(Icons.check_rounded, size: 18, color: fg)
                           : spec.dot != null
                           ? Center(
                               child: Container(
@@ -543,19 +608,19 @@ class _MenuRow extends StatelessWidget {
                                 decoration: BoxDecoration(color: spec.dot, shape: BoxShape.circle),
                               ),
                             )
-                          : (spec.icon == null ? null : Icon(spec.icon, size: big ? 19 : 16, color: spec.danger ? c.err : c.mut)),
+                          : (spec.icon == null ? null : Icon(spec.icon, size: big ? 22 : 18, color: spec.danger ? c.err : c.mut)),
                     ),
-                    const SizedBox(width: 6),
+                    SizedBox(width: big ? 12 : 8),
                     Expanded(
                       child: Text(
                         spec.label,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: TextStyle(fontSize: big ? 14 : 13, color: fg),
+                        style: TextStyle(fontSize: big ? 16.5 : 14.5, color: fg),
                       ),
                     ),
-                    if (spec.shortcut != null && !big) Text(spec.shortcut!, style: TextStyle(fontSize: 11.5, color: c.faint)),
-                    if (spec.sub != null) Icon(Icons.chevron_right_rounded, size: 16, color: c.mut),
+                    if (spec.shortcut != null && !big) Text(spec.shortcut!, style: TextStyle(fontSize: 13, color: c.faint)),
+                    if (spec.sub != null) Icon(Icons.chevron_right_rounded, size: 18, color: c.mut),
                   ],
                 ),
               );
@@ -605,7 +670,7 @@ Future<T?> showFmDialog<T>(BuildContext context, Widget Function(BuildContext) b
             if (ctx.fit.compact) {
               return FmSheet(
                 maxFraction: .92,
-                child: SingleChildScrollView(padding: const EdgeInsets.fromLTRB(16, 6, 16, 16), child: body),
+                child: SingleChildScrollView(padding: const EdgeInsets.fromLTRB(20, 8, 20, 20), child: body),
               );
             }
             final mq = MediaQuery.of(ctx);
@@ -614,15 +679,15 @@ Future<T?> showFmDialog<T>(BuildContext context, Widget Function(BuildContext) b
               child: Padding(
                 padding: EdgeInsets.fromLTRB(16, edge, 16, edge + mq.viewInsets.bottom),
                 child: Material(
-                  color: c.light ? c.bg : c.bar,
+                  color: c.float,
                   shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: BorderRadius.circular(22),
                     side: BorderSide(color: c.line),
                   ),
                   clipBehavior: Clip.antiAlias,
                   child: ConstrainedBox(
-                    constraints: BoxConstraints(maxWidth: width),
-                    child: SingleChildScrollView(padding: EdgeInsets.all(ctx.fit.short ? 12 : 18), child: body),
+                    constraints: BoxConstraints(maxWidth: width * 1.1),
+                    child: SingleChildScrollView(padding: EdgeInsets.all(ctx.fit.short ? 14 : 24), child: body),
                   ),
                 ),
               ),
@@ -644,13 +709,13 @@ class FmTitle extends StatelessWidget {
     padding: const EdgeInsets.only(bottom: 8),
     child: Row(
       children: [
-        if (icon != null) ...[Icon(icon, size: 19, color: context.fm.mut), const SizedBox(width: 8)],
+        if (icon != null) ...[Icon(icon, size: 22, color: context.fm.mut), const SizedBox(width: 8)],
         Expanded(
           child: Text(
             text,
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
-            style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: context.fm.ink),
+            style: TextStyle(fontSize: 19, fontWeight: FontWeight.w700, color: context.fm.ink),
           ),
         ),
       ],
@@ -696,7 +761,7 @@ class FmField extends StatelessWidget {
     final c = context.fm;
     OutlineInputBorder edge(Color x) => OutlineInputBorder(
       borderSide: BorderSide(color: x),
-      borderRadius: BorderRadius.circular(7),
+      borderRadius: BorderRadius.circular(9),
     );
     return Semantics(
       label: label,
@@ -710,14 +775,14 @@ class FmField extends StatelessWidget {
         onSubmitted: onSubmitted,
         onChanged: onChanged,
         cursorColor: c.acc,
-        style: TextStyle(fontSize: 13, color: c.ink),
+        style: TextStyle(fontSize: 15, color: c.ink),
         decoration: InputDecoration(
           isDense: true,
           filled: true,
           fillColor: c.s1,
           hintText: hint,
-          hintStyle: TextStyle(fontSize: 13, color: c.faint),
-          contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+          hintStyle: TextStyle(fontSize: 15, color: c.faint),
+          contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
           enabledBorder: edge(c.line),
           disabledBorder: edge(c.line),
           focusedBorder: edge(c.acc),
@@ -747,17 +812,17 @@ class FmChip extends StatelessWidget {
           customBorder: const StadiumBorder(),
           onTap: onTap,
           child: Padding(
-            padding: EdgeInsets.symmetric(horizontal: 11, vertical: context.fit.compact ? 9 : 5),
+            padding: EdgeInsets.symmetric(horizontal: 14, vertical: context.fit.compact ? 11 : 7),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                if (icon != null) ...[Icon(icon, size: 15, color: c.folder), const SizedBox(width: 5)],
+                if (icon != null) ...[Icon(icon, size: 17, color: c.folder), const SizedBox(width: 5)],
                 Flexible(
                   child: Text(
                     label,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 12.5, color: on ? c.ink : c.mut),
+                    style: TextStyle(fontSize: 14, color: on ? c.ink : c.mut),
                   ),
                 ),
               ],
@@ -784,7 +849,7 @@ class FmCheck extends StatelessWidget {
         borderRadius: BorderRadius.circular(6),
         onTap: onChanged == null ? null : () => onChanged!(value != true),
         child: ConstrainedBox(
-          constraints: BoxConstraints(minHeight: context.fit.compact ? Breakpoints.finger : 28),
+          constraints: BoxConstraints(minHeight: context.fit.compact ? Breakpoints.finger : 34),
           child: Row(
             children: [
               SizedBox(
@@ -794,7 +859,7 @@ class FmCheck extends StatelessWidget {
               ),
               const SizedBox(width: 7),
               Expanded(
-                child: Text(label, style: TextStyle(fontSize: 13, color: c.ink)),
+                child: Text(label, style: TextStyle(fontSize: 15, color: c.ink)),
               ),
             ],
           ),
@@ -820,22 +885,22 @@ class FmBtn extends StatelessWidget {
       opacity: onTap == null ? .4 : 1,
       child: Material(
         color: bg,
-        borderRadius: BorderRadius.circular(7),
+        borderRadius: BorderRadius.circular(24),
         child: InkWell(
           onTap: onTap,
-          borderRadius: BorderRadius.circular(7),
+          borderRadius: BorderRadius.circular(24),
           child: Padding(
-            padding: EdgeInsets.symmetric(horizontal: 14, vertical: context.fit.compact ? 12 : 8),
+            padding: EdgeInsets.symmetric(horizontal: 18, vertical: context.fit.compact ? 12 : 9),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                if (icon != null) ...[Icon(icon, size: 16, color: fg), const SizedBox(width: 6)],
+                if (icon != null) ...[Icon(icon, size: 18, color: fg), const SizedBox(width: 6)],
                 Flexible(
                   child: Text(
                     label,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500, color: fg),
+                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: fg),
                   ),
                 ),
               ],
@@ -873,7 +938,7 @@ class _ConflictDialogState extends State<ConflictDialog> {
         ),
         child: Column(
           children: [
-            Text(title, style: TextStyle(fontSize: 11.5, color: c.faint)),
+            Text(title, style: TextStyle(fontSize: 13, color: c.faint)),
             const SizedBox(height: 8),
             widget.icon(it, 56),
             const SizedBox(height: 8),
@@ -882,11 +947,11 @@ class _ConflictDialogState extends State<ConflictDialog> {
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
               textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 12.5, color: c.ink, fontWeight: FontWeight.w500),
+              style: TextStyle(fontSize: 14, color: c.ink, fontWeight: FontWeight.w500),
             ),
             const SizedBox(height: 2),
-            Text('${it.isDir ? 'Folder' : fileSize(it.size)} · ${fileDate(it.modified)}', textAlign: TextAlign.center, style: TextStyle(fontSize: 11.5, color: c.mut)),
-            if (!it.isDir && it.modified.isAfter((it == k.existing ? k.incoming : k.existing).modified)) Text('Newer', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: c.ok)),
+            Text('${it.isDir ? 'Folder' : fileSize(it.size)} · ${fileDate(it.modified)}', textAlign: TextAlign.center, style: TextStyle(fontSize: 13, color: c.mut)),
+            if (!it.isDir && it.modified.isAfter((it == k.existing ? k.incoming : k.existing).modified)) Text('Newer', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: c.ok)),
           ],
         ),
       ),
@@ -901,10 +966,10 @@ class _ConflictDialogState extends State<ConflictDialog> {
         children: [
           Text(
             widget.remaining > 1 ? '${widget.remaining} items have the same name in $folder' : '“${k.incoming.name}” is already in $folder',
-            style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: c.ink),
+            style: TextStyle(fontSize: 19, fontWeight: FontWeight.w700, color: c.ink),
           ),
-          const SizedBox(height: 4),
-          Text(k.folders ? 'Merge puts the files of both in one folder. Replace moves the old folder to the Trash.' : 'Replace it, keep both (the new one gets a number), or skip it?', style: TextStyle(fontSize: 12.5, color: c.mut)),
+          const SizedBox(height: 6),
+          Text(k.folders ? 'Merge puts the files of both in one folder. Replace moves the old folder to the Trash.' : 'Replace it, keep both (the new one gets a number), or skip it?', style: TextStyle(fontSize: 14, color: c.mut)),
           const SizedBox(height: 14),
           IntrinsicHeight(child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [side('Already there', k.existing), const SizedBox(width: 10), side('New', k.incoming)])),
           if (widget.remaining > 1) Padding(padding: const EdgeInsets.only(top: 10), child: FmCheck('Do this for the other ${widget.remaining - 1}', all, (v) => setState(() => all = v))),
@@ -938,7 +1003,7 @@ class _TroubleDialogState extends State<TroubleDialog> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         FmTitle('“${widget.name}” couldn’t be copied', icon: Icons.error_outline_rounded),
-        Text(widget.message, style: TextStyle(fontSize: 12.5, color: context.fm.mut)),
+        Text(widget.message, style: TextStyle(fontSize: 14, color: context.fm.mut)),
         const SizedBox(height: 8),
         FmCheck('Skip every other file that fails', all, (v) => setState(() => all = v)),
         FmButtons(lead: FmBtn('Stop', onTap: () => answer(TroubleChoice.stop)), [

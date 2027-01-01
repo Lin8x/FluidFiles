@@ -114,7 +114,7 @@ class _SpacePageState extends State<SpacePage> {
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               for (final (i, n) in crumbs.indexed) ...[
-                if (i > 0) Icon(Icons.chevron_right_rounded, size: 15, color: c.faint),
+                if (i > 0) Icon(Icons.chevron_right_rounded, size: 17, color: c.faint),
                 InkWell(
                   borderRadius: BorderRadius.circular(5),
                   onTap: n == here ? null : () => _go(n),
@@ -124,7 +124,7 @@ class _SpacePageState extends State<SpacePage> {
                       i > 0 ? n.name : drives.where((d) => d.path == n.name).firstOrNull?.name ?? (p.basename(n.name).isEmpty ? n.name : p.basename(n.name)),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 12.5, color: c.ink),
+                      style: TextStyle(fontSize: 14, color: c.ink),
                     ),
                   ),
                 ),
@@ -185,7 +185,7 @@ class _SpacePageState extends State<SpacePage> {
     final total = math.max(1, here.size);
     Widget cell(String t, double w, {bool head = false}) => SizedBox(
       width: w * text,
-      child: Text(t, textAlign: TextAlign.right, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: head ? 11 : 12, color: head ? c.faint : c.mut, fontFeatures: const [FontFeature.tabularFigures()])),
+      child: Text(t, textAlign: TextAlign.right, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: head ? 12.5 : 13, color: head ? c.faint : c.mut, fontFeatures: const [FontFeature.tabularFigures()])),
     );
     final bar = wide ? 96.0 : 62.0;
     return Column(
@@ -196,8 +196,8 @@ class _SpacePageState extends State<SpacePage> {
           decoration: BoxDecoration(border: Border(bottom: BorderSide(color: c.line))),
           child: Row(
             children: [
-              Expanded(child: Text('Name', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11, color: c.faint))),
-              SizedBox(width: bar * text, child: Text(wide ? '% of folder' : '%', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11, color: c.faint))),
+              Expanded(child: Text('Name', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12.5, color: c.faint))),
+              SizedBox(width: bar * text, child: Text(wide ? '% of folder' : '%', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12.5, color: c.faint))),
               const SizedBox(width: 6),
               cell('Size', 66, head: true),
               if (wide) cell('Files', 62, head: true),
@@ -229,16 +229,16 @@ class _SpacePageState extends State<SpacePage> {
                               SizedBox(width: math.min(depth * 14.0, width * .22)),
                               SizedBox(
                                 width: 18,
-                                child: n?.isDir ?? false ? Icon(_open.contains(n) ? Icons.expand_more_rounded : Icons.chevron_right_rounded, size: 17, color: c.mut) : null,
+                                child: n?.isDir ?? false ? Icon(_open.contains(n) ? Icons.expand_more_rounded : Icons.chevron_right_rounded, size: 20, color: c.mut) : null,
                               ),
-                              if (n != null) FileIcon(_item(n), size: 17) else Icon(Icons.more_horiz_rounded, size: 17, color: c.faint),
+                              if (n != null) FileIcon(_item(n), size: 17) else Icon(Icons.more_horiz_rounded, size: 20, color: c.faint),
                               const SizedBox(width: 6),
                               Expanded(
                                 child: Text(
                                   n?.name ?? 'Small files',
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(fontSize: 12.5, color: n == null ? c.mut : c.ink),
+                                  style: TextStyle(fontSize: 14, color: n == null ? c.mut : c.ink),
                                 ),
                               ),
                               const SizedBox(width: 6),
@@ -256,7 +256,7 @@ class _SpacePageState extends State<SpacePage> {
                                         padding: const EdgeInsets.only(left: 4),
                                         child: Align(
                                           alignment: Alignment.centerLeft,
-                                          child: Text('${(f * 100).toStringAsFixed(1)}%', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 10.5, height: 1.1, color: c.ink)),
+                                          child: Text('${(f * 100).toStringAsFixed(1)}%', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, height: 1.1, color: c.ink)),
                                         ),
                                       ),
                                     ],
@@ -343,7 +343,7 @@ class _SpacePageState extends State<SpacePage> {
                   decoration: BoxDecoration(color: c.kind(k), borderRadius: BorderRadius.circular(2)),
                 ),
                 const SizedBox(width: 4),
-                Text(k.label, style: TextStyle(fontSize: 11, color: c.mut)),
+                Text(k.label, style: TextStyle(fontSize: 12.5, color: c.mut)),
               ],
             ),
         ],
@@ -380,13 +380,13 @@ class _SpacePageState extends State<SpacePage> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(n.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, color: c.ink)),
-                        Text(n.parent!.path, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11.5, color: c.mut)),
+                        Text(n.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 15, color: c.ink)),
+                        Text(n.parent!.path, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, color: c.mut)),
                       ],
                     ),
                   ),
                   const SizedBox(width: 8),
-                  Text(fileSize(n.size), style: TextStyle(fontSize: 12, color: c.mut)),
+                  Text(fileSize(n.size), style: TextStyle(fontSize: 13, color: c.mut)),
                   TbButton(icon: Icons.folder_open_rounded, tooltip: 'Show in folder', onTap: () => widget.onReveal(n.path)),
                   TbButton(icon: Icons.delete_outline_rounded, tooltip: 'Move to Trash', onTap: () => _trash(n)),
                 ],
@@ -413,7 +413,7 @@ class _SpacePageState extends State<SpacePage> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(e.ext.isEmpty ? 'No extension' : '.${e.ext}', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, color: c.ink)),
+                      Text(e.ext.isEmpty ? 'No extension' : '.${e.ext}', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 15, color: c.ink)),
                       const SizedBox(height: 4),
                       ClipRRect(
                         borderRadius: BorderRadius.circular(2),
@@ -428,8 +428,8 @@ class _SpacePageState extends State<SpacePage> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.end,
                     children: [
-                      Text(fileSize(e.bytes), style: TextStyle(fontSize: 12, color: c.ink)),
-                      Text('${_n(e.files)} file${e.files == 1 ? '' : 's'}', style: TextStyle(fontSize: 11, color: c.mut)),
+                      Text(fileSize(e.bytes), style: TextStyle(fontSize: 13, color: c.ink)),
+                      Text('${_n(e.files)} file${e.files == 1 ? '' : 's'}', style: TextStyle(fontSize: 12.5, color: c.mut)),
                     ],
                   ),
                 ),
@@ -473,7 +473,7 @@ class _MapHoverState extends State<_MapHover> {
               child: Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                 decoration: BoxDecoration(color: const Color(0xD9000000), borderRadius: BorderRadius.circular(6)),
-                child: Text('${n.path} · ${fileSize(n.size)}', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11.5, color: Colors.white)),
+                child: Text('${n.path} · ${fileSize(n.size)}', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13, color: Colors.white)),
               ),
             ),
           ),
@@ -513,7 +513,7 @@ class _MapPainter extends CustomPainter {
       final t = TextPainter(
         text: TextSpan(
           text: b.node.name,
-          style: style.copyWith(fontSize: 10.5, fontWeight: FontWeight.w600, color: onColor ? Colors.white : c.ink, shadows: onColor ? const [Shadow(blurRadius: 2, color: Color(0x99000000))] : null),
+          style: style.copyWith(fontSize: 12, fontWeight: FontWeight.w600, color: onColor ? Colors.white : c.ink, shadows: onColor ? const [Shadow(blurRadius: 2, color: Color(0x99000000))] : null),
           children: [TextSpan(text: '  ${fileSize(b.node.size)}', style: const TextStyle(fontWeight: FontWeight.w400))],
         ),
         textDirection: TextDirection.ltr,

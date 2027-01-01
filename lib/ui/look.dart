@@ -18,6 +18,7 @@ import 'send.dart' show Seg;
 import 'settings.dart' show SetPage;
 import 'theme.dart';
 import 'widgets.dart';
+import 'window.dart';
 
 void _set(VoidCallback f) {
   f();
@@ -156,7 +157,7 @@ class LookScreen extends StatelessWidget {
       Align(
         alignment: Alignment.centerLeft,
         child: Btn('Reset everything here', kind: BtnKind.text, onTap: () => _set(() {
-          final n = ThemeSettings(saved: t.saved, ext: t.ext, icons: t.icons, toolbar: t.toolbar, hidden: t.hidden, columnsOff: t.columnsOff, keys: t.keys);
+          final n = ThemeSettings(saved: t.saved, ext: t.ext, icons: t.icons, toolbar: t.toolbar, hidden: t.hidden, columnsOff: t.columnsOff, keys: t.keys, winButtons: t.winButtons);
           engine.settings.theme = n;
         })),
       ),
@@ -218,23 +219,23 @@ class _PresetCard extends StatelessWidget {
       child: Material(
         color: pal.s1,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(10),
-          side: BorderSide(color: on ? pal.p : pal.line, width: on ? 2 : 1),
+          borderRadius: BorderRadius.circular(14),
+          side: BorderSide(color: on ? pal.p : Colors.transparent, width: on ? 3 : 0),
         ),
         child: InkWell(
           onTap: onTap,
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: BorderRadius.circular(14),
           child: Padding(
-            padding: const EdgeInsets.all(6),
+            padding: const EdgeInsets.all(8),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Container(
-                  height: 58,
+                  height: 76,
                   clipBehavior: Clip.antiAlias,
                   decoration: BoxDecoration(
                     color: c.bg,
-                    borderRadius: BorderRadius.circular(6),
+                    borderRadius: BorderRadius.circular(9),
                     border: Border.all(color: const Color(0x40808080)),
                   ),
                   child: Row(
@@ -248,10 +249,10 @@ class _PresetCard extends StatelessWidget {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Icon(Icons.folder_rounded, size: 16, color: c.folder),
+                              Icon(Icons.folder_rounded, size: 22, color: c.folder),
                               const Spacer(),
                               Container(
-                                height: 9,
+                                height: 11,
                                 decoration: BoxDecoration(color: c.rowSel, borderRadius: BorderRadius.circular(3)),
                               ),
                               const Spacer(),
@@ -273,12 +274,12 @@ class _PresetCard extends StatelessWidget {
                 Row(
                   children: [
                     Expanded(
-                      child: Text(changed ? '${preset.name} · changed' : preset.name, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, height: 1.25, color: pal.ink)),
+                      child: Text(changed ? '${preset.name} · changed' : preset.name, maxLines: 2, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center, style: TextStyle(fontSize: 14, height: 1.25, color: pal.ink)),
                     ),
                     if (onRemove != null)
                       InkWell(
                         onTap: onRemove,
-                        child: Padding(padding: const EdgeInsets.all(4), child: Icon(Icons.close_rounded, size: 14, color: pal.mut, semanticLabel: 'Remove ${preset.name}')),
+                        child: Padding(padding: const EdgeInsets.all(4), child: Icon(Icons.close_rounded, size: 16, color: pal.mut, semanticLabel: 'Remove ${preset.name}')),
                       ),
                   ],
                 ),
@@ -316,18 +317,18 @@ class _ColorRow extends StatelessWidget {
               ColorDot(color),
               const SizedBox(width: 9),
               Expanded(
-                child: Text(label, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12.5, height: 1.25, color: pal.ink)),
+                child: Text(label, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 14, height: 1.25, color: pal.ink)),
               ),
               if (changed)
                 Tooltip(
                   message: 'Reset',
                   child: InkWell(
                     onTap: () => _set(() => t.colors.remove(id)),
-                    child: Padding(padding: const EdgeInsets.all(6), child: Icon(Icons.restart_alt_rounded, size: 16, color: pal.mut, semanticLabel: 'Reset $label')),
+                    child: Padding(padding: const EdgeInsets.all(6), child: Icon(Icons.restart_alt_rounded, size: 18, color: pal.mut, semanticLabel: 'Reset $label')),
                   ),
                 )
               else
-                Text(hexOf(color.toARGB32()), style: TextStyle(fontSize: 10.5, color: pal.mut)),
+                Text(hexOf(color.toARGB32()), style: TextStyle(fontSize: 12, color: pal.mut)),
             ],
           ),
         ),
@@ -558,8 +559,8 @@ class _FileIconsScreenState extends State<FileIconsScreen> {
           SettingRow(
             title: 'Icon set',
             control: SelectBtn<String>(
-              value: t.icons == 'auto' && !Platform.isLinux ? 'app' : t.icons,
-              options: [if (Platform.isLinux) ('auto', 'System icons'), ('app', 'FluidFiles colours'), ('mono', 'One colour')],
+              value: t.icons == 'system' && !Platform.isLinux ? 'app' : t.icons,
+              options: [('app', 'FluidFiles colours'), if (Platform.isLinux) ('system', 'System icons'), ('mono', 'One colour')],
               onChanged: (v) => _set(() => t.icons = v),
             ),
           ),
@@ -594,8 +595,8 @@ class _FileIconsScreenState extends State<FileIconsScreen> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text('.$e', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w500, color: pal.ink)),
-                            Text('${kindText('x.$e')}${mine ? ' · yours' : ''}', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: pal.mut)),
+                            Text('.$e', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w500, color: pal.ink)),
+                            Text('${kindText('x.$e')}${mine ? ' · yours' : ''}', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, color: pal.mut)),
                           ],
                         ),
                       ),
@@ -686,6 +687,26 @@ class BarsScreen extends StatelessWidget {
     final t = s.theme;
     Set<String> flip(Set<String> from, String id) => from.contains(id) ? ({...from}..remove(id)) : {...from, id};
     return [
+      // macOS always has its own buttons, and a phone has none.
+      if (Platform.isLinux || Platform.isWindows) ...[
+        const H3('Window'),
+        Group(
+          children: [
+            SettingRow(
+              title: 'Window buttons',
+              sub: 'Your desktop can also draw its own title bar',
+              control: SelectBtn(
+                value: t.winButtons,
+                options: [for (final b in windowButtons.entries) (b.key, b.value)],
+                onChanged: (v) async {
+                  _set(() => t.winButtons = v);
+                  if (await AppWindow.instance.setFrame(v == 'system') && context.mounted) snack(context, 'The title bar changes when FluidFiles starts again');
+                },
+              ),
+            ),
+          ],
+        ),
+      ],
       const H3('Toolbar buttons'),
       Group(
         children: [
@@ -744,13 +765,13 @@ class _KeyRow extends StatelessWidget {
         child: Row(
           children: [
             Expanded(
-              child: Text(c.label, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, color: pal.ink)),
+              child: Text(c.label, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 15, color: pal.ink)),
             ),
             const SizedBox(width: 10),
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
               decoration: BoxDecoration(color: pal.s2, borderRadius: BorderRadius.circular(6)),
-              child: Text(keys.isEmpty ? 'None' : keys, style: TextStyle(fontSize: 12, color: keys.isEmpty ? pal.mut : pal.ink)),
+              child: Text(keys.isEmpty ? 'None' : keys, style: TextStyle(fontSize: 13, color: keys.isEmpty ? pal.mut : pal.ink)),
             ),
           ],
         ),
@@ -798,7 +819,7 @@ class _PressKeysState extends State<_PressKeys> {
             padding: const EdgeInsets.all(16),
             alignment: Alignment.center,
             decoration: BoxDecoration(color: fm.s1, borderRadius: BorderRadius.circular(8)),
-            child: Text(x ?? 'Press the keys', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: x == null ? fm.mut : fm.ink)),
+            child: Text(x ?? 'Press the keys', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: x == null ? fm.mut : fm.ink)),
           ),
           const SizedBox(height: 8),
           Text(
@@ -807,7 +828,7 @@ class _PressKeysState extends State<_PressKeys> {
                 : had != null && had.id != widget.c.id
                 ? '“${had.label}” uses it now and will lose it.'
                 : 'Its usual shortcut is ${widget.c.keys}.',
-            style: TextStyle(fontSize: 12.5, color: bad ? fm.err : fm.mut),
+            style: TextStyle(fontSize: 14, color: bad ? fm.err : fm.mut),
           ),
           FmButtons(
             lead: Wrap(spacing: 8, runSpacing: 8, children: [FmBtn('None', onTap: () => Navigator.of(context).pop('')), FmBtn('Reset', onTap: () => Navigator.of(context).pop(widget.c.keys))]),

@@ -8,18 +8,161 @@ import UniformTypeIdentifiers
 class MainFlutterWindow: NSWindow {
   private var shell: ShellIntegration?
   private var drag: FileDrag?
+  private var bar: WindowFrame?
 
   override func awakeFromNib() {
     let flutterViewController = FlutterViewController()
-    let windowFrame = self.frame
+    var windowFrame = self.frame
+    windowFrame.size = NSSize(width: 1180, height: 760)
+    if let screen = (self.screen ?? NSScreen.main)?.visibleFrame {
+      windowFrame.size.width = min(windowFrame.width, screen.width)
+      windowFrame.size.height = min(windowFrame.height, screen.height)
+      windowFrame.origin = NSPoint(
+        x: screen.midX - windowFrame.width / 2, y: screen.midY - windowFrame.height / 2)
+    }
     self.contentViewController = flutterViewController
     self.setFrame(windowFrame, display: true)
 
     RegisterGeneratedPlugins(registry: flutterViewController)
     shell = ShellIntegration(controller: flutterViewController)
     drag = FileDrag(controller: flutterViewController)
+    bar = WindowFrame(window: self, controller: flutterViewController)
 
     super.awakeFromNib()
+  }
+
+  /// The last press of the mouse button: macOS moves the window from it.
+  var press: NSEvent?
+
+  override func sendEvent(_ event: NSEvent) {
+    if event.type == .leftMouseDown { press = event }
+    if event.type == .leftMouseUp { press = nil }
+    super.sendEvent(event)
+  }
+}
+
+/// The window without a title bar of its own: macOS's round buttons sit in the app's bars.
+/// Answers the "fluidtransfer/window" channel (the same one as on Linux and Windows).
+class WindowFrame: NSObject {
+  private weak var window: MainFlutterWindow?
+  private weak var controller: FlutterViewController?
+  private let channel: FlutterMethodChannel
+
+  /// In full screen the buttons are in the menu bar, and the app needs no room for them.
+  private var fullScreen = false
+
+  /// How far the middle of the buttons is from the window's top and left edge.
+  private let middle: CGFloat = 32
+  private let left: CGFloat = 23
+
+  init(window: MainFlutterWindow, controller: FlutterViewController) {
+    self.window = window
+    self.controller = controller
+    channel = FlutterMethodChannel(
+      name: "fluidtransfer/window", binaryMessenger: controller.engine.binaryMessenger)
+    super.init()
+    window.styleMask.insert(.fullSizeContentView)
+    window.titlebarAppearsTransparent = true
+    window.titleVisibility = .hidden
+    window.minSize = NSSize(width: 320, height: 240)
+    channel.setMethodCallHandler { [weak self] call, result in self?.handle(call, result) }
+
+    let center = NotificationCenter.default
+    func on(_ name: NSNotification.Name, _ run: @escaping () -> Void) {
+      center.addObserver(forName: name, object: window, queue: .main) { _ in run() }
+    }
+    on(NSWindow.didResizeNotification) { [weak self] in
+      self?.place()
+      self?.tell()
+    }
+    on(NSWindow.didBecomeKeyNotification) { [weak self] in
+      self?.place()
+      self?.tell()
+    }
+    on(NSWindow.didResignKeyNotification) { [weak self] in
+      self?.place()
+      self?.tell()
+    }
+    on(NSWindow.willEnterFullScreenNotification) { [weak self] in
+      self?.fullScreen = true
+      self?.tell()
+    }
+    on(NSWindow.didExitFullScreenNotification) { [weak self] in
+      self?.fullScreen = false
+      self?.place()
+      self?.tell()
+    }
+    place()
+  }
+
+  /// Puts the round buttons where the app's bars have room for them. macOS puts them back
+  /// whenever it lays the window out again.
+  private func place() {
+    guard !fullScreen, let window = window,
+      let close = window.standardWindowButton(.closeButton),
+      let mini = window.standardWindowButton(.miniaturizeButton),
+      let zoom = window.standardWindowButton(.zoomButton),
+      let bar = close.superview?.superview
+    else { return }
+    let height = middle * 2
+    var frame = bar.frame
+    frame.size.height = height
+    frame.origin.y = window.frame.height - height
+    bar.frame = frame
+    let step = mini.frame.minX - close.frame.minX
+    for (i, button) in [close, mini, zoom].enumerated() {
+      button.setFrameOrigin(
+        NSPoint(x: left + CGFloat(i) * step, y: (height - button.frame.height) / 2))
+    }
+  }
+
+  private func describe() -> [String: Any] {
+    [
+      "frame": fullScreen ? "system" : "mac", "maximized": window?.isZoomed ?? false,
+      "active": window?.isKeyWindow ?? true, "seeThrough": false,
+    ]
+  }
+
+  private func tell() { channel.invokeMethod("state", arguments: describe()) }
+
+  private func handle(_ call: FlutterMethodCall, _ result: @escaping FlutterResult) {
+    guard let window = window else { return result(nil) }
+    switch call.method {
+    case "hello":
+      place()
+      result(describe())
+    case "frame":
+      result(false)
+    case "move":
+      result(nil)
+      guard let press = window.press else { return }
+      window.press = nil
+      window.performDrag(with: press)
+      // macOS keeps the button's release to itself, so the app gets one here.
+      if let up = NSEvent.mouseEvent(
+        with: .leftMouseUp, location: press.locationInWindow, modifierFlags: [],
+        timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+        context: nil, eventNumber: press.eventNumber, clickCount: 1, pressure: 0)
+      {
+        controller?.mouseUp(with: up)
+      }
+    case "minimize":
+      window.miniaturize(nil)
+      result(nil)
+    case "maximize":
+      // A double click does what's chosen in System Settings.
+      switch UserDefaults.standard.string(forKey: "AppleActionOnDoubleClick") {
+      case "Minimize": window.miniaturize(nil)
+      case "None": break
+      default: window.zoom(nil)
+      }
+      result(nil)
+    case "close":
+      window.performClose(nil)
+      result(nil)
+    default:
+      result(FlutterMethodNotImplemented)
+    }
   }
 }
 

@@ -116,8 +116,8 @@ class _UpdateSheetState extends State<UpdateSheet> {
                 Padding(
                   padding: const EdgeInsets.only(bottom: 6),
                   child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text('•  ', style: TextStyle(fontSize: 13.5, height: 1.4, color: pal.mut)),
-                    Expanded(child: Text(n, maxLines: 3, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13.5, height: 1.4, color: pal.ink))),
+                    Text('•  ', style: TextStyle(fontSize: 15, height: 1.4, color: pal.mut)),
+                    Expanded(child: Text(n, maxLines: 3, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 15, height: 1.4, color: pal.ink))),
                   ]),
                 ),
               if (r.notes.length > 5) Align(alignment: Alignment.centerLeft, child: LinkBtn('See everything that’s new', onTap: openReleasePage)),

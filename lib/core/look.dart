@@ -78,7 +78,9 @@ const toolbarButtons = <String, String>{
   'delete': 'Delete',
   'organize': 'Organize',
   'split': 'Split view',
+  'up': 'Up one folder',
 };
+const windowButtons = {'left': 'On the left', 'right': 'On the right', 'system': 'From my desktop'};
 const defaultToolbar = {'new', 'share', 'transfers', 'cloud', 'sort', 'view', 'details'};
 const sidebarSections = {'fav': 'Favourites', 'devices': 'Devices', 'cloud': 'Cloud and backup', 'drives': 'Drives', 'network': 'Network'};
 const detailColumns = {'date': 'Date modified', 'size': 'Size', 'kind': 'Kind', 'status': 'Status'};
@@ -101,11 +103,14 @@ class ThemeSettings {
   bool roomy; // taller rows
   bool calm; // less motion
   bool thumbs;
-  String icons; // auto (the system's on Linux) | app | mono
+  String icons; // app | mono | system (the desktop's icon theme, on Linux)
   Map<String, ExtIcon> ext;
   Set<String> toolbar;
   Set<String> hidden; // sidebar sections
   Set<String> columnsOff;
+
+  /// Where the window's own buttons are: a key of [windowButtons]. macOS keeps its own.
+  String winButtons;
 
   /// Changed shortcuts: command → keys, like "Ctrl+Shift+N".
   Map<String, String> keys;
@@ -123,12 +128,13 @@ class ThemeSettings {
     this.roomy = false,
     this.calm = false,
     this.thumbs = true,
-    this.icons = 'auto',
+    this.icons = 'app',
     Map<String, ExtIcon>? ext,
     Set<String>? toolbar,
     Set<String>? hidden,
     Set<String>? columnsOff,
     Map<String, String>? keys,
+    this.winButtons = 'left',
   }) : colors = colors ?? {},
        saved = saved ?? {},
        ext = ext ?? {},
@@ -222,6 +228,7 @@ class ThemeSettings {
     'hidden': hidden.toList(),
     'columnsOff': columnsOff.toList(),
     'keys': keys,
+    'winButtons': winButtons,
   };
 
   static ThemeSettings fromJson(Map j) {
@@ -245,12 +252,18 @@ class ThemeSettings {
       roomy: j['roomy'] ?? false,
       calm: j['calm'] ?? false,
       thumbs: j['thumbs'] ?? true,
-      icons: '${j['icons'] ?? 'auto'}',
+      // 'auto' was the default before the app had its own full set of icons.
+      icons: switch (j['icons']) {
+        'mono' => 'mono',
+        'system' => 'system',
+        _ => 'app',
+      },
       ext: j['ext'] is Map ? _ext(j['ext']) : null,
       toolbar: set(j['toolbar'], defaultToolbar),
       hidden: set(j['hidden'], const {}),
       columnsOff: set(j['columnsOff'], const {}),
       keys: {if (j['keys'] case final Map m) for (final e in m.entries) '${e.key}': '${e.value}'},
+      winButtons: windowButtons.containsKey(j['winButtons']) ? j['winButtons'] : 'left',
     );
     if (!lookPresets.containsKey(t.preset) && !t.saved.containsKey(t.preset)) {
       // A theme from 0.2.0: its main colour becomes the accent.

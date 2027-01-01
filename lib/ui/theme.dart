@@ -27,8 +27,8 @@ class Pal {
   factory Pal.from(ThemeSettings t, Brightness platform) {
     final c = FmColors.of(t, platform);
     // Lines are see-through in the file manager; here they also sit on raised surfaces.
-    final w = Wall(c.bg, c.s1, c.s2, c.ink, c.mut, Color.alphaBlend(c.line, c.s1), c.warn, c.err);
-    final r = [(4.0, 3.0), (10.0, 8.0), (16.0, 12.0)][t.corners.clamp(0, 2)];
+    final w = Wall(c.page, c.s1, c.s2, c.ink, c.mut, Color.alphaBlend(c.line, c.s1), c.warn, c.err);
+    final r = [(6.0, 5.0), (14.0, 9.0), (20.0, 12.0)][t.corners.clamp(0, 2)];
     return Pal._(w, c.acc, c.light ? c.acc : Color.lerp(c.acc, const Color(0xFF64D2FF), .5)!, c.onAcc, r.$1, r.$2, t.textScale / 100, t.calm, c.light, switch (t.font) { '' => 'Roboto Flex', 'system' => null, 'mono' => 'monospace', _ => t.font });
   }
 
@@ -60,15 +60,15 @@ class Pal {
       splashFactory: InkSparkle.splashFactory,
       dividerColor: line,
       switchTheme: SwitchThemeData(
-        thumbColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? onP : mut),
+        thumbColor: const WidgetStatePropertyAll(Colors.white),
         trackColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? p : s2),
-        trackOutlineColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? p : mut),
+        trackOutlineColor: const WidgetStatePropertyAll(Colors.transparent),
       ),
       checkboxTheme: CheckboxThemeData(fillColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? p : Colors.transparent), checkColor: WidgetStatePropertyAll(onP), side: BorderSide(color: mut, width: 2)),
       radioTheme: RadioThemeData(fillColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? p : mut)),
       sliderTheme: SliderThemeData(activeTrackColor: p, thumbColor: p, inactiveTrackColor: s2),
       textSelectionTheme: TextSelectionThemeData(cursorColor: p, selectionColor: p.withValues(alpha: .35)),
-      snackBarTheme: SnackBarThemeData(backgroundColor: ink, contentTextStyle: TextStyle(color: bg, fontSize: 15, fontWeight: FontWeight.w500), behavior: SnackBarBehavior.floating, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(r2))),
+      snackBarTheme: SnackBarThemeData(backgroundColor: ink, contentTextStyle: TextStyle(color: bg, fontSize: 16.5, fontWeight: FontWeight.w500), behavior: SnackBarBehavior.floating, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20))),
       progressIndicatorTheme: ProgressIndicatorThemeData(color: p),
       textTheme: const TextTheme().apply(bodyColor: ink, displayColor: ink, fontFamily: font, fontFamilyFallback: const ['Roboto Flex']),
     );

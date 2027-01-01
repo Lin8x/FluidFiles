@@ -162,8 +162,8 @@ class _DevCard extends StatelessWidget {
               const SizedBox(width: 14),
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(name, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: pal.ink)),
-                  Text(sub, style: TextStyle(fontSize: 14, color: pal.mut)),
+                  Text(name, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: pal.ink)),
+                  Text(sub, style: TextStyle(fontSize: 15, color: pal.mut)),
                 ]),
               ),
               if (linked) Icon(Icons.chevron_right_rounded, color: pal.mut) else IgnorePointer(child: Btn('Connect', kind: BtnKind.tonal, small: true, onTap: () {})),
@@ -294,7 +294,7 @@ class _ConnectAddressScreenState extends State<ConnectAddressScreen> {
             scrollPadding: const EdgeInsets.all(80),
             keyboardType: TextInputType.url,
             onSubmitted: (_) => _connect(),
-            style: TextStyle(fontSize: 17, color: pal.ink),
+            style: TextStyle(fontSize: 19, color: pal.ink),
             decoration: _input(pal, '100.84.12.7:$kPort'),
           ),
           if (err != null) Sub(err!, color: pal.err),
@@ -354,7 +354,7 @@ class Seg extends StatelessWidget {
                 height: context.tall(32),
                 alignment: Alignment.center,
                 decoration: BoxDecoration(color: i == index ? pal.p : Colors.transparent, borderRadius: BorderRadius.circular(pal.r2)),
-                child: Text(l, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13, color: i == index ? pal.onP : pal.mut)),
+                child: Text(l, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontWeight: FontWeight.w600, fontSize: 15, color: i == index ? pal.onP : pal.mut)),
               ),
             ),
           ),
@@ -447,7 +447,7 @@ class _ChooseScreenState extends State<ChooseScreen> {
       body: [
         Padding(
           padding: const EdgeInsets.only(bottom: 12),
-          child: Text.rich(TextSpan(style: TextStyle(fontSize: 16, color: pal.mut), children: [
+          child: Text.rich(TextSpan(style: TextStyle(fontSize: 18, color: pal.mut), children: [
             const TextSpan(text: 'To '),
             TextSpan(text: widget.peer.name, style: TextStyle(color: pal.ink, fontWeight: FontWeight.w700)),
             if (free != null && free! >= 0) TextSpan(text: ' · ${sizeText(free!)} free'),
@@ -456,7 +456,7 @@ class _ChooseScreenState extends State<ChooseScreen> {
         Padding(
           padding: const EdgeInsets.fromLTRB(2, 0, 2, 12),
           child: Row(children: [
-            Expanded(child: Text('Everything', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: pal.ink))),
+            Expanded(child: Text('Everything', style: TextStyle(fontSize: 16.5, fontWeight: FontWeight.w700, color: pal.ink))),
             Toggle(all, (v) => setState(() => on = v ? cats.map((c) => c.id).toSet() : {})),
           ]),
         ),
@@ -489,9 +489,9 @@ class _ChooseScreenState extends State<ChooseScreen> {
       foot: [
         if (tooBig) Note(icon: Icons.sd_card_alert_rounded, kind: NoteKind.err, text: 'Not enough space on ${widget.peer.name}. Leave a few things out.'),
         Row(crossAxisAlignment: CrossAxisAlignment.baseline, textBaseline: TextBaseline.alphabetic, children: [
-          Text(counting ? 'Counting…' : sizeText(t), style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: pal.ink)),
+          Text(counting ? 'Counting…' : sizeText(t), style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700, color: pal.ink)),
           const Spacer(),
-          Text(engine.settings.method == 'ask' ? 'next: pick Wi-Fi or cable' : 'over ${linkLabel(engine.settings.method)}', style: TextStyle(fontSize: 14, color: pal.mut)),
+          Text(engine.settings.method == 'ask' ? 'next: pick Wi-Fi or cable' : 'over ${linkLabel(engine.settings.method)}', style: TextStyle(fontSize: 15, color: pal.mut)),
         ]),
         Btn(preparing ? 'Getting ready…' : 'Send', icon: Icons.arrow_upward_rounded, big: true, onTap: (t > 0 || custom.isNotEmpty) && !tooBig && !preparing ? _send : null),
       ],
@@ -526,8 +526,8 @@ class _Tile extends StatelessWidget {
             Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Icon(icon, size: 26, color: add || on ? pal.p : pal.mut),
               const SizedBox(height: 6),
-              Padding(padding: const EdgeInsets.only(right: 22), child: Text(title, style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, height: 1.25, color: pal.ink))),
-              Text(sub, style: TextStyle(fontSize: 13, color: pal.mut)),
+              Padding(padding: const EdgeInsets.only(right: 22), child: Text(title, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, height: 1.25, color: pal.ink))),
+              Text(sub, style: TextStyle(fontSize: 15, color: pal.mut)),
             ]),
             if (!add)
               Positioned(
@@ -537,7 +537,7 @@ class _Tile extends StatelessWidget {
                   width: 24,
                   height: 24,
                   decoration: BoxDecoration(shape: BoxShape.circle, color: on ? pal.p : Colors.transparent, border: Border.all(color: on ? pal.p : pal.line, width: 2)),
-                  child: on ? Icon(Icons.check_rounded, size: 16, color: pal.onP) : null,
+                  child: on ? Icon(Icons.check_rounded, size: 18, color: pal.onP) : null,
                 ),
               ),
           ]),
@@ -808,7 +808,7 @@ class _ProgressScreenState extends State<ProgressScreen> {
                 if (t.outgoing && t.kind == 'send') t.verify ? 'checking each file' : 'not verifying',
                 if (!t.outgoing) '${countText(t.files.length)} files',
               ])
-                Text(s, style: TextStyle(fontSize: 14, color: pal.mut)),
+                Text(s, style: TextStyle(fontSize: 15, color: pal.mut)),
             ]),
             const Spacer(),
             Sub(isPhone ? 'You can leave the app. Progress shows in your notifications.' : 'You can keep using your computer. FluidFiles tells you when it’s done.', center: true),
@@ -856,7 +856,7 @@ class DoneScreen extends StatelessWidget {
           center: true,
         ),
         Group(children: [
-          for (final g in groups.take(5)) Row1(lead: Icon(Icons.check_circle_rounded, color: pal.aq), title: g.key, trail: Text(sizeText(g.value), style: TextStyle(fontSize: 14, color: pal.mut))),
+          for (final g in groups.take(5)) Row1(lead: Icon(Icons.check_circle_rounded, color: pal.aq), title: g.key, trail: Text(sizeText(g.value), style: TextStyle(fontSize: 15, color: pal.mut))),
           if (groups.length > 5) Row1(title: 'and ${groups.length - 5} more'),
         ]),
         if (sender && peer?.kind == 'phone' && t.kind == 'send') LinkBtn('Setting up a new phone? See what’s left', onTap: () => Navigator.of(context).push(fade(const ChecklistScreen()))),

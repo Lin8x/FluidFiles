@@ -110,13 +110,13 @@ class _QuickLookState extends State<_QuickLook> {
                       it.name,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: c.ink),
+                      style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: c.ink),
                     ),
                     Text(
                       [kindText(it.name, dir: it.isDir), if (!it.isDir) fileSize(it.size), if (it.modified.year > 1970) fileDate(it.modified)].join(' · '),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 12, color: c.mut),
+                      style: TextStyle(fontSize: 13, color: c.mut),
                     ),
                   ],
                 ),
@@ -147,7 +147,7 @@ class _QuickLookState extends State<_QuickLook> {
                 TbButton(icon: Icons.chevron_left_rounded, tooltip: 'Previous', onTap: i > 0 ? () => _step(-1) : null),
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 8),
-                  child: Text('${i + 1} of ${l.length}', style: TextStyle(fontSize: 12, color: c.mut)),
+                  child: Text('${i + 1} of ${l.length}', style: TextStyle(fontSize: 13, color: c.mut)),
                 ),
                 TbButton(icon: Icons.chevron_right_rounded, tooltip: 'Next', onTap: i < l.length - 1 ? () => _step(1) : null),
               ],
@@ -250,7 +250,7 @@ class _LookState extends State<_Look> {
       builder: (_, box) => Center(child: BigIcon(it, size: math.min(220, math.max(24, math.min(box.maxHeight, box.maxWidth) * .6)), badges: false)),
     );
     if (_inside case final l?) {
-      if (l.isEmpty) return Center(child: Text('This folder is empty', style: TextStyle(fontSize: 13, color: c.mut)));
+      if (l.isEmpty) return Center(child: Text('This folder is empty', style: TextStyle(fontSize: 15, color: c.mut)));
       return ListView.builder(
         padding: const EdgeInsets.symmetric(horizontal: 12),
         itemCount: l.length,
@@ -260,9 +260,9 @@ class _LookState extends State<_Look> {
             FileIcon(l[i], size: 18),
             const SizedBox(width: 8),
             Expanded(
-              child: Text(l[i].name, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, color: c.ink)),
+              child: Text(l[i].name, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 15, color: c.ink)),
             ),
-            if (!l[i].isDir) Text(fileSize(l[i].size), style: TextStyle(fontSize: 12, color: c.mut)),
+            if (!l[i].isDir) Text(fileSize(l[i].size), style: TextStyle(fontSize: 13, color: c.mut)),
           ],
         ),
       );
@@ -289,7 +289,7 @@ class _LookState extends State<_Look> {
                             constraints: const BoxConstraints(maxWidth: 320),
                             child: Padding(
                               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                              child: Text(i < r.length ? r[i] : '', maxLines: 3, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12.5, fontWeight: n == 0 ? FontWeight.w600 : null, color: c.ink)),
+                              child: Text(i < r.length ? r[i] : '', maxLines: 3, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 14, fontWeight: n == 0 ? FontWeight.w600 : null, color: c.ink)),
                             ),
                           ),
                       ],
@@ -310,7 +310,7 @@ class _LookState extends State<_Look> {
             padding: const EdgeInsets.all(16),
             child: Text.rich(
               t.isEmpty ? const TextSpan(text: 'This file is empty.') : TextSpan(children: [...(code && !_hex ? colorCode(t, it.ext, c) : [TextSpan(text: t)]), if (_cut) const TextSpan(text: '\n\n… Open the file to see the rest.')]),
-              style: TextStyle(fontSize: 13, height: 1.45, color: t.isEmpty ? c.mut : c.ink, fontFamily: code ? 'monospace' : null),
+              style: TextStyle(fontSize: 15, height: 1.45, color: t.isEmpty ? c.mut : c.ink, fontFamily: code ? 'monospace' : null),
             ),
           ),
         ),

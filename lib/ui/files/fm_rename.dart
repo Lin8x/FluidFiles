@@ -57,7 +57,7 @@ class _RenameAllState extends State<_RenameAll> {
     Widget field(String label, TextEditingController t, String hint, {bool focus = false}) => Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(label, style: TextStyle(fontSize: 12, color: c.mut)),
+        Text(label, style: TextStyle(fontSize: 13, color: c.mut)),
         const SizedBox(height: 4),
         FmField(t, hint: hint, label: label, autofocus: focus, onChanged: (_) => setState(() {})),
       ],
@@ -113,18 +113,18 @@ class _RenameAllState extends State<_RenameAll> {
                 child: Row(
                   children: [
                     Expanded(
-                      child: Text(it.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: c.mut)),
+                      child: Text(it.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, color: c.mut)),
                     ),
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 8),
-                      child: Icon(Icons.arrow_forward_rounded, size: 14, color: c.faint),
+                      child: Icon(Icons.arrow_forward_rounded, size: 16, color: c.faint),
                     ),
                     Expanded(
                       child: Text(
                         no == null ? to : '$to · $no',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: TextStyle(fontSize: 12, fontWeight: to == it.name ? null : FontWeight.w600, color: no != null ? c.err : c.ink),
+                        style: TextStyle(fontSize: 13, fontWeight: to == it.name ? null : FontWeight.w600, color: no != null ? c.err : c.ink),
                       ),
                     ),
                   ],
