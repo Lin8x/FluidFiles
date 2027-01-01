@@ -134,7 +134,7 @@ class Sys {
       if (Platform.isAndroid) {
         await _ch.invokeMethod('openFolder', {'path': path});
       } else if (Platform.isWindows) {
-        await Process.start('explorer', [path], mode: ProcessStartMode.detached);
+        await const MethodChannel('fluidtransfer/shell').invokeMethod('open', {'path': path});
       } else if (Platform.isMacOS) {
         await Process.start('open', [path], mode: ProcessStartMode.detached);
       } else {

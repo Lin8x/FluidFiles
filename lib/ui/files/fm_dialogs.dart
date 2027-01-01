@@ -12,6 +12,7 @@ import '../../files/netplaces.dart';
 import '../../files/notes.dart';
 import '../../files/ops.dart';
 import '../../files/organize.dart';
+import '../../files/programs.dart' show opensBySystem;
 import '../../files/system.dart';
 import '../layout.dart';
 import 'controller.dart';
@@ -25,7 +26,7 @@ bool opensLikeFolder(FsItem it) {
   if (it.isDir) return false;
   final mine = openChoices.of(it.path);
   if (mine != null) return mine == AppRef.self;
-  return engine.settings.arcFolders && it.kind == Kind.archive && isArchiveName(it.name);
+  return engine.settings.arcFolders && it.kind == Kind.archive && isArchiveName(it.name) && !opensBySystem(it.name);
 }
 
 /// Opens a file with [app]; false when that failed.
@@ -42,7 +43,7 @@ class OpensWith extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.fm;
     final mine = openChoices.of(path);
-    final folder = mine == null && engine.settings.arcFolders && isArchiveName(p.basename(path));
+    final folder = mine == null && engine.settings.arcFolders && isArchiveName(p.basename(path)) && !opensBySystem(path);
     return Row(
       children: [
         Expanded(

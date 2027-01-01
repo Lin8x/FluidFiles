@@ -35,12 +35,40 @@ void main() {
     expect(await ready(put('Setup.run', '#!/bin/sh\necho hi, a long enough file\n'.codeUnits)), false);
     expect(await ready(put('libthing.so.2', elf(3), x: true)), isNull, reason: 'a library');
     expect(await ready(put('thing.o', elf(1), x: true)), isNull, reason: 'not a whole program');
-    expect(await ready(put('build.sh', '#!/bin/sh\necho hi, a long enough file\n'.codeUnits, x: true)), isNull, reason: 'scripts open in an editor');
+    expect(await ready(put('build.sh', '#!/bin/sh\necho hi, a long enough file\n'.codeUnits, x: true)), true, reason: 'a script that may run');
+    expect(await ready(put('notes.sh', '#!/bin/sh\necho hi, a long enough file\n'.codeUnits)), isNull, reason: 'a script that may not run opens in an editor');
+    expect(await ready(put('page.html', '#!/bin/sh\necho hi, a long enough file\n'.codeUnits, x: true)), isNull, reason: 'on some drives every file may run');
+    final l = await Program.of(put('App.desktop', '[Desktop Entry]\nType=Application\nName=My App\nExec=true %U\n'.codeUnits));
+    expect((l?.kind, l?.name), (ProgramKind.launcher, 'My App'));
+    expect(await ready(put('Link.desktop', '[Desktop Entry]\nType=Link\nURL=https://example.com\n'.codeUnits)), isNull);
     expect(await ready(put('Report.pdf', '%PDF-1.7 and a lot more text'.codeUnits, x: true)), isNull);
     expect(await ready(put('empty', const [], x: true)), isNull);
     expect(await ready(h.at('Documents')), isNull);
     expect(await ready(h.at('gone.AppImage')), isNull);
   }, skip: !Platform.isLinux);
+
+  test('what really runs, and what it says when it can’t', () async {
+    final was = runProgramForTests;
+    runProgramForTests = null;
+    addTearDown(() => runProgramForTests = was);
+    final out = h.at('it ran'), ok = put('go', '#!/bin/sh\npwd > "${h.at('it ran')}"\n'.codeUnits, x: true);
+    expect(await (await Program.of(ok))!.run(ok), isNull);
+    for (var i = 0; i < 100 && !(File(out).existsSync() && File(out).lengthSync() > 0); i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+    }
+    expect(File(out).readAsStringSync().trim(), Directory(h.home).resolveSymbolicLinksSync(), reason: 'in its own folder');
+    final gone = put('bad', '#!/no/such/shell\nlong enough to be read\n'.codeUnits, x: true);
+    expect(await (await Program.of(gone))!.run(gone), isNotNull);
+  }, skip: !Platform.isLinux);
+
+  test('what each system opens itself', () {
+    expect(opensBySystem('Tool.dmg', os: 'macos'), isTrue);
+    expect(opensBySystem('Tool.dmg', os: 'linux'), isFalse, reason: 'looking inside is all there is');
+    expect(opensBySystem('Disc.iso', os: 'windows'), isTrue);
+    expect(opensBySystem('Photos.zip', os: 'windows'), isFalse);
+    expect(isBundle('Tool.app', os: 'macos'), isTrue);
+    expect(isBundle('Tool.app', os: 'linux'), isFalse);
+  });
 
   testWidgets('an AppImage runs only after a yes, and never goes to the system', (t) async {
     final apps = SystemApps.instance as FakeApps

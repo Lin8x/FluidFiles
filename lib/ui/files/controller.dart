@@ -16,6 +16,7 @@ import '../../files/hidden.dart';
 import '../../files/item.dart';
 import '../../files/ops.dart';
 import '../../files/places.dart';
+import '../../files/programs.dart' show isBundle;
 import '../../files/props.dart' show folderSize;
 import '../../files/search.dart';
 import '../../files/trash.dart';
@@ -1921,6 +1922,8 @@ class FmController extends ChangeNotifier {
       unawaited(_openOnline(it, on));
     } else if (it.archive != null) {
       it.isDir ? go(Loc.archive(it.archive!, it.inner!), on: on) : _openInside(it, on);
+    } else if (it.isDir && isBundle(it.name)) {
+      opener(it.path); // an app on a Mac
     } else if (it.isDir) {
       go(Loc.dir(it.path), on: on);
     } else if (opensAsFolder(it)) {

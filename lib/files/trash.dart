@@ -8,6 +8,7 @@ import 'bulk.dart';
 import 'fastio.dart';
 import 'hidden.dart';
 import 'item.dart';
+import 'recycle_bin.dart';
 
 /// One thing in the trash: where it is now and where it came from.
 class TrashRecord {
@@ -25,8 +26,8 @@ class TrashRecord {
 /// so on Linux it is the same trash the desktop's own file manager and `gio trash` use.
 ///
 /// Linux: `$XDG_DATA_HOME/Trash` for the home drive, and `<mount>/.Trash-<uid>` for other
-/// drives. Windows and macOS: a FluidFiles trash folder in the app's data for now (the
-/// Recycle Bin and the Finder trash need system calls that aren't wired up yet).
+/// drives. Windows: the Recycle Bin, and a folder like this only where a drive has none.
+/// macOS: a FluidFiles trash folder in the app's data, as macOS keeps apps out of Finder's.
 class Trash {
   /// The trash for files on the home drive.
   final String root;
@@ -34,7 +35,10 @@ class Trash {
   /// Works out the mount point of a path (null: same drive as [root]). Replaceable in tests.
   final Future<String?> Function(String path)? mountOf;
 
-  Trash(this.root, {this.mountOf});
+  /// Whether things go to the Recycle Bin of Windows.
+  final bool recycle;
+
+  Trash(this.root, {this.mountOf, this.recycle = false});
 
   static Trash forThisDevice({required String appData}) {
     if (Platform.isLinux) {
@@ -46,7 +50,7 @@ class Trash {
       // On the shared storage itself, so deleting is a quick move and not a copy.
       return Trash(p.join(androidStorage, '.FluidFiles', 'Trash'));
     }
-    if (Platform.isWindows) return Trash(p.join(appData, 'Trash'), mountOf: (path) async => p.rootPrefix(path));
+    if (Platform.isWindows) return Trash(p.join(appData, 'Trash'), mountOf: (path) async => p.rootPrefix(path), recycle: true);
     return Trash(p.join(appData, 'Trash'));
   }
 
@@ -76,6 +80,13 @@ class Trash {
   Future<TrashRecord> trash(String path) async {
     final abs = p.normalize(p.absolute(path));
     final isDir = HiddenFolders.covers(abs) ? (await FsItem.stat(abs))?.isDir ?? false : await FileSystemEntity.isDirectory(abs);
+    if (recycle) {
+      if (await RecycleBin.on(abs) case final bin?) {
+        final now = DateTime.now();
+        final (file, info) = await bin.add(abs, isDir: isDir, size: isDir ? 0 : await File(abs).length(), when: now);
+        return TrashRecord(file, info, abs, now, isDir);
+      }
+    }
     var where = root;
     try {
       return await _moveInto(where, abs, isDir);
@@ -93,7 +104,7 @@ class Trash {
   /// when one of them fails.
   Future<void> trashAll(List<String> paths, List<TrashRecord> out) async {
     var rest = paths;
-    if (paths.length > 1 && !paths.any(HiddenFolders.covers)) {
+    if (!recycle && paths.length > 1 && !paths.any(HiddenFolders.covers)) {
       final (done, left, problem) = await _trashMany(root, paths);
       out.addAll(done);
       if (problem != null) throw problem;
@@ -133,6 +144,13 @@ class Trash {
     for (final r in await roots()) {
       if (await Directory(p.join(r, 'info')).exists()) out.addAll(await _listIn(r));
     }
+    if (recycle) {
+      for (final bin in await RecycleBin.all()) {
+        for (final (file, info, from, at, isDir) in await bin.list()) {
+          out.add(TrashRecord(file, info, from, at, isDir));
+        }
+      }
+    }
     out.sort((a, b) => b.deletedAt.compareTo(a.deletedAt));
     return out;
   }
@@ -142,6 +160,11 @@ class Trash {
     var n = 0;
     for (final r in await roots()) {
       n += await _countIn(r);
+    }
+    if (recycle) {
+      for (final bin in await RecycleBin.all()) {
+        n += (await bin.list()).length;
+      }
     }
     return n;
   }
@@ -333,10 +356,12 @@ Future<String?> _linuxMount(String path) async {
 Future<List<String>> _linuxMounts() async {
   try {
     final lines = await File('/proc/mounts').readAsLines();
-    return [
+    // Real drives wherever they're mounted, and network folders.
+    return {
       for (final l in lines)
-        if (l.split(' ').length > 1) l.split(' ')[1].replaceAll(r'\040', ' '),
-    ].where((m) => m.startsWith('/media/') || m.startsWith('/run/media/') || m.startsWith('/mnt/')).toList();
+        if (l.split(' ') case [final from, final at, final type, ...] when from.startsWith('/dev/') || const {'nfs', 'nfs4', 'cifs', 'smb3', 'fuse.sshfs', 'zfs', 'btrfs', 'tmpfs'}.contains(type))
+          at.replaceAllMapped(RegExp(r'\\([0-7]{3})'), (m) => String.fromCharCode(int.parse(m[1]!, radix: 8))),
+    }.where((m) => m != '/' && !m.startsWith('/proc') && !m.startsWith('/sys') && !m.startsWith('/dev') && !m.startsWith('/snap/') && !m.startsWith('/boot')).toList();
   } catch (_) {
     return const [];
   }

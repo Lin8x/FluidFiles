@@ -6,6 +6,7 @@ import 'package:path/path.dart' as p;
 import '../core/categories.dart' show androidStorage;
 import 'apps.dart';
 import 'hidden.dart';
+import 'programs.dart' show cleanEnvironment;
 
 String get homePath => Platform.isAndroid ? androidStorage : Platform.environment['HOME'] ?? Platform.environment['USERPROFILE'] ?? Directory.current.path;
 
@@ -96,22 +97,34 @@ Future<List<String>> recentFiles({int max = 60, Iterable<String>? dirs}) async {
 /// Tests take the opening over, so nothing opens on the desktop they run on.
 Future<void> Function(String path)? openWithSystemForTests;
 
-/// Opens a file with the system's default app.
-Future<void> openWithSystem(String path) async {
-  if (openWithSystemForTests case final f?) return f(path);
+/// Opens a file with the system's default app. False when no app is set for it, or it couldn't
+/// be started; then the person can pick one.
+Future<bool> openWithSystem(String path) async {
+  if (openWithSystemForTests case final f?) {
+    await f(path);
+    return true;
+  }
   try {
     if (Platform.isAndroid) {
       path = await HiddenFolders.readable(path);
       // No app set for this kind: let the person pick one.
-      if (await shellChannel.invokeMethod<bool>('open', {'path': path}) != true) await SystemApps.instance.chooser(path);
+      if (await shellChannel.invokeMethod<bool>('open', {'path': path}).catchError((_) => false) == true) return true;
+      return await SystemApps.instance.chooser(path);
     } else if (Platform.isWindows) {
-      await Process.start('explorer', [path], mode: ProcessStartMode.detached);
+      // Like a double-click in Explorer: programs start in their own folder, and Windows asks
+      // its own questions about downloads and administrators.
+      return (await ChannelApps().open(path) ?? true) || await SystemApps.instance.chooser(path);
     } else if (Platform.isMacOS) {
-      await Process.start('open', [path], mode: ProcessStartMode.detached);
-    } else {
-      await Process.start('xdg-open', [path], mode: ProcessStartMode.detached);
+      return (await Process.run('open', [path])).exitCode == 0;
     }
-  } catch (_) {}
+    // Started as the system would, but it can be told whether there is an app at all.
+    final app = await SystemApps.instance.defaultFor(path);
+    if (app == null) return false;
+    await Process.start('xdg-open', [path], environment: cleanEnvironment(), includeParentEnvironment: false, mode: ProcessStartMode.detached);
+    return true;
+  } catch (_) {
+    return false;
+  }
 }
 
 /// Opens a terminal in [dir] (F4 in the mockup).
@@ -129,14 +142,20 @@ Future<bool> openTerminal(String dir) async {
           ['x-terminal-emulator'],
           ['konsole', '--workdir', dir],
           ['gnome-terminal', '--working-directory=$dir'],
+          ['ptyxis', '--new-window', '-d', dir],
+          ['kgx', '--working-directory=$dir'],
           ['xfce4-terminal', '--working-directory=$dir'],
           ['kitty', '-d', dir],
           ['alacritty', '--working-directory', dir],
+          ['foot', '-D', dir],
+          ['wezterm', 'start', '--cwd', dir],
           ['xterm'],
         ];
+  // The one that belongs to the desktop first.
+  if (Platform.isLinux && (Platform.environment['XDG_CURRENT_DESKTOP'] ?? '').toUpperCase().contains('KDE')) tries.insert(0, tries.removeAt(1));
   for (final t in tries) {
     try {
-      await Process.start(t.first, t.sublist(1), workingDirectory: dir, mode: ProcessStartMode.detached);
+      await Process.start(t.first, t.sublist(1), environment: cleanEnvironment(), includeParentEnvironment: false, workingDirectory: dir, mode: ProcessStartMode.detached);
       return true;
     } catch (_) {}
   }

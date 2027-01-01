@@ -79,7 +79,8 @@ Future<bool> openSystemProperties(List<String> paths) async {
 Future<bool> showInSystem(String path) async {
   try {
     if (Platform.isWindows) {
-      await Process.start('explorer', ['/select,', path], mode: ProcessStartMode.detached);
+      // Not through explorer.exe's own words: it trips over commas in names.
+      return await shellChannel.invokeMethod<bool>('reveal', {'path': path}) ?? false;
     } else if (Platform.isMacOS) {
       await Process.start('open', ['-R', path], mode: ProcessStartMode.detached);
     } else if (Platform.isLinux) {

@@ -496,16 +496,45 @@ class FileManagerState extends State<FileManager> implements FmHost, SidebarHost
     }
     final program = await Program.of(path);
     if (program != null) return _runProgram(path, program);
-    await openWithSystem(path);
+    if (await openWithSystem(path) || !mounted) return;
+    if (await FileSystemEntity.type(path) == FileSystemEntityType.notFound) return ctl.say('“${p.basename(path)}” isn’t there any more.', error: true);
+    if (mounted) await chooseApp(context, path);
   }
 
   /// Programs only run after a yes: a double-click on a download is easily made.
   Future<void> _runProgram(String path, Program program) async {
     if (!mounted) return;
-    final name = p.basename(path);
-    final text = 'This is a program. Only run it if you trust where it came from.${program.ready ? '' : ' It also gets the permission to run.'}';
-    if (!await _confirm('Run “$name”?', text, 'Run', danger: false)) return;
-    if (!await program.run(path)) ctl.say('“$name” couldn’t be started.', error: true);
+    final name = program.name ?? p.basename(path), script = program.kind == ProgramKind.script;
+    final how = await showFmDialog<String>(
+      context,
+      width: 460,
+      (c) => Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          FmTitle('Run “$name”?'),
+          Text(
+            '${script ? 'This is a script: text that runs as a program.' : 'This is a program.'} Only run it if you trust where it came from.${program.ready ? '' : ' It also gets the permission to run.'}',
+            style: TextStyle(fontSize: FmText.body, color: c.fm.mut),
+          ),
+          FmButtons(
+            lead: script ? FmBtn('Open as text', onTap: () => Navigator.of(c).pop('text')) : null,
+            [
+              FmBtn('Cancel', onTap: () => Navigator.of(c).pop()),
+              if (program.maybeTerminal) FmBtn('Run in terminal', onTap: () => Navigator.of(c).pop('terminal')),
+              FmBtn('Run', primary: true, onTap: () => Navigator.of(c).pop('run')),
+            ],
+          ),
+        ],
+      ),
+    );
+    if (how == null || !mounted) return;
+    if (how == 'text') {
+      if (!await openWithSystem(path) && mounted) await chooseApp(context, path);
+      return;
+    }
+    final problem = await program.run(path, terminal: how == 'terminal');
+    if (problem != null) ctl.say('“$name” couldn’t be started. $problem', error: true);
   }
 
   // ------------------------------------------------------------ drives and network

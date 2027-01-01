@@ -6,6 +6,7 @@ import 'package:path/path.dart' as p;
 
 import 'hidden.dart';
 import 'kinds.dart';
+import 'programs.dart' show cleanEnvironment, runInTerminal;
 
 /// The native side of system integration: Windows and macOS runners, and MainActivity.
 const shellChannel = MethodChannel('fluidtransfer/shell');
@@ -135,6 +136,15 @@ class ChannelApps extends SystemApps {
     }
   }
 
+  /// Opens with the system's own choice. Null when it can't say whether that worked.
+  Future<bool?> open(String path, {bool admin = false}) async {
+    try {
+      return await shellChannel.invokeMethod<bool>('open', {'path': path, 'admin': admin});
+    } catch (_) {
+      return null;
+    }
+  }
+
   @override
   Future<bool> chooser(String path) async {
     if (Platform.isMacOS) return false;
@@ -226,13 +236,17 @@ class LinuxApps extends SystemApps {
   }
 
   /// Runs an Exec= line on [paths].
-  static Future<bool> launch(String exec, List<String> paths, {String name = '', String? icon, String file = '', bool terminal = false}) async {
+  static Future<bool> launch(String exec, List<String> paths, {String name = '', String? icon, String file = '', bool terminal = false, String? dir}) async {
+    final at = dir != null && Directory(dir).existsSync() ? dir : paths.isEmpty ? null : p.dirname(paths.first);
     var ok = true;
     for (final args in execArgs(exec, paths, name: name, icon: icon, file: file)) {
       if (args.isEmpty) return false;
       try {
-        final all = terminal ? ['x-terminal-emulator', '-e', ...args] : args;
-        await Process.start(all.first, all.sublist(1), mode: ProcessStartMode.detached, workingDirectory: paths.isEmpty ? null : p.dirname(paths.first));
+        if (terminal) {
+          ok = await runInTerminal(args, at ?? env0('HOME')) && ok;
+          continue;
+        }
+        await Process.start(args.first, args.sublist(1), environment: cleanEnvironment(), includeParentEnvironment: false, mode: ProcessStartMode.detached, workingDirectory: at);
       } catch (_) {
         ok = false;
       }
@@ -240,6 +254,8 @@ class LinuxApps extends SystemApps {
     return ok;
   }
 }
+
+String env0(String name) => Platform.environment[name] ?? '/';
 
 /// The commands an Exec= line means for [paths]: one for all of them (%F, %U), or one each
 /// (%f, %u). Nothing goes through a shell.

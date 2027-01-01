@@ -154,11 +154,40 @@ EncodableValue DefaultApp(const std::wstring& path) {
   return EncodableValue(out);
 }
 
+// Opens |path| as a double-click in Explorer does, in its own folder; |admin| asks for an
+// administrator. False when there's no app for it.
+bool Open(HWND window, const std::wstring& path, bool admin) {
+  std::wstring dir = path;
+  const size_t cut = dir.find_last_of(L"\\/");
+  dir = cut == std::wstring::npos ? L"" : dir.substr(0, cut + 1);
+  SHELLEXECUTEINFOW info = {};
+  info.cbSize = sizeof(info);
+  info.fMask = SEE_MASK_FLAG_NO_UI | SEE_MASK_NOASYNC;
+  info.hwnd = window;
+  info.lpVerb = admin ? L"runas" : nullptr;
+  info.lpFile = path.c_str();
+  info.lpDirectory = dir.empty() ? nullptr : dir.c_str();
+  info.nShow = SW_SHOWNORMAL;
+  if (::ShellExecuteExW(&info)) return true;
+  // The person said no to Windows' own question: that's an answer too.
+  const DWORD error = ::GetLastError();
+  return error == ERROR_CANCELLED;
+}
+
+// Shows |path| selected in an Explorer window.
+bool Reveal(const std::wstring& path) {
+  PIDLIST_ABSOLUTE item = nullptr;
+  if (FAILED(::SHParseDisplayName(path.c_str(), nullptr, &item, 0, nullptr))) {
+    return false;
+  }
+  const HRESULT shown = ::SHOpenFolderAndSelectItems(item, 0, nullptr, 0);
+  ::CoTaskMemFree(item);
+  return SUCCEEDED(shown);
+}
+
 bool OpenWith(HWND window, const std::wstring& path, const std::wstring& app) {
   if (app == L"default") {
-    const HINSTANCE r = ::ShellExecuteW(window, nullptr, path.c_str(), nullptr,
-                                        nullptr, SW_SHOWNORMAL);
-    return reinterpret_cast<INT_PTR>(r) > 32;
+    return Open(window, path, false);
   }
   ComPtr<IShellItem> item;
   ComPtr<IDataObject> data;
@@ -233,6 +262,11 @@ void ShellIntegration::OnCall(const flutter::MethodCall<EncodableValue>& call,
                   return out.size() >= 60;
                 });
     result->Success(EncodableValue(out));
+  } else if (method == "open") {
+    result->Success(
+        EncodableValue(Open(window_, Text(args, "path"), Flag(args, "admin"))));
+  } else if (method == "reveal") {
+    result->Success(EncodableValue(Reveal(Text(args, "path"))));
   } else if (method == "openWith") {
     result->Success(
         EncodableValue(OpenWith(window_, Text(args, "path"), Text(args, "app"))));

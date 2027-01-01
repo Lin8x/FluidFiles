@@ -169,6 +169,8 @@ extension FmMenus on FileManagerState {
       [
         MenuSpec('Open', icon: Icons.open_in_new_rounded, shortcut: 'Enter', onTap: ctl.openSelected),
         MenuSpec('Quick Look', icon: Icons.visibility_rounded, shortcut: _k('look'), onTap: quickLook),
+        if (one && !it.isDir && canRunAsAdmin(it.name)) MenuSpec('Run as administrator', icon: Icons.admin_panel_settings_outlined, onTap: () => ChannelApps().open(it.path, admin: true)),
+        if (one && it.isDir && isBundle(it.name)) MenuSpec('Show what’s inside', icon: Icons.folder_open_rounded, onTap: () => ctl.go(Loc.dir(it.path))),
         if (one && !it.isDir) _openWith(it.path, apps),
         if (it.isDir && one) MenuSpec('Open in new tab', icon: Icons.tab_rounded, onTap: () => ctl.newTab(Loc.dir(it.path))),
         if (it.isDir && one && ctl.split) MenuSpec('Open in other pane', icon: Icons.vertical_split_rounded, onTap: () => ctl.go(Loc.dir(it.path), on: ctl.otherPane)),

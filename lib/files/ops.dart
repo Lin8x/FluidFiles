@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
 
@@ -370,12 +371,20 @@ class FileOps extends ChangeNotifier {
   static final _bad = RegExp(r'[/\\\x00]');
 
   /// Why [name] can't be used, or null when it's fine.
-  static String? checkName(String name) {
+  static String? checkName(String name, {String? os}) {
+    os ??= Platform.operatingSystem;
     final n = name.trim();
     if (n.isEmpty) return 'Type a name.';
     if (n == '.' || n == '..') return 'That name is reserved.';
-    if (_bad.hasMatch(n) || (Platform.isWindows && RegExp(r'[<>:"|?*]').hasMatch(n))) return 'Names can’t contain / or \\.';
-    if (n.length > 255) return 'That name is too long.';
+    if (_bad.hasMatch(n)) return 'Names can’t contain / or \\.';
+    // Windows, and the storage of Android phones, refuse these.
+    if ((os == 'windows' || os == 'android') && RegExp(r'[<>:"|?*\x01-\x1f]').hasMatch(n)) return 'Names can’t contain < > : " | ? or *.';
+    if (os == 'windows') {
+      if (n.endsWith('.')) return 'Names can’t end with a dot on Windows.';
+      if (RegExp(r'^(con|prn|aux|nul|com[0-9]|lpt[0-9])(\.|$)', caseSensitive: false).hasMatch(n)) return 'Windows keeps that name for itself.';
+    }
+    // Linux and Android count bytes, the others letters.
+    if ((os == 'linux' || os == 'android' ? utf8.encode(n).length : n.length) > 255) return 'That name is too long.';
     return null;
   }
 

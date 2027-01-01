@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 import 'dart:math';
+import 'dart:typed_data';
 
 import 'package:fluidtransfer/files/bulk.dart';
 import 'package:fluidtransfer/files/copier.dart';
@@ -8,6 +9,7 @@ import 'package:fluidtransfer/files/extras.dart';
 import 'package:fluidtransfer/files/fastio.dart';
 import 'package:fluidtransfer/files/item.dart';
 import 'package:fluidtransfer/files/ops.dart';
+import 'package:fluidtransfer/files/recycle_bin.dart';
 import 'package:fluidtransfer/files/search.dart';
 import 'package:fluidtransfer/files/trash.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -147,6 +149,37 @@ void main() {
     expect(File(p.join(b, 'n1.txt')).readAsStringSync(), 'another');
     expect(await trash.count(), 0);
     expect((await sizeMany([a])).$2, 50);
+  });
+
+  test('the notes of the Recycle Bin', () {
+    final when = DateTime.fromMicrosecondsSinceEpoch(1735787045123456);
+    expect(readInfo(writeInfo(r'C:\Users\demo\Ünï ☂.txt', 42, when)), (r'C:\Users\demo\Ünï ☂.txt', when));
+    expect(readInfo(Uint8List(3)), isNull);
+  });
+
+  test('deleting on Windows uses the Recycle Bin', () async {
+    final trash = Trash.forThisDevice(appData: p.join(tmp.path, 'data')), ops = FileOps(trash);
+    write(p.join(a, 'one.txt'), '1');
+    write(p.join(a, 'Folder', 'two.txt'), '2');
+    final recs = await ops.moveToTrash([p.join(a, 'one.txt'), p.join(a, 'Folder')]);
+    if (await RecycleBin.on(a) != null) expect(recs.first.trashedPath, contains(r'$Recycle.Bin'));
+    expect(Directory(a).listSync(), isEmpty);
+    final mine = [for (final r in await trash.list()) if (p.isWithin(a, r.originalPath)) r];
+    expect(mine.map((r) => r.name), unorderedEquals(['one.txt', 'Folder']));
+    await ops.undo();
+    expect(File(p.join(a, 'one.txt')).readAsStringSync(), '1');
+    expect(File(p.join(a, 'Folder', 'two.txt')).readAsStringSync(), '2');
+  }, skip: !Platform.isWindows);
+
+  test('names each system refuses', () {
+    for (final n in ['a:b', 'what?', 'CON', 'nul.txt', 'end.']) {
+      expect(FileOps.checkName(n, os: 'windows'), isNotNull, reason: n);
+      expect(FileOps.checkName(n, os: 'linux'), isNull, reason: n);
+    }
+    expect(FileOps.checkName('a:b', os: 'android'), isNotNull);
+    expect(FileOps.checkName('Console.txt', os: 'windows'), isNull);
+    expect(FileOps.checkName('ü' * 200, os: 'linux'), isNotNull);
+    expect(FileOps.checkName('ü' * 200, os: 'macos'), isNull);
   });
 
   test('search words', () {
