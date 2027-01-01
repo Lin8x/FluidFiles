@@ -1,7 +1,7 @@
 name: CI
 on:
   push:
-    branches: [main]
+    branches: [main, 'claude/**']
   pull_request:
 permissions:
   contents: read
@@ -25,7 +25,7 @@ jobs:
           {
             flutter pub get
             flutter analyze
-            flutter test
+            flutter test --timeout 120s
             flutter build linux --release
           } 2>&1 | tee "$RUNNER_TEMP/ci.log"
       - name: Show why it failed

@@ -735,11 +735,11 @@ void main() {
     FmColors c() => FmTheme.of(t.element(find.byType(FilesView).first));
     final before = c().bg;
     engine.settings.theme.usePreset('nord');
-    await t.runAsync(engine.save);
+    unawaited(engine.save()); // awaiting it here would wait for a write that needs a pump
     await idle(t);
     expect(c().bg, isNot(before));
     engine.settings.theme.colors['acc'] = 0xFFFF00AA;
-    await t.runAsync(engine.save);
+    unawaited(engine.save()); // awaiting it here would wait for a write that needs a pump
     await idle(t);
     expect(c().acc, const Color(0xFFFF00AA));
     await finish(t);
