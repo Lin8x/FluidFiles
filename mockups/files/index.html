@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>FluidFiles file manager mockup</title>
-<meta name="claude:search" content="Clickable prototype of FluidFiles, one file manager app whose layout adapts to any window size, from phone to ultrawide. Draft 15 adds a shelf, photos by month, Git, quick search and more. Browse folders and your other devices in a sidebar, drag files between folders, panes, tabs and devices, select with Ctrl and Shift, rename in place, sort columns, switch views, split the window, send to people nearby like AirDrop with a send list, see transfers in Activity, back up and restore by date, link devices, automations, storage map, batch rename, Quick Look and a command palette, and turn features on or off in Settings. Neutral grey dark theme with a light mode.">
+<meta name="claude:search" content="Clickable prototype of FluidFiles, one file manager app whose layout adapts to any window size, from phone to ultrawide. Draft 16 redraws it in a macOS style with a floating sidebar, round toolbar groups, folder and page icons and larger text, rows and buttons, and keeps the shelf, photos by month, Git and quick search. Browse folders and your other devices in a sidebar, drag files between folders, panes, tabs and devices, select with Ctrl and Shift, rename in place, sort columns, switch views, split the window, send to people nearby like AirDrop with a send list, see transfers in Activity, back up and restore by date, link devices, automations, storage map, batch rename, Quick Look and a command palette, and turn features on or off in Settings. Dark and light.">
 <link rel="icon" href="logo.svg" type="image/svg+xml">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@20..48,300..600,0..1,0&display=block">
@@ -12,13 +12,14 @@
 </head>
 <body>
 <header class="page">
-  <div class="brand"><img src="logo.svg" alt="" width="34" height="34"><div><h1>FluidFiles</h1><p>Clickable mockup · draft 15 · one app, any window size · drag the corner to resize</p></div></div>
+  <div class="brand"><img src="logo.svg" alt="" width="34" height="34"><div><h1>FluidFiles</h1><p>Clickable mockup, draft 16: the macOS look, and everything bigger</p></div></div>
   <div class="tools">
     <div class="seg sizes" role="group" aria-label="Window size"><button data-size="fit">Fit</button><button data-size="phone">Phone</button><button data-size="land">Phone sideways</button><button data-size="fold">Foldable</button><button data-size="laptop">Laptop</button><button data-size="ultra">Ultrawide</button><button data-size="short">Short</button></div>
+    <div class="seg" role="group" aria-label="How big everything is"><button data-ui16="100">Big</button><button data-ui16="115">Bigger</button><button data-ui16="130">Biggest</button></div>
     <div class="seg" role="group" aria-label="Theme"><button data-theme="dark">Dark</button><button data-theme="light">Light</button></div>
   </div>
 </header>
-<nav class="new15" id="new15" aria-label="New in draft 15"><b>New in draft 15</b></nav>
+<nav class="new15" id="new15" aria-label="Open a screen"></nav>
 <main class="stage">
   <figure class="dev" id="deskWrap"><div class="win" id="desk" tabindex="0"></div></figure>
   <figure class="dev" id="phoneWrap" hidden><div class="phone"><div class="scr" id="phone"></div></div><figcaption>Android phone</figcaption></figure>
@@ -26,7 +27,9 @@
 <section class="tips">
   <h2>Try</h2>
   <ul>
-    <li><b>New in draft 15:</b> the buttons above the window open each new screen. In the app itself they sit in the View, New, More and right-click menus, and in Settings › Copying.</li>
+    <li><b>New in draft 16:</b> the macOS look. The sidebar floats and runs the full height, one row of round buttons replaces two bars, and the path sits along the bottom. Click the title to type a path. Everything is about 15% bigger than before; try <b>Bigger</b> and <b>Biggest</b> at the top.</li>
+    <li>The sidebar's own buttons hide it or show folders as a tree. Settings › Toolbar and sidebar adds buttons back, such as Up, and moves the window buttons to the right.</li>
+    <li><b>From draft 15:</b> the second group of buttons above the window opens each of those screens. In the app itself they sit in the View, New, More and right-click menus, and in Settings › Copying.</li>
     <li><b>One app, any shape:</b> pick a size above, or drag the window's bottom-right corner. Under 600 px wide you get the phone layout (bottom bar, one pane, sheets). 600 to 840 gets a side rail. Wider gets the full sidebar, and very wide adds columns. Short windows shrink the bars; very short ones hide the extras first. Nothing is removed, only moved.</li>
     <li>Drag files onto a folder, a sidebar place, a tab, the other pane, Trash or a device. Hold Ctrl to copy. Drag on empty space to box-select.</li>
     <li><b>Nearby:</b> select files and open Nearby, or click <b>Add files</b>, to build a send list. Click someone to send it all. Ctrl+click several people, then Send.</li>

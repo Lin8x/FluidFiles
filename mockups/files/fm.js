@@ -1,4 +1,4 @@
-// FluidFiles file manager mockup, draft 8. Simulation only: made-up files, nothing leaves the page.
+// FluidFiles file manager mockup, draft 16. Simulation only: made-up files, nothing leaves the page.
 {
 const $ = (s, r = document) => r.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -2038,7 +2038,7 @@ settingsHtml = function () {
       <h5>By file type</h5><p class="mut">Pick any icon and colour for an extension. Thumbnails still show for photos and videos unless you set one here.</p><div class="card">${exts.map(e => { const n = {name: 'x.' + e}, c = S.extIcon[e], k = kindOf(n.name), d = KIND[k] || ['draft', '#98989d']; return `<div class="xrow eirow"><span class="ico" style="--c:${c ? c[1] : d[1]}">${ic(c ? c[0] : d[0], 'f')}</span><span class="t"><b>.${e}</b><small>${esc(KNAME[k] || 'File')}${c ? ' · custom' : ''}</small></span><select class="dd" data-x="eiglyph" data-arg="${e}">${GLYPHS.map(g => `<option value="${g}" ${(c ? c[0] : d[0]) === g ? 'selected' : ''}>${g.replace(/_/g, ' ')}</option>`).join('')}</select><input type="color" data-x="eicol" data-arg="${e}" value="${toHex(c ? c[1] : d[1])}">${c ? `<button class="tb sm" data-x="eireset" data-arg="${e}" title="Reset">${ic('restart_alt')}</button>` : '<span class="tb sm"></span>'}</div>`; }).join('')}<button class="xrow" data-x="toastx" data-arg="Type an extension to customise"><span class="xav">${ic('add')}</span><span class="t"><b>Add a file type…</b></span></button></div>`;
   } else if (sec === 'layout') {
     title = 'Toolbar and sidebar';
-    const tbi = [['newmenu', 'New'], ['share', 'Share'], ['xfpop', 'Transfers'], ['cloudpop', 'Cloud and backup'], ['sortmenu', 'Sort'], ['viewmenu', 'View'], ['info', 'Details pane'], ['more', 'More'], ['cut', 'Cut'], ['copy', 'Copy'], ['paste', 'Paste'], ['rename', 'Rename'], ['delete', 'Delete'], ['organize', 'Organize'], ['split', 'Split view'], ['encrypt', 'Encrypt'], ['convert', 'Convert']];
+    const tbi = [['newmenu', 'New'], ['share', 'Share'], ['xfpop', 'Transfers'], ['cloudpop', 'Cloud and backup'], ['sortmenu', 'Sort'], ['viewmenu', 'View'], ['info', 'Details pane'], ['more', 'More'], ['up', 'Up one folder'], ['cut', 'Cut'], ['copy', 'Copy'], ['paste', 'Paste'], ['rename', 'Rename'], ['delete', 'Delete'], ['organize', 'Organize'], ['split', 'Split view'], ['encrypt', 'Encrypt'], ['convert', 'Convert']];
     body = `<h5>Toolbar buttons</h5><div class="card set tbgrid">${tbi.map(([a, l]) => `<label class="pchk"><input type="checkbox" data-x="tbtog" data-arg="${a}" ${S.tbShow[a] ? 'checked' : ''} ${a === 'more' ? 'disabled' : ''}> ${l}</label>`).join('')}</div>
       <h5>Sidebar sections</h5><div class="card set">${['Favourites', 'Devices', 'Drives', 'Network', 'Tags'].map(s => setRow(s, '', `<button class="sw" role="switch" aria-checked="${!S.sideHide[s]}" data-x="sidetog" data-arg="${s}"><i></i></button>`)).join('')}${setRow('Reorder and rename', 'Drag places in the sidebar; right-click to rename or remove', '')}</div>
       <h5>Everything else</h5><div class="card set">${setRow('Keyboard shortcuts', 'Change any shortcut', `<button class="btn" data-x="toastx" data-arg="Shortcut editor">Edit…</button>`)}${setRow('Right-click menu items', 'Show, hide and reorder', `<button class="btn" data-x="toastx" data-arg="Menu editor">Edit…</button>`)}${setRow('Details columns', 'Pick and order columns per folder or everywhere', `<button class="btn" data-x="toastx" data-arg="Column editor">Edit…</button>`)}${setRow('Start in', '', selSet('startIn', [['home', 'Home'], ['last', 'Where I left off'], ['recent', 'Recent']]))}</div>`;
@@ -2550,6 +2550,128 @@ render = function () {
 const bar15 = document.querySelector('#new15');
 bar15.insertAdjacentHTML('beforeend', Object.keys(SHOW15).map(k => `<button data-show15="${k}">${k}</button>`).join(''));
 bar15.addEventListener('click', e => { const k = e.target.dataset.show15; if (!k) return; Object.assign(S, {dlg: null, ql: null, menu: null, qsearch: null}); if (k !== 'Shelf') S.shelfOpen = false; SHOW15[k](); render(); });
+
+/* ================================================================ draft 16: the macOS look, and everything bigger.
+   Screens and commands stay as they were. This redraws the icons and puts the same parts in new places. */
+Object.assign(S, {sideOff: false, winBtn: 'left', iconSize: 132});
+S.tabs = [S.tabs[0]];
+P().sel = new Set([kids(docs).find(n => !n.dir && !n.enc).id]);
+
+/* ---- icons: a folder with a flap, and a page with its kind on it ---- */
+const FOLD16 = '<svg viewBox="0 0 64 54" aria-hidden="true"><path d="M3 10a6 6 0 0 1 6-6h13.5a6 6 0 0 1 4.3 1.8L30 9h25a6 6 0 0 1 6 6v10H3z" style="fill:color-mix(in srgb,currentColor 76%,#0a3050)"/><path d="M3 20a5 5 0 0 1 5-5h48a5 5 0 0 1 5 5v25a6 6 0 0 1-6 6H9a6 6 0 0 1-6-6z" style="fill:currentColor"/><path d="M3 20a5 5 0 0 1 5-5h48a5 5 0 0 1 5 5v1.6a5 5 0 0 0-5-5H8a5 5 0 0 0-5 5z" fill="#fff" opacity=".45"/><path d="M3 38h58v7a6 6 0 0 1-6 6H9a6 6 0 0 1-6-6z" fill="#04233d" opacity=".09"/></svg>';
+const PAGE16 = '<svg viewBox="0 0 46 58" aria-hidden="true"><path d="M5 1h24l12 12v40a4 4 0 0 1-4 4H5a4 4 0 0 1-4-4V5a4 4 0 0 1 4-4z" fill="#fbfbfd" stroke="#000" stroke-opacity=".16"/><path d="M29 1l12 12H32a3 3 0 0 1-3-3z" fill="#d5d8de"/></svg>';
+const MARK16 = {Documents: 'description', Downloads: 'download', Pictures: 'image', Music: 'music_note', Videos: 'movie', Desktop: 'desktop_windows', FluidFiles: 'cell_tower'};
+const icon16 = icon;
+icon = function (n, size = 'sm') {
+  const h = icon16(n, size);
+  if (n.dir) return h.replace(/<span class="i f" aria-hidden="true">folder<\/span>/, `<span class="fo">${FOLD16}${MARK16[n.name] ? ic(MARK16[n.name], 'f') : ''}</span>`);
+  if (/class="(dling )?(ico|big) th"/.test(h)) return h;
+  const ext = extOf(n.name);
+  return h.replace(/(<span class="i f" aria-hidden="true">[a-z0-9_]+<\/span>)/, `<span class="pg">${PAGE16}$1${size === 'sm' || !ext ? '' : `<em>${esc(ext.toUpperCase())}</em>`}</span>`);
+};
+const detailsBody16 = detailsBody;
+detailsBody = (pi, items) => detailsBody16(pi, items).replaceAll('124px 72px 116px', '176px 100px 150px').replaceAll('minmax(0,1fr) 116px ', 'minmax(0,1fr) 140px ');
+
+/* ---- the same buttons, in round groups beside the title ---- */
+const VIEWS16 = [['icons', 'grid_view', 'Icons (Ctrl+2)'], ['details', 'table_rows', 'Details (Ctrl+1)'], ['list', 'format_list_bulleted', 'List (Ctrl+3)'], ['columns', 'view_column', 'Columns (Ctrl+4)'], ['gallery', 'view_carousel', 'Gallery (Ctrl+5)']];
+const el16 = h => { const t = document.createElement('template'); t.innerHTML = h.trim(); return t.content.firstChild; };
+function head16() {
+  const bar = desk.querySelector('.toolbar'), cb = desk.querySelector('.cmdbar'), search = bar.querySelector('.search'), loc = P().loc, app = !!(loc.app || loc.nearby);
+  const take = (...names) => names.map(n => cb.querySelector(`[data-act=${n}]`)).filter(Boolean);
+  const group = (cls, l) => { if (!l.length) return; const g = el16(`<span class="grp ${cls}"></span>`); g.append(...l); search.before(g); };
+  const nav = ['back', 'fwd', ...(S.tbShow.up ? ['up'] : [])].map(a => bar.querySelector(`[data-act=${a}]`));
+  bar.querySelectorAll('[data-act=back] .i').forEach(i => i.textContent = 'chevron_left'); bar.querySelectorAll('[data-act=fwd] .i').forEach(i => i.textContent = 'chevron_right');
+  const g = el16('<span class="grp nav16"></span>'); g.append(...nav); if (!S.tbShow.up) bar.querySelector(':scope>[data-act=up]')?.remove();
+  bar.prepend(g);
+  if (S.sideOff) bar.prepend(el16(`<span class="grp" data-act="side16" style="background:none;box-shadow:none"><button class="tb" data-act="side16" title="Show the sidebar">${ic('dock_to_right')}</button></span>`));
+  g.after(el16(`<button class="mtitle" data-act="pathedit" title="Click to type a path">${esc(locName(loc))}</button>`), el16('<span class="gap16"></span>'));
+  if (!app) {
+    const vm = take('viewmenu'); vm.forEach(b => b.querySelector('.i').textContent = desk.offsetWidth > (S.vtabs ? 1560 : 1080) ? 'expand_more' : (VIEWS16.find(v => v[0] === S.mode) || VIEWS16[1])[1]);
+    group('views16', [...(S.tbShow.viewmenu ? VIEWS16.map(([m, i, t]) => el16(`<button class="tb" data-act="mode-${m}" title="${t}" aria-pressed="${!S.cards && S.mode === m}">${ic(i)}</button>`)) : []), ...vm]);
+    group('sort16', take('sortmenu'));
+    group('do16', [...take('newmenu', 'share', 'cut', 'copy', 'paste', 'rename', 'delete', 'organize', 'split', 'encrypt', 'convert', 'more')]);
+    bar.querySelectorAll('[data-act=newmenu] .i').forEach(i => i.textContent = 'add');
+  }
+  if (desk.dataset.w !== 'compact') group('jobs16', [...take('xfpop', 'cloudpop'), ...(app ? [] : take('info'))]);
+  cb.remove();
+}
+function side16() {
+  const sd = desk.querySelector('.side'); if (!sd) return;
+  const all = [...sd.childNodes], hs = [...sd.querySelectorAll(':scope>.sh')], last = hs.reverse().find(h => !h.textContent.trim());
+  const body = el16('<div class="sbody"></div>'), foot = el16('<div class="sfoot"></div>'); let to = body;
+  all.forEach(n => { if (n === last) { to = foot; n.remove(); return; } to.append(n); });
+  if (!foot.children.length) foot.innerHTML = sideItem({dir: trash.id}, 'Trash', ic('delete'), '', 'trash') + sideItem({app: 'settings'}, 'Settings', ic('settings'));
+  sd.append(el16(`<div class="shead"><button class="tb" data-x="tree" data-arg="${S.tree ? 0 : 1}" aria-pressed="${!!S.tree}" title="${S.tree ? 'Show places' : 'Show folders as a tree'} (F9)">${ic('account_tree')}</button><button class="tb" data-act="side16" title="Hide the sidebar">${ic('dock_to_right')}</button></div>`), body, foot);
+}
+function path16() {
+  const st = desk.querySelector('.status'), loc = P().loc; if (!st) return;
+  const all = loc.dir ? pathTo(loc.dir) : [];
+  const h = loc.dir ? all.map((id, i) => `${i ? `<span class="csep">${ic('chevron_right')}</span>` : ''}<button class="crumb" data-go='${JSON.stringify({dir: id})}' data-drop="dir:${id}">${id === home.id ? ic('home', 'f') : icon({...node(id), id})}<span>${esc(node(id).name)}</span></button>`).join('') : `<span class="crumb">${ic(locIcon(loc), 'f')}<span>${esc(locName(loc))}</span></span>`;
+  st.prepend(el16(`<span class="pbar16">${h}</span>`), el16('<span class="grow"></span>'));
+  const gs = st.querySelectorAll(':scope>.grow'); if (gs[1]) gs[1].style.flex = '0 0 0';
+}
+/* menus stay inside the window, whatever its size */
+function fit16() {
+  if (desk.dataset.w === 'compact') return;
+  const W = desk.clientWidth, H = desk.clientHeight;
+  desk.querySelectorAll(':scope>.menu').forEach(m => {
+    const w = m.offsetWidth, h = m.offsetHeight;
+    if (h > H - 16) { m.style.maxHeight = H - 16 + 'px'; m.style.overflowY = 'auto'; }
+    m.style.left = Math.max(8, Math.min(parseFloat(m.style.left), W - w - 10)) + 'px'; m.style.top = Math.max(8, Math.min(parseFloat(m.style.top), H - Math.min(h, H - 16) - 8)) + 'px';
+    m.querySelectorAll('.mi>.sub').forEach(s => {
+      s.classList.toggle('left', m.offsetLeft + w + 250 > W);
+      const at = m.offsetTop + s.parentElement.offsetTop, sh = s.children.length * 32 + 12, over = at + sh - (H - 10); if (over > 0) s.style.top = -5 - over + 'px';
+    });
+  });
+  desk.querySelectorAll(':scope>.share').forEach(m => { m.style.left = Math.max(8, Math.min(parseFloat(m.style.left), W - m.offsetWidth - 10)) + 'px'; m.style.top = Math.max(8, Math.min(parseFloat(m.style.top), H - m.offsetHeight - 10)) + 'px'; });
+}
+const render16 = render;
+let sideTop16 = 0;
+render = function () {
+  const old = desk.querySelector('.sbody'); if (old) sideTop16 = old.scrollTop;
+  const k = desk.getBoundingClientRect().width / desk.offsetWidth || 1;
+  for (const m of [S.menu, S.share, S.osm]) if (m && !m.k16) { m.k16 = 1; if (Math.abs(k - 1) > .01 && m.kind !== 'cloud') { m.x /= k; m.y /= k; } }
+  render16();
+  desk.style.setProperty('--z', S.uiScale / 100);
+  const c = desk.classList;
+  c.toggle('sideoff', S.sideOff && desk.dataset.w !== 'compact'); c.toggle('hastabs', S.tabs.length > 1); c.add('wb-' + S.winBtn);
+  head16(); side16(); path16(); fit16();
+  const g = desk.querySelector('.gbig:not(.th)'); if (g) { const p = P(), n = node(p.focus && p.sel.has(p.focus) ? p.focus : [...p.sel][0]) || itemsAt(p.loc)[0]; const t = el16(icon(n, 'lg')); const pic = t.querySelector('.fo,.pg'); if (pic) { g.replaceChildren(pic); if (n.dir) g.style.color = n.color || 'var(--fold)'; } }
+  const h2 = desk.querySelector('.cloudp .ch2'); if (h2 && h2.textContent.trim() === desk.querySelector('.mtitle').textContent.trim()) h2.remove();
+  const b = desk.querySelector('.sbody'); if (b) b.scrollTop = sideTop16;
+  document.querySelectorAll('[data-theme]').forEach(t => t.setAttribute('aria-pressed', t.dataset.theme === S.theme));
+  document.querySelectorAll('[data-ui16]').forEach(t => t.setAttribute('aria-pressed', +t.dataset.ui16 === S.uiScale));
+};
+const act16 = act;
+act = function (a, e) {
+  if (a === 'side16') { S.sideOff = !S.sideOff; return; }
+  return act16(a, e);
+};
+const menuHtml16 = menuHtml;
+menuHtml = function () {
+  const h = menuHtml16(); if (S.menu?.kind !== 'new' || !h) return h;
+  return h.replace(/(<div class="menu"[^>]*>)/, `$1${mi('newtab', 'tab', 'New tab', 'Ctrl+T')}<hr>`);
+};
+const settingsHtml16 = settingsHtml;
+settingsHtml = function () {
+  const h = settingsHtml16(); if (S.setSec !== 'layout') return h;
+  return h.replace('<h5>Sidebar sections</h5>', `<h5>Window</h5><div class="card set">${setRow('Window buttons', 'Your desktop can also draw its own title bar', `<select class="dd" data-wb16>${[['left', 'On the left'], ['right', 'On the right'], ['system', 'From my desktop']].map(([v, l]) => `<option value="${v}" ${S.winBtn === v ? 'selected' : ''}>${l}</option>`).join('')}</select>`)}</div><h5>Sidebar sections</h5>`);
+};
+desk.addEventListener('change', e => { if (e.target.matches('[data-wb16]')) { S.winBtn = e.target.value; render(); } });
+document.addEventListener('click', e => {
+  const th = e.target.closest('.tools [data-theme]'); if (th) { S.preset = 'ff-' + th.dataset.theme; S.custom = {}; render(); }
+  const z = e.target.closest('[data-ui16]'); if (z) { S.uiScale = +z.dataset.ui16; render(); }
+});
+const SHOW16 = {
+  Files: () => { S.tabs = [{panes: [pane({dir: docs})], active: 0}]; S.tab = 0; S.mode = 'details'; S.cards = ''; P().sel = new Set([kids(docs).find(n => !n.dir).id]); },
+  Icons: () => { go({dir: home.id}); S.mode = 'icons'; S.cards = ''; P().sel = new Set([pics]); }, Columns: () => { go({dir: docs}); S.mode = 'columns'; S.cards = ''; },
+  Gallery: () => { go({dir: pics}); S.mode = 'gallery'; S.cards = ''; P().sel = new Set(); },
+  'Right-click menu': () => { go({dir: docs}); S.mode = 'details'; S.cards = ''; const n = kids(docs).find(q => !q.dir); P().sel = new Set([n.id]); S.menu = {kind: 'item', x: Math.min(430, desk.clientWidth - 300), y: 150, k16: 1}; },
+  'Two tabs': () => { S.tabs = [{panes: [pane({dir: docs})], active: 0}, {panes: [pane({dir: downloads})], active: 0}]; S.tab = 0; },
+  Nearby: () => go({nearby: true}), 'Cloud and backup': () => go({app: 'cloud'}), Settings: () => { S.setSec = 'look'; go({app: 'settings'}); },
+};
+bar15.innerHTML = `<b>Open a screen</b>${Object.keys(SHOW16).map(k => `<button data-show16="${k}">${k}</button>`).join('')}<i></i><b>From draft 15</b>${Object.keys(SHOW15).map(k => `<button data-show15="${k}">${k}</button>`).join('')}`;
+bar15.addEventListener('click', e => { const k = e.target.dataset.show16; if (!k) return; Object.assign(S, {dlg: null, ql: null, menu: null, qsearch: null, shelfOpen: false, vtabs: false}); SHOW16[k](); render(); });
 
 render();
 window.ftDebug = {S, render};
