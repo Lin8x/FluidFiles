@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:fluidtransfer/app.dart';
@@ -312,6 +313,11 @@ void main() {
     await show('folders from a list', () => w.run('folderList'));
     await show('workspaces', () => w.run('spaces'));
     await show('compress', w.compress);
+    w.ctl.selectPaths([h.at('Trip.jpg')]);
+    await idle(t);
+    await show('convert', () => w.run('convert'));
+    await show('change an archive', () => unawaited(w.ctl.arcAsker!('/x/Trip photos.zip', ['/x/IMG_2201.jpg', '/x/IMG_2202.jpg'], ['Trip/blurry.jpg'])));
+    await show('file in use', () => unawaited(w.ctl.onBusy!(h.at('Budget 2025.xlsx'))));
     await show('connect to server', w.connectToServer);
     await show('transfers', () => w.run('newTab'));
   }

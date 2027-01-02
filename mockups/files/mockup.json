@@ -2,7 +2,7 @@
  "name": "files",
  "title": "FluidFiles file manager",
  "status": "approved",
- "version": "0.7.0",
+ "version": "0.8.0",
  "screens": [
   "desktop window",
   "android phone"
@@ -33,6 +33,7 @@
   "Draft 15, approved with draft 16: what Rusty Files has and FluidFiles hasn't. Shelf, Cards view, Photos by month, Git (marks, branch, commit, pull, push), Quick search from any program, workspaces, tabs at the side, Settings > Copying (check copies, speed limit, queue, go on after a restart, ask before Trash), PDF pages and playback in Quick Look, Convert options, changing files inside an archive, which program uses a file, folders from a list.",
   "Built on the 'match Rusty Files' branch from drafts already approved: duplicates, compare two files, folder tree, saved searches as smart folders, tick boxes, pinned tabs. Small additions in menus there were: folder with the selection, take files out of folders, copy as text, folders first, more groupings, switching and comparing panes.",
   "Draft 16, approved 2027-01-01: the owner asked for visuals closer to macOS and said everything was too small. Text, icons, rows and buttons are about 15% bigger (15 px text, 36 px rows, 40 px toolbar groups), with an Interface size control on top. A floating full-height sidebar holds the window buttons; one toolbar of round groups replaces the address bar and the command bar; the path sits in the bottom bar and clicking the title lets you type it; the tab strip shows only with two or more tabs; folders and files are drawn as folders and pages; menus and dialogs are translucent with rounder corners; Settings has coloured icons. Phones get a large title and a floating bottom bar. Up moved to Settings > Toolbar and sidebar; window buttons can go right or come from the desktop. Every draft 15 screen is still here in the new look.",
+  "0.8.0 builds the draft 15 screens, except playing video and sound in Quick Look. Quick search opens FluidFiles' own window with the command palette. Each change inside an archive is asked about and saved at once, instead of collecting them.",
   "0.7.0 builds draft 16's look on every page. The draft 15 screens (Shelf, Cards, Photos, Git, Quick search from any program, workspaces, tabs at the side, Settings > Copying, PDF pages, Convert, changing archives, folders from a list) come after it."
  ],
  "artifact": "https://claude.ai/artifact/Li2TzZp3vLoCrQdCR8vxNe",

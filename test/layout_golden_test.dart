@@ -1,6 +1,7 @@
 @Tags(['golden'])
 library;
 
+import 'dart:async';
 import 'dart:io';
 
 import 'package:fluidtransfer/app.dart';
@@ -109,6 +110,22 @@ void main() {
     ctl.setView(ViewMode.cards);
     await idle(t);
     await shot(t, 'narrowTall_cards');
+    await finish(t);
+  });
+
+  testWidgets('converting, and changing an archive', (t) async {
+    await openFiles(t, h, size: shapeSizes[WindowShape.wide]!);
+    final w = fm(t);
+    w.ctl.selectPaths([h.at('Trip.jpg')]);
+    await idle(t);
+    w.run('convert');
+    await idle(t);
+    await shot(t, 'wide_convert');
+    await t.tap(find.text('Cancel'));
+    await idle(t);
+    unawaited(w.ctl.arcAsker!('/x/Trip photos.zip', ['/x/IMG_2201.jpg', '/x/IMG_2202.jpg'], ['Trip/blurry.jpg']));
+    await idle(t);
+    await shot(t, 'wide_archive');
     await finish(t);
   });
 

@@ -3,6 +3,25 @@
 Every release of FluidFiles, newest first. Versions follow [semantic versioning](https://semver.org);
 downloads are on each [release page](https://github.com/Lin8x/FluidFiles/releases).
 
+## 0.8.0 (2027-01-01)
+
+- **Shelf.** Collect files from any folder, then copy or move them all to one place.
+- **Cards and Photos.** Two more ways to look at a folder. Photos puts pictures and videos together by month.
+- **Quick search from any program.** Alt+Space (Option+Space on a Mac) finds files, folders and commands and
+  does sums, while FluidFiles is open. Turn it on in Settings › System integration. KDE and GNOME on Wayland
+  ask you which keys to use.
+- **Git.** Folders under Git show what changed, and the branch at the bottom. Commit, switch branches, pull
+  and push from there. It needs Git on the computer.
+- **Convert** pictures to JPG, PNG, WebP or one PDF, PDF pages to pictures, and video and sound with FFmpeg if
+  you have it. Make them smaller or remove the location on the way.
+- **Read PDFs in Quick Look**, page by page, and zoom in. On Linux this uses Poppler, which most desktops have.
+- **Change files inside an archive.** Drop files into a ZIP, 7z or TAR, or delete some. The old one goes to the Trash.
+- **Which program uses a file?** When a file or drive is in use, FluidFiles names the program and can ask it
+  to close.
+- **Settings › Copying:** check every copy, a speed limit, one copy after another, and asking before the Trash.
+  A copy that was cut off goes on where it stopped when you open FluidFiles again.
+- **Workspaces** open a set of tabs together, tabs can sit at the side, and a list of names makes many folders at once.
+
 ## 0.7.0 (2027-01-01)
 
 - **A new look, closer to macOS, and everything is bigger.** One bar of round button groups instead of

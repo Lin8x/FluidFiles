@@ -76,9 +76,11 @@ The rest of the time it's your file manager. It has tabs, split view, search and
 
 | | |
 |---|---|
-| 📁 **Files** | Tabs, split view, five views, search, tags, comments, a details pane, and undo. |
+| 📁 **Files** | Tabs, split view, seven views, a shelf to collect files on, quick search from any program, search, tags, comments, a details pane, and undo. |
 | 📲 **Send** | To devices nearby, over Wi-Fi, a USB cable (with adb) or USB tethering. Every file is checked when it arrives. |
-| 🗜️ **Archives** | Open zip, 7z, rar, tar, iso, deb, rpm and many more as if they were folders. |
+| 🗜️ **Archives** | Open zip, 7z, rar, tar, iso, deb, rpm and many more as if they were folders, and change what's in a zip, 7z or tar. |
+| 🔁 **Convert** | Pictures to JPG, PNG, WebP or PDF, and PDF pages to pictures. Video and sound too, if you have FFmpeg. |
+| 🌿 **Git** | See what changed in a folder, commit, switch branches, pull and push. |
 | ☁️ **Cloud** | Nextcloud, WebDAV, S3-compatible storage and SFTP servers show up as folders, and files download when you open them. |
 | 💾 **Backup** | To another device, a drive or a cloud account. It copies only what changed and keeps 7 daily, 4 weekly and 6 monthly versions. |
 | 🧹 **Organize** | Sort a messy folder by type, month, size or tag. You see the result before it happens, and can undo it. |

@@ -30,7 +30,7 @@ jobs:
           channel: stable
           cache: true
       - name: Linux build dependencies
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev poppler-utils ffmpeg
       - name: ${{ matrix.name }}
         run: |
           set -o pipefail
@@ -60,7 +60,7 @@ jobs:
           channel: stable
           cache: true
       - run: flutter pub get
-      - run: flutter test --timeout 120s test/files_fast_test.dart test/files_git_test.dart test/files_use_test.dart
+      - run: flutter test --timeout 120s test/files_fast_test.dart test/files_git_test.dart test/files_use_test.dart test/files_ops_test.dart test/files_archive_test.dart test/files_convert_test.dart
       - name: Time it on throwaway files
         shell: bash
         run: |
