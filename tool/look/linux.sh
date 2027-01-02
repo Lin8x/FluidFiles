@@ -37,5 +37,13 @@ xdotool search --onlyvisible --name '^FluidFiles$' | grep -q "$id" && bad "the m
 xdotool windowmap "$id" windowactivate "$id"; sleep 2; where
 xdotool mousemove $((X + 29)) $((Y + 30)) sleep .3 click 1; sleep 3
 pgrep -f "$app" > /dev/null && bad "the close button doesn't close"
+pkill -f "$app"; sleep 1
+# A PDF in Quick Look, and quick search by its keys and by a second start.
+"$app" "$HOME/Documents/Lease agreement.pdf" >> look/app.log 2>&1 &
+sleep 8; id=$(xdotool search --onlyvisible --name '^FluidFiles$' | tail -1)
+shot 8-pdf-folder; xdotool key space; sleep 4; shot 9-pdf; xdotool key Escape; sleep 1
+xdotool key alt+space; sleep 2; shot 10-quick-search; xdotool key Escape; sleep 1
+timeout 10 "$app" --quick-search >> look/app.log 2>&1 || bad "a second start doesn't hand over quick search"
+sleep 2; shot 11-quick-search-again
 pkill -f "$app"
 exit $fail

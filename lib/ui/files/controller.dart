@@ -1597,6 +1597,31 @@ class FmController extends ChangeNotifier {
   /// Nothing can be changed here: the Trash and archives.
   bool get fixed => pane.loc.kind == 'trash' || pane.loc.isArc;
 
+  /// An archive is open that can be written again.
+  bool get canChangeArc => pane.loc.isArc && changeFormat(pane.loc.path!) != null;
+
+  /// Set by the window: says what will change in an archive, and asks. True to go on.
+  Future<bool> Function(String archive, List<String> add, List<String> remove)? arcAsker;
+
+  /// Puts files in the open archive, or takes some out of it.
+  Future<void> changeArc({List<String> add = const [], List<String> remove = const []}) async {
+    final l = pane.loc, archive = l.path!;
+    add = [for (final x in add) if (inArchive(x) == null && !p.equals(x, archive)) x];
+    final out = {for (final x in remove) ?inArchive(x)?.$2};
+    if (add.isEmpty && out.isEmpty) return;
+    if (add.isNotEmpty && !await (fetchFirst?.call(add) ?? Future.value(true))) return;
+    if (!await (arcAsker?.call(archive, add, [...out]) ?? Future.value(false))) return;
+    final ok = await _guard(() => withPassword(archive, (pw) => ops.changeArchive(archive, add: add, inner: l.inner, remove: out, password: pw)));
+    _arcs.remove(archive);
+    if (ok != true) return;
+    for (final t in tabs) {
+      for (final pn in t.panes) {
+        if (pn.loc.isArc && pn.loc.path == archive) await load(pn);
+      }
+    }
+    say('Changed “${p.basename(archive)}”. The old one is in the Trash', undo: true);
+  }
+
   List<String> get selection => [...pane.selectedPaths];
 
   /// Whether there may be something to paste. What other apps copied is only looked at then.
@@ -1628,7 +1653,12 @@ class FmController extends ChangeNotifier {
 
   Future<void> paste({String? into}) async {
     final dest = into ?? here;
-    if (dest == null) return;
+    if (dest == null) {
+      if (!canChangeArc) return;
+      final c = await _clipNow();
+      if (c == null) return say('There are no files to paste.');
+      return changeArc(add: c.paths);
+    }
     final c = await _clipNow();
     if (c == null) {
       // Text that was copied becomes a file.
@@ -1771,7 +1801,8 @@ class FmController extends ChangeNotifier {
     var s = selection;
     if (s.isEmpty) return;
     if (fixed) {
-      if (pn.loc.isArc) say('Files inside an archive can’t be deleted here. Extract it first.');
+      if (canChangeArc) return changeArc(remove: s);
+      if (pn.loc.isArc) say('This kind of archive can’t be changed. Extract it first.');
       return;
     }
     if (deleteOnline case final f?) {

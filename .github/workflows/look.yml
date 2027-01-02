@@ -55,7 +55,7 @@ jobs:
           cache: true
       - name: Linux build dependencies
         if: matrix.name == 'linux'
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev xvfb xfwm4 xdotool imagemagick x11-utils dbus-x11 libgl1-mesa-dri
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev xvfb xfwm4 xdotool imagemagick x11-utils poppler-utils dbus-x11 libgl1-mesa-dri
       - run: flutter build ${{ matrix.name }} --release
       - name: Made-up files
         shell: bash

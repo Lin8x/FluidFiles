@@ -45,6 +45,7 @@ import 'controller.dart';
 import 'fm_apps.dart';
 import 'fm_bars.dart';
 import 'fm_details.dart';
+import 'fm_convert.dart';
 import 'fm_cloud.dart';
 import 'fm_dialogs.dart';
 import 'fm_drag.dart';
@@ -185,8 +186,10 @@ class FileManagerState extends State<FileManager> implements FmHost, SidebarHost
       ..opensAsFolder = opensLikeFolder
       ..drivesRefresher = drives.refresh
       ..deleteAsker = deleteNow
+      ..arcAsker = _askArc
       ..trashAsker = ((l) => _confirm('Move to the Trash?', l.length == 1 ? '“${p.basename(l.first)}” goes to the Trash. You can put it back from there.' : '${l.length} items go to the Trash. You can put them back from there.', 'Move to Trash', danger: false))
       ..init();
+    unawaited(Ffmpeg.find());
     HiddenFolders.changed.addListener(_hiddenChanged);
     _resumed = AppLifecycleListener(onResume: _hiddenChanged);
     drives
@@ -929,6 +932,49 @@ class FileManagerState extends State<FileManager> implements FmHost, SidebarHost
     if (s.isNotEmpty && dir != null && !ctl.fixed && await _fetchFirst(s) && mounted) await showCompress(context, ctl, s, dir);
   }
 
+  bool get _canConvert => !ctl.fixed && ctl.here != null && _sel.every((i) => !i.isDir) && convertChoices(ctl.selection).isNotEmpty;
+
+  Future<void> convert() async {
+    final s = ctl.selection, dir = ctl.here;
+    if (_canConvert && dir != null && await _fetchFirst(s) && mounted) await showConvert(context, ctl, s, dir);
+  }
+
+  /// "Change “Trip.zip”?", with what goes in and out.
+  Future<bool> _askArc(String archive, List<String> add, List<String> remove) async {
+    if (!mounted) return false;
+    final c = context.fm, n = add.length, m = remove.length;
+    String count(int n) => n == 1 ? '1 item' : '$n items';
+    final what = [if (n > 0) 'Adds ${count(n)}', if (m > 0) 'removes ${count(m)}'].join(' and ');
+    final l = [for (final x in add) (Icons.add_rounded, p.basename(x)), for (final x in remove) (Icons.remove_rounded, p.posix.basename(x))];
+    return await showFmDialog<bool>(
+          context,
+          width: 440,
+          (context) => Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              FmTitle('Change “${p.basename(archive)}”?', icon: Icons.folder_zip_rounded),
+              Text('${what[0].toUpperCase()}${what.substring(1)}. The archive is written again and the old one goes to the Trash.', style: TextStyle(fontSize: 14, color: c.mut)),
+              const SizedBox(height: 8),
+              for (final (icon, name) in l.take(6))
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  child: Row(
+                    children: [
+                      Icon(icon, size: 20, color: c.mut),
+                      const SizedBox(width: 10),
+                      Expanded(child: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 15, color: c.ink))),
+                    ],
+                  ),
+                ),
+              if (l.length > 6) Text('and ${l.length - 6} more', style: TextStyle(fontSize: 14, color: c.mut)),
+              FmButtons([FmBtn('Cancel', onTap: () => Navigator.of(context).pop(false)), FmBtn('Save archive', primary: true, onTap: () => Navigator.of(context).pop(true))]),
+            ],
+          ),
+        ) ??
+        false;
+  }
+
   Future<void> organize([String? dir]) async {
     if (dir != null) {
       final all = await ctl.guard(() => listFolder(dir));
@@ -1015,6 +1061,8 @@ class FileManagerState extends State<FileManager> implements FmHost, SidebarHost
         organize();
       case 'compress':
         compress();
+      case 'convert':
+        convert();
       case 'space':
         openSpace(_sel.length == 1 && _sel.first.isDir && !ctl.fixed ? _sel.first.path : ctl.here ?? ctl.home);
       case 'up':
@@ -1548,9 +1596,9 @@ class FileManagerState extends State<FileManager> implements FmHost, SidebarHost
               if (has('share') || picking && engine.settings.feature('send')) TbButton(icon: Icons.ios_share_rounded, tooltip: 'Share (${_k('share')})', onTap: sel ? share : null),
               if (has('cut')) TbButton(icon: Icons.content_cut_rounded, tooltip: 'Cut (${_k('cut')})', onTap: sel && !fixed ? () => ctl.copySel(cut: true) : null),
               if (has('copy')) TbButton(icon: Icons.content_copy_rounded, tooltip: 'Copy (${_k('copy')})', onTap: sel ? () => ctl.copySel() : null),
-              if (has('paste')) TbButton(icon: Icons.content_paste_rounded, tooltip: 'Paste (${_k('paste')})', onTap: ctl.canPaste && dir ? () => ctl.paste() : null),
+              if (has('paste')) TbButton(icon: Icons.content_paste_rounded, tooltip: 'Paste (${_k('paste')})', onTap: ctl.canPaste && (dir || ctl.canChangeArc) ? () => ctl.paste() : null),
               if (has('rename')) TbButton(icon: Icons.edit_rounded, tooltip: 'Rename (${_k('rename')})', onTap: sel && !fixed ? rename : null),
-              if (has('delete')) TbButton(icon: Icons.delete_outline_rounded, tooltip: 'Move to Trash (${_k('delete')})', onTap: sel && !fixed ? ctl.trashSel : null),
+              if (has('delete')) TbButton(icon: Icons.delete_outline_rounded, tooltip: fixed ? 'Take out of the archive (${_k('delete')})' : 'Move to Trash (${_k('delete')})', onTap: sel && (!fixed || ctl.canChangeArc) ? ctl.trashSel : null),
               if (has('organize')) TbButton(icon: Icons.auto_awesome_mosaic_rounded, tooltip: 'Organize (${_k('organize')})', onTap: dir ? organize : null),
               TbButton(buttonKey: _moreKey, icon: Icons.more_horiz_rounded, tooltip: 'More', onTap: () => showMenuUnder(context, _moreKey, _moreItems())),
             ]),

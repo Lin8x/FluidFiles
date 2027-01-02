@@ -8,6 +8,7 @@
 #include <windows.h>
 #include <wrl/client.h>
 
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
@@ -37,6 +38,9 @@ class ShellIntegration {
     bool extended = false;
     Result result;
   };
+
+  // Runs |work| on a thread of its own, and answers Dart once it's done.
+  void InBackground(Result result, std::function<flutter::EncodableValue()> work);
 
   void OnCall(const flutter::MethodCall<flutter::EncodableValue>& call,
               Result result);

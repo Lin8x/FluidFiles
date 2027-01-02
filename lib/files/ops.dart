@@ -2,8 +2,10 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
+import 'package:image/image.dart' as img;
 import 'package:path/path.dart' as p;
 
 import '../core/platform.dart' show Sys;
@@ -14,11 +16,13 @@ import 'copier.dart';
 import 'fastio.dart';
 import 'hidden.dart';
 import 'item.dart';
-import 'kinds.dart' show fileSize;
+import 'kinds.dart' show Kind, fileSize, kindOfName;
 import 'notes.dart';
+import 'programs.dart' show cleanEnvironment;
 import 'trash.dart';
 
 part 'copy_notes.dart';
+part 'ops_convert.dart';
 
 part 'ops_archive.dart';
 

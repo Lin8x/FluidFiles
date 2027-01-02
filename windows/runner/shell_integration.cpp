@@ -9,8 +9,10 @@
 #include <shobjidl.h>
 
 #include <algorithm>
+#include <thread>
 #include <utility>
 
+#include "pdf_pages.h"
 #include "utils.h"
 
 using flutter::EncodableList;
@@ -23,6 +25,15 @@ namespace {
 // Posted to the window so the menu opens from a clean message loop, not from inside the
 // call Dart made.
 constexpr UINT kShowMenu = WM_APP + 0x46;
+
+// Posted when work on another thread is done: Dart is only answered from this one.
+constexpr UINT kDone = WM_APP + 0x47;
+
+struct Done {
+  std::unique_ptr<flutter::MethodResult<EncodableValue>> result;
+  EncodableValue value;
+};
+
 constexpr UINT kFirstCommand = 1;
 constexpr UINT kLastCommand = 0x7FFF;
 
@@ -228,6 +239,15 @@ ShellIntegration::~ShellIntegration() {
   ::OleUninitialize();
 }
 
+void ShellIntegration::InBackground(Result result, std::function<EncodableValue()> work) {
+  auto* done = new Done{std::move(result), EncodableValue()};
+  std::thread([window = window_, done, work = std::move(work)]() {
+    done->value = work();
+    // The window is gone when the app closes meanwhile.
+    if (!::PostMessageW(window, kDone, 0, reinterpret_cast<LPARAM>(done))) delete done;
+  }).detach();
+}
+
 void ShellIntegration::OnCall(const flutter::MethodCall<EncodableValue>& call,
                               Result result) {
   static const EncodableMap kNone;
@@ -270,6 +290,16 @@ void ShellIntegration::OnCall(const flutter::MethodCall<EncodableValue>& call,
   } else if (method == "openWith") {
     result->Success(
         EncodableValue(OpenWith(window_, Text(args, "path"), Text(args, "app"))));
+  } else if (method == "pdfPages") {
+    InBackground(std::move(result), [path = Text(args, "path")]() {
+      return EncodableValue(PdfPageCount(path));
+    });
+  } else if (method == "pdfPage") {
+    InBackground(std::move(result), [path = Text(args, "path"), page = Number(args, "page"),
+                                     width = Number(args, "width")]() {
+      std::vector<uint8_t> png = PdfPage(path, page, width);
+      return png.empty() ? EncodableValue() : EncodableValue(std::move(png));
+    });
   } else if (method == "chooser") {
     const std::wstring path = Text(args, "path");
     const OPENASINFO info = {path.c_str(), nullptr,
@@ -360,6 +390,11 @@ std::optional<std::string> ShellIntegration::ShowMenu(
 std::optional<LRESULT> ShellIntegration::HandleMessage(UINT message,
                                                        WPARAM wparam,
                                                        LPARAM lparam) {
+  if (message == kDone) {
+    const std::unique_ptr<Done> done(reinterpret_cast<Done*>(lparam));
+    done->result->Success(done->value);
+    return 0;
+  }
   if (message == kShowMenu && pending_) {
     // Kept in |pending_| while the menu is open, so a second one can't start.
     const std::optional<std::string> verb = ShowMenu(*pending_);

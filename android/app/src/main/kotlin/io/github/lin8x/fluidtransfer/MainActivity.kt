@@ -6,6 +6,9 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.graphics.Bitmap
+import android.graphics.Color
+import android.graphics.pdf.PdfRenderer
 import android.media.MediaScannerConnection
 import android.net.ConnectivityManager
 import android.net.Uri
@@ -13,6 +16,7 @@ import android.net.wifi.WifiManager
 import android.os.BatteryManager
 import android.os.Build
 import android.os.Environment
+import android.os.ParcelFileDescriptor
 import android.os.StatFs
 import android.os.storage.StorageManager
 import android.provider.DocumentsContract
@@ -26,6 +30,7 @@ import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.security.KeyStore
 import javax.crypto.Cipher
@@ -134,6 +139,21 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    private fun <T> pdf(call: MethodCall, use: (PdfRenderer) -> T): T =
+        ParcelFileDescriptor.open(File(call.argument<String>("path")!!), ParcelFileDescriptor.MODE_READ_ONLY).use { fd -> PdfRenderer(fd).use(use) }
+
+    /** Runs [work] on a thread of its own. What goes wrong there becomes an error in Dart. */
+    private fun inBackground(result: MethodChannel.Result, work: () -> Any?) {
+        Thread {
+            try {
+                val x = work()
+                runOnUiThread { result.success(x) }
+            } catch (e: Exception) {
+                runOnUiThread { result.error("failed", e.message, null) }
+            }
+        }.start()
+    }
+
     /** Opening files in other apps, and sharing them: the "fluidtransfer/shell" channel. */
     private fun onShell(call: MethodCall, result: MethodChannel.Result) {
         try {
@@ -170,6 +190,21 @@ class MainActivity : FlutterActivity() {
                     i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                     startActivity(Intent.createChooser(i, null))
                     result.success(true)
+                }
+                "pdfPages" -> inBackground(result) { pdf(call) { it.pageCount } }
+                "pdfPage" -> inBackground(result) {
+                    pdf(call) { r ->
+                        r.openPage(call.argument<Int>("page")!!).use { page ->
+                            val w = call.argument<Int>("width")!!
+                            val b = Bitmap.createBitmap(w, maxOf(1, w * page.height / page.width), Bitmap.Config.ARGB_8888)
+                            b.eraseColor(Color.WHITE)
+                            page.render(b, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                            val out = ByteArrayOutputStream()
+                            b.compress(Bitmap.CompressFormat.PNG, 100, out)
+                            b.recycle()
+                            out.toByteArray()
+                        }
+                    }
                 }
                 "mayInstall" -> result.success(Build.VERSION.SDK_INT < Build.VERSION_CODES.O || packageManager.canRequestPackageInstalls())
                 "installApk" -> {

@@ -16,6 +16,7 @@ import '../../files/thumbs.dart';
 import '../layout.dart';
 import 'controller.dart';
 import 'fm_icons.dart';
+import 'fm_pdf.dart';
 import 'fm_theme.dart';
 import 'fm_views.dart';
 import 'fm_widgets.dart';
@@ -327,6 +328,7 @@ class _LookState extends State<_Look> {
       );
     }
     if (it.ext == 'svg' && it.size < 8 << 20) return Padding(padding: const EdgeInsets.all(16), child: SvgPicture.file(file, placeholderBuilder: (_) => plain));
+    if (it.ext == 'pdf') return PdfLook(it.path, key: ValueKey(it.path), plain: _thumb == null ? plain : Center(child: Image.file(File(_thumb!), fit: BoxFit.contain, errorBuilder: (_, _, _) => plain)));
     if (_thumb case final t?) return Center(child: Image.file(File(t), fit: BoxFit.contain, errorBuilder: (_, _, _) => plain));
     return plain;
   }

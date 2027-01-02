@@ -10,6 +10,7 @@ public static class W {
   [DllImport("user32.dll")] public static extern bool GetClientRect(IntPtr h, out R r);
   [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
   [DllImport("user32.dll")] public static extern void mouse_event(uint f, int x, int y, uint d, IntPtr e);
+  [DllImport("user32.dll")] public static extern void keybd_event(byte k, byte s, uint f, IntPtr e);
   public struct R { public int L, T, Ri, B; }
 }
 "@
@@ -41,4 +42,14 @@ Shot '2-moved'
 [W]::ShowWindow($h, 3) | Out-Null; Start-Sleep 2
 Shot '3-maximized'
 $p.Refresh(); if (-not $p.HasExited) { $p.Kill() }
+# A PDF in Quick Look, and quick search by its keys.
+$q = Start-Process $exe.FullName -ArgumentList "`"$HOME\Documents\Lease agreement.pdf`"" -PassThru
+Start-Sleep 12; $q.Refresh(); [W]::SetForegroundWindow($q.MainWindowHandle) | Out-Null; Start-Sleep 1
+Shot '4-pdf-folder'
+[System.Windows.Forms.SendKeys]::SendWait(' '); Start-Sleep 4; Shot '5-pdf'
+[System.Windows.Forms.SendKeys]::SendWait('{ESC}'); Start-Sleep 1
+[W]::keybd_event(0x12, 0, 0, [IntPtr]::Zero); [W]::keybd_event(0x20, 0, 0, [IntPtr]::Zero)
+[W]::keybd_event(0x20, 0, 2, [IntPtr]::Zero); [W]::keybd_event(0x12, 0, 2, [IntPtr]::Zero)
+Start-Sleep 2; Shot '6-quick-search'
+$q.Refresh(); if (-not $q.HasExited) { $q.Kill() }
 if ($n.L -eq $r.L) { Write-Output "::error::dragging the bar didn't move the window"; exit 1 }

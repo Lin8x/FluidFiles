@@ -32,6 +32,7 @@ const fmCommands = [
   FmCommand('more', 'Show more options', 'Shift+F10', files: true),
   FmCommand('organize', 'Organize', 'Ctrl+Shift+O', files: true),
   FmCommand('compress', 'Compress', 'Ctrl+Shift+K', files: true),
+  FmCommand('convert', 'Convert', '', files: true),
   FmCommand('dups', 'Find duplicates', '', files: true),
   FmCommand('compare', 'Compare two files', '', files: true),
   FmCommand('flatten', 'Take files out of folders', '', files: true),

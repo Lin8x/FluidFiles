@@ -219,6 +219,7 @@ extension FmMenus on FileManagerState {
           ],
         ),
         MenuSpec('Compress…', icon: Icons.folder_zip_rounded, shortcut: _k('compress'), onTap: compress),
+        if (_canConvert) MenuSpec('Convert…', icon: Icons.sync_alt_rounded, shortcut: _k('convert'), onTap: convert),
         if (ctl.here != null && !one) MenuSpec('New folder with these', icon: Icons.create_new_folder_rounded, shortcut: _k('withSelection'), onTap: ctl.folderWithSelection),
         if (_twoFiles) MenuSpec('Compare', icon: Icons.compare_rounded, shortcut: _k('compare'), onTap: compare),
         MenuSpec(
@@ -262,7 +263,10 @@ extension FmMenus on FileManagerState {
         MenuSpec('New text document', icon: Icons.note_add_rounded, onTap: ctl.newFile),
         MenuSpec('Paste', icon: Icons.content_paste_rounded, shortcut: _k('paste'), onTap: ctl.canPaste ? () => ctl.paste() : null),
       ],
-      if (_inArc) MenuSpec('Extract all', icon: Icons.unarchive_rounded, onTap: () => extractAll(pane.loc.path!)),
+      if (_inArc) ...[
+        if (ctl.canChangeArc) MenuSpec('Paste', icon: Icons.content_paste_rounded, shortcut: _k('paste'), onTap: ctl.canPaste ? () => ctl.paste() : null),
+        MenuSpec('Extract all', icon: Icons.unarchive_rounded, onTap: () => extractAll(pane.loc.path!)),
+      ],
       MenuSpec('Select all', icon: Icons.select_all_rounded, shortcut: _k('selectAll'), onTap: ctl.selectAll),
       const MenuSpec.divider(),
       MenuSpec('View', icon: Icons.visibility_rounded, sub: _viewItems()),

@@ -3,6 +3,7 @@ import Cocoa
 import DiskArbitration
 import FlutterMacOS
 import NetFS
+import PDFKit
 import Security
 import UniformTypeIdentifiers
 
@@ -221,6 +222,30 @@ class ShellIntegration: NSObject {
 
   private var disks: DASession?
 
+  /// One page of a PDF as a PNG.
+  private static func pdfPage(_ path: String, _ number: Int, _ width: Int) -> Data? {
+    guard let page = PDFDocument(url: URL(fileURLWithPath: path))?.page(at: number) else {
+      return nil
+    }
+    let bounds = page.bounds(for: .cropBox)
+    let turned = page.rotation % 180 != 0
+    let size = turned ? NSSize(width: bounds.height, height: bounds.width) : bounds.size
+    guard size.width > 0, size.height > 0 else { return nil }
+    let scale = CGFloat(width) / size.width
+    guard
+      let rep = NSBitmapImageRep(
+        bitmapDataPlanes: nil, pixelsWide: width, pixelsHigh: max(1, Int(size.height * scale)),
+        bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+        colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0),
+      let context = NSGraphicsContext(bitmapImageRep: rep)?.cgContext
+    else { return nil }
+    context.setFillColor(CGColor.white)
+    context.fill(CGRect(x: 0, y: 0, width: rep.pixelsWide, height: rep.pixelsHigh))
+    context.scaleBy(x: scale, y: scale)
+    page.draw(with: .cropBox, to: context)
+    return rep.representation(using: .png, properties: [:])
+  }
+
   init(controller: FlutterViewController) {
     view = controller.view
     super.init()
@@ -260,6 +285,21 @@ class ShellIntegration: NSObject {
         result((found as? [URL] ?? []).map { $0.path })
       case "netMount":
         self.netMount(args, result: result)
+      case "pdfPages":
+        let path = args["path"] as? String ?? ""
+        DispatchQueue.global(qos: .userInitiated).async {
+          let pdf = PDFDocument(url: URL(fileURLWithPath: path))
+          let count = pdf == nil || pdf!.isLocked ? 0 : pdf!.pageCount
+          DispatchQueue.main.async { result(count) }
+        }
+      case "pdfPage":
+        let path = args["path"] as? String ?? ""
+        let page = args["page"] as? Int ?? 0
+        let width = args["width"] as? Int ?? 1000
+        DispatchQueue.global(qos: .userInitiated).async {
+          let png = ShellIntegration.pdfPage(path, page, width)
+          DispatchQueue.main.async { result(png.map { FlutterStandardTypedData(bytes: $0) }) }
+        }
       case "keySave":
         result(self.keySave(args))
       case "keyFind":

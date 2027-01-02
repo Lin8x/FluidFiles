@@ -340,7 +340,18 @@ class _BackgroundState extends State<_Background> {
         ),
       ),
     );
-    if (dir == null) return body;
+    if (dir == null) {
+      final ctl = host.ctl;
+      if (!ctl.canChangeArc || ctl.pane != pane) return body;
+      return FmDropTarget(
+        accepts: (d) => d.paths.every((x) => ctl.inArchive(x) == null),
+        onDrop: (d) => ctl.changeArc(add: d.paths),
+        builder: (context, dropping) => Container(
+          foregroundDecoration: dropping ? BoxDecoration(border: Border.all(color: c.acc, width: 2)) : null,
+          child: body,
+        ),
+      );
+    }
     return FmDropTarget(
       dir: dir,
       accepts: (d) => d.paths.every((x) => !p.equals(p.dirname(x), dir) && !p.equals(x, dir)),

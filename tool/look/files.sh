@@ -10,5 +10,6 @@ case "$(uname -s)" in
   Darwin) d="$HOME/Library/Application Support/$(defaults read "$GITHUB_WORKSPACE"/build/macos/Build/Products/Release/*.app/Contents/Info.plist CFBundleIdentifier)" ;;
   *) d="$(cygpath "$APPDATA")/Lin8x/FluidTransfer" ;;
 esac
+cp "$GITHUB_WORKSPACE/test/fixtures/lease.pdf" "Documents/Lease agreement.pdf"
 mkdir -p "$d/state"
-echo '{"onboarded":true,"deviceName":"Demo"}' > "$d/state/settings.json"
+echo '{"onboarded":true,"deviceName":"Demo","fm":{"quickKey":true}}' > "$d/state/settings.json"

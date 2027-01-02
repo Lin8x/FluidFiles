@@ -1,5 +1,14 @@
 part of 'ops.dart';
 
+/// The format an archive can be written in again, or null.
+String? changeFormat(String path) => switch (arcExt(path)) {
+  'zip' => 'zip',
+  'tar' => 'tar',
+  'tar.gz' || 'tgz' => 'tar.gz',
+  '7z' => '7z',
+  _ => null,
+};
+
 /// Unpacking, packing and organizing: each with progress, cancel and one Undo step.
 extension ArchiveOps on FileOps {
   /// Extract all: unpacks [archive] into a new folder in [into] (next to it by default), named
@@ -74,8 +83,66 @@ extension ArchiveOps on FileOps {
     }
   }
 
+  /// Changes [archive]: puts [add] in its folder [inner] and takes [remove] out. It's written
+  /// again beside the old one, which then goes to the Trash. False when it was canceled.
+  Future<bool> changeArchive(String archive, {List<String> add = const [], String inner = '', Set<String> remove = const {}, String? password}) async {
+    final name = p.basename(archive), dir = p.dirname(archive), format = changeFormat(archive);
+    final tools = await ArcTools.find();
+    if (format == null || format == '7z' && tools.sevenZip == null) throw FileOpError('FluidFiles can’t write this kind of archive. Extract it, and compress it again.');
+    final was = await listArchive(archive, password: password);
+    if (format != 'zip' && was.entries.any((e) => e.encrypted)) throw FileOpError('This archive has a password, which FluidFiles can’t keep for this kind.');
+    final locked = was.entries.any((e) => e.encrypted);
+    add = await HiddenFolders.readableAll(add);
+    final stage = await _stage(dir);
+    try {
+      final box = await Directory(p.join(stage.path, 'box')).create();
+      if (!await _unpack(archive, box, password: password, bytes: was.bytesOf(null))) return false;
+      // What can't be written again isn't lost without a word.
+      for (final x in box.listSync(recursive: true, followLinks: false)) {
+        if (x is Link) throw FileOpError('There are links in this archive, which would get lost. Extract it, and change it there.');
+      }
+      final want = was.entries.where((e) => !e.isDir).map((e) => e.path).toSet();
+      if (want.any((x) => !File(p.joinAll([box.path, ...x.split('/')])).existsSync())) throw FileOpError('Not everything in this archive could be read, so it stays as it is.');
+      for (final x in remove) {
+        final at = p.joinAll([box.path, ...x.split('/')]);
+        if (await FileOps._exists(at)) await _deletePath(at, await FileSystemEntity.isDirectory(at));
+      }
+      final into = await Directory(p.joinAll([box.path, if (inner.isNotEmpty) ...inner.split('/')])).create(recursive: true);
+      if (add.isNotEmpty) {
+        final items = <CopyItem>[];
+        for (final x in (await statAll(add)).nonNulls) {
+          if (x.isLink) throw FileOpError('“${x.name}” is a link, which can’t go in an archive.');
+          final to = p.join(into.path, x.name);
+          if (await FileOps._exists(to)) await _deletePath(to, await FileSystemEntity.isDirectory(to));
+          items.add((src: x.path, dst: to, isDir: x.isDir, isLink: false));
+        }
+        final ctl = CopyControl(copyWorkers(add.first, dir) + 1);
+        final r = await copyTree(items, ctl, ready: (_) async => true, trouble: (_, _) async => 'stop');
+        if (r.error != null) throw FileOpError(r.error!);
+        ctl.free();
+      }
+      final kids = [for (final x in box.listSync(followLinks: false)) x.path];
+      if (kids.isEmpty) throw FileOpError('That would leave the archive empty. Delete the archive instead.');
+      final part = p.join(stage.path, 'new.$format');
+      final (bytes, _) = await sizeMany(kids);
+      if (!await _job('Writing “$name”', bytes, _packMain, (kids, part, format, 6, locked ? password : null, tools.sevenZip))) return false;
+      // Read back before the old one goes.
+      final files = box.listSync(recursive: true, followLinks: false).whereType<File>().length;
+      if ((await listArchive(part, password: password)).entries.where((e) => !e.isDir).length != files) throw FileOpError('The new archive isn’t complete, so the old one stays.');
+      await asOne('Changing “$name”', () async {
+        await moveToTrash([archive]);
+        await _movePath(part, archive);
+        _push(_CreateStep(archive));
+      });
+      _changed([archive]);
+      return true;
+    } finally {
+      if (await stage.exists()) await stage.delete(recursive: true);
+    }
+  }
+
   /// Runs [main] on its own isolate as a job. False when it was canceled.
-  Future<bool> _job<A>(String title, int bytes, Future<void> Function((SendPort, A)) main, A args) async {
+  Future<bool> _job<A>(String title, int bytes, Future<void> Function((SendPort, A)) main, A args, {void Function(Object x)? onNote}) async {
     final j = FileJob(title, move: false)..total = bytes;
     jobs.add(j);
     _ping();
@@ -94,6 +161,8 @@ extension ArchiveOps on FileOps {
       switch (m) {
         case (final int bytes, final String name):
           j.tick(bytes, name);
+        case ('note', final Object x):
+          onNote?.call(x);
         case final int pid:
           child = pid;
           if (j.canceled) signal(ProcessSignal.sigterm);
