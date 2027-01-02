@@ -35,7 +35,7 @@ Section: utils
 Priority: optional
 Architecture: amd64
 Depends: libgtk-3-0, libglib2.0-0
-Recommends: zenity, adb
+Recommends: zenity, adb, poppler-utils
 Installed-Size: $size
 Maintainer: Lin8x <lin8x.github@gmail.com>
 Homepage: https://github.com/Lin8x/FluidFiles
