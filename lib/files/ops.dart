@@ -19,6 +19,7 @@ import 'item.dart';
 import 'kinds.dart' show Kind, fileSize, kindOfName;
 import 'notes.dart';
 import 'programs.dart' show cleanEnvironment;
+import 'stop.dart';
 import 'trash.dart';
 
 part 'copy_notes.dart';

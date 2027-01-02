@@ -161,6 +161,20 @@ void main() {
     await expectLater(listArchive(at('fake.zip')), throwsA(isA<ArchiveError>().having((e) => e.message, 'message', contains('damaged'))));
   });
 
+  test('cancel while a file is taken out leaves nothing behind', () async {
+    await File(at('big.bin')).writeAsBytes(List.filled(60 << 20, 7));
+    final z = (await ops.compress([at('big.bin')], tmp.path, 'big', 'tar.gz'))!;
+    await Directory(at('out')).create();
+    final f = ops.extractSome(z, {'big.bin'}, at('out'), ask: keepBoth);
+    while (ops.jobs.isEmpty) {
+      await Future<void>.delayed(const Duration(milliseconds: 1));
+    }
+    ops.jobs.single.cancel();
+    expect((await f).created, isEmpty);
+    expect(Directory(at('out')).listSync(), isEmpty);
+    await File(z).delete(); // and nothing keeps the archive open
+  });
+
   test('cancel leaves nothing behind', () async {
     final big = File(at('big.bin'))..writeAsBytesSync(List.filled(30 << 20, 7));
     final f = ops.compress([big.path], tmp.path, 'big', 'tar.gz');

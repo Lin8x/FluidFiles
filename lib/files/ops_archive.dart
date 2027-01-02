@@ -91,7 +91,7 @@ extension ArchiveOps on FileOps {
       _changed([out]);
       return out;
     } finally {
-      for (final x in [part, '$part.tarpart', '$part.$format']) {
+      for (final x in [part, '$part.$format']) {
         await _clear(File(x));
       }
     }
@@ -160,7 +160,8 @@ extension ArchiveOps on FileOps {
     final j = FileJob(title, move: false)..total = bytes;
     jobs.add(j);
     _ping();
-    final rx = ReceivePort();
+    final rx = ReceivePort(), over = ReceivePort();
+    final stop = Stop();
     final end = Completer<Object?>();
     int? child;
     void signal(ProcessSignal s) {
@@ -186,12 +187,16 @@ extension ArchiveOps on FileOps {
           finish(e);
         case final String e:
           finish(FileOpError(e));
-        case null:
-          finish(FileOpError('It stopped unexpectedly.'));
       }
+    });
+    over.listen((_) {
+      over.close();
+      stop.free();
+      finish(FileOpError('It stopped unexpectedly.'));
     });
     Isolate? iso;
     Capability? hold;
+    Timer? slow;
     j._on = (what) {
       switch (what) {
         case 'pause':
@@ -202,23 +207,22 @@ extension ArchiveOps on FileOps {
           if (hold != null) iso?.resume(hold!);
           hold = null;
         case 'cancel':
+          stop.now();
           signal(ProcessSignal.sigkill);
-          iso?.kill(priority: Isolate.immediate);
-          finish(null);
+          if (hold != null) iso?.resume(hold!);
+          hold = null;
+          // It stops by itself, unless it's deep in one thing.
+          slow = Timer(const Duration(seconds: 15), () => iso?.kill(priority: Isolate.immediate));
       }
     };
     try {
-      iso = await Isolate.spawn(main, (rx.sendPort, args), onExit: rx.sendPort);
-      if (j.canceled) iso.kill(priority: Isolate.immediate);
+      iso = await Isolate.spawn(_watched<A>, (stop.address, main, (rx.sendPort, args)), onExit: over.sendPort);
       final e = await end.future;
-      if (j.canceled) {
-        // Wait until the isolate is really gone, so nothing is written after the cleanup.
-        await Future<void>.delayed(const Duration(milliseconds: 150));
-        return false;
-      }
+      if (j.canceled) return false;
       if (e != null) throw e;
       return true;
     } finally {
+      slow?.cancel();
       rx.close();
       j.finished = true;
       jobs.remove(j);
@@ -307,6 +311,11 @@ class _ChangeStep extends UndoStep {
   Future<void> undo(FileOps ops) => _undo();
   @override
   Future<void> redo(FileOps ops) async => _redo?.call();
+}
+
+Future<void> _watched<A>((int, Future<void> Function((SendPort, A)), (SendPort, A)) a) {
+  Stop.listen(a.$1);
+  return a.$2(a.$3);
 }
 
 Object _tell(Object e) => e is ArchiveError

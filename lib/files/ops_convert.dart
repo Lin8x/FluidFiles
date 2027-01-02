@@ -126,6 +126,7 @@ Future<void> _convertMain((SendPort, _ConvertArgs) a) async {
   try {
     if (to == 'pdf') pdf = PdfWriter(p.join(out, '$one.pdf'));
     for (final (from, file, name) in work) {
+      Stop.check();
       port.send((done, p.basename(from)));
       await Future<void>.delayed(Duration.zero);
       final size = File(file).lengthSync();
@@ -160,6 +161,7 @@ Future<void> _convertMain((SendPort, _ConvertArgs) a) async {
     pdf?.close();
     port.send('done');
   } catch (e) {
+    pdf?.drop();
     port.send(_tell(e));
   }
 }
@@ -249,6 +251,15 @@ class PdfWriter {
     _object(draw, '<< /Length ${how.length} >>', how);
     _object(page, '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 $w $h] /Resources << /XObject << /P $pic 0 R >> >> /Contents $draw 0 R >>');
     _pages.add(page);
+  }
+
+  /// Lets go of a file that won't be finished.
+  void drop() {
+    try {
+      _f.closeSync();
+    } on FileSystemException {
+      // closed already
+    }
   }
 
   void close() {

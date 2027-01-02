@@ -8,6 +8,8 @@ import 'package:archive/archive_io.dart' as dz;
 import 'package:ffi/ffi.dart';
 import 'package:path/path.dart' as p;
 
+import 'stop.dart';
+
 /// What went wrong with an archive, in words for the person using it.
 class ArchiveError implements Exception {
   final String message;
@@ -312,7 +314,10 @@ void _finishFile(String at, int mode, DateTime? when) {
 }
 
 /// Lets pause and cancel through between files.
-Future<void> _breathe() => Future<void>.delayed(Duration.zero);
+Future<void> _breathe() {
+  Stop.check();
+  return Future<void>.delayed(Duration.zero);
+}
 
 ArchiveError _wantsPassword(String? given) => ArchiveError(given == null ? 'This archive needs a password.' : 'That password isn’t right.', needsPassword: true);
 
@@ -328,11 +333,11 @@ class _DartReader implements _Reader {
       final head = f.readSync(2);
       f.closeSync();
       if (head.length < 2 || head[0] != 0x50 || head[1] != 0x4b) throw const FormatException('not a zip');
-      final s = dz.InputFileStream(path);
+      final s = stopIn(path);
       return (dz.ZipDecoder().decodeStream(s, password: password), s);
     }
     final from = ext == 'tar' ? path : await _inflate(path, ext, tmp);
-    final s = dz.InputFileStream(from);
+    final s = stopIn(from);
     if (_isTar(ext)) {
       // verify: a file that isn't a tar is refused rather than read as junk.
       return (dz.TarDecoder().decodeStream(s, verify: true), s);
@@ -355,9 +360,12 @@ class _DartReader implements _Reader {
     final part = File('${out.path}.${DateTime.now().microsecondsSinceEpoch}');
     try {
       if (ext.endsWith('gz')) {
-        await File(path).openRead().transform(gzip.decoder).pipe(part.openWrite());
+        await File(path).openRead().map((b) {
+          Stop.check();
+          return b;
+        }).transform(gzip.decoder).pipe(part.openWrite());
       } else {
-        final i = dz.InputFileStream(path), o = dz.OutputFileStream(part.path);
+        final i = stopIn(path), o = stopOut(part.path);
         try {
           final ok = ext.endsWith('xz')
               ? dz.XZDecoder().decodeStream(i, o)
@@ -423,7 +431,7 @@ class _DartReader implements _Reader {
         }
         if (_locked(f) && password == null) throw _wantsPassword(null);
         Directory(p.dirname(to)).createSync(recursive: true);
-        final o = dz.OutputFileStream(to);
+        final o = stopOut(to);
         try {
           f.writeContent(o);
         } on dz.ArchivePasswordException {
@@ -790,31 +798,57 @@ Future<void> writeArchive(List<String> paths, String out, String format, {int le
   }
 
   if (format == 'zip') {
-    final z = dz.ZipFileEncoder(password: password)..create(out, level: level);
-    for (final (at, name, dir) in items) {
-      if (dir) {
-        z.addArchiveFile(dz.ArchiveFile.directory(name));
-      } else {
-        await z.addFile(File(at), name, level);
-        await step(at);
+    final z = dz.ZipFileEncoder(password: password)..createWithStream(stopOut(out), level: level);
+    try {
+      for (final (at, name, dir) in items) {
+        if (dir) {
+          z.addArchiveFile(dz.ArchiveFile.directory(name));
+        } else {
+          await _packed(at, name, z.addArchiveFile);
+          await step(at);
+        }
       }
+    } finally {
+      await z.close();
     }
-    await z.close();
     return;
   }
-  final tar = format == 'tar' ? out : '$out.tarpart';
-  final t = dz.TarFileEncoder()..create(tar);
-  for (final (at, name, dir) in items) {
-    if (dir) continue;
-    await t.addFile(File(at), name);
-    await step(at);
-  }
-  await t.close();
-  if (format != 'tar') {
-    try {
-      await File(tar).openRead().cast<List<int>>().transform(GZipCodec(level: level).encoder).pipe(File(out).openWrite());
-    } finally {
-      File(tar).deleteSync();
+  // Packed and compressed in one go.
+  final file = stopOut(out);
+  try {
+    final to = format == 'tar' ? file : dz.SinkOutputStream(GZipCodec(level: level).encoder.startChunkedConversion(_Into(file)));
+    final t = dz.TarEncoder()..start(to);
+    for (final (at, name, dir) in items) {
+      if (dir) continue;
+      await _packed(at, name, t.add);
+      await step(at);
     }
+    t.finish();
+    if (to != file) to.closeSync();
+  } finally {
+    await file.close();
+  }
+}
+
+class _Into implements Sink<List<int>> {
+  final dz.OutputStream out;
+  _Into(this.out);
+  @override
+  void add(List<int> data) => out.writeBytes(data);
+  @override
+  void close() => out.flush();
+}
+
+/// Hands the file [at] to [add], called [name] and with its date and permissions.
+Future<void> _packed(String at, String name, void Function(dz.ArchiveFile f) add) async {
+  final st = File(at).statSync(), from = stopIn(at);
+  try {
+    add(
+      dz.ArchiveFile.stream(name, from)
+        ..lastModTime = st.modified.millisecondsSinceEpoch ~/ 1000
+        ..mode = st.mode,
+    );
+  } finally {
+    await from.close();
   }
 }
