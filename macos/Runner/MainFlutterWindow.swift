@@ -1,3 +1,4 @@
+import Carbon.HIToolbox
 import Cocoa
 import DiskArbitration
 import FlutterMacOS
@@ -116,6 +117,37 @@ class WindowFrame: NSObject {
     }
   }
 
+  private var hotKey: EventHotKeyRef?
+  private var hotKeyHandler: EventHandlerRef?
+
+  /// Takes Option+Space from every program, or gives it back.
+  private func setHotKey(_ on: Bool) -> Bool {
+    if let key = hotKey { UnregisterEventHotKey(key) }
+    hotKey = nil
+    if !on { return true }
+    if hotKeyHandler == nil {
+      var kind = EventTypeSpec(
+        eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
+      InstallEventHandler(
+        GetApplicationEventTarget(),
+        { _, _, me in
+          guard let me = me else { return noErr }
+          Unmanaged<WindowFrame>.fromOpaque(me).takeUnretainedValue().pressed()
+          return noErr
+        }, 1, &kind, Unmanaged.passUnretained(self).toOpaque(), &hotKeyHandler)
+    }
+    let id = EventHotKeyID(signature: OSType(0x464C_5146), id: 1)
+    return RegisterEventHotKey(
+      UInt32(kVK_Space), UInt32(optionKey), id, GetApplicationEventTarget(), 0, &hotKey) == noErr
+  }
+
+  private func pressed() {
+    if window?.isMiniaturized == true { window?.deminiaturize(nil) }
+    NSApp.activate(ignoringOtherApps: true)
+    window?.makeKeyAndOrderFront(nil)
+    channel.invokeMethod("hotkey", arguments: nil)
+  }
+
   private func describe() -> [String: Any] {
     [
       "frame": fullScreen ? "system" : "mac", "maximized": window?.isZoomed ?? false,
@@ -133,6 +165,8 @@ class WindowFrame: NSObject {
       result(describe())
     case "frame":
       result(false)
+    case "hotkey":
+      result(setHotKey((call.arguments as? [String: Any])?["on"] as? Bool ?? false))
     case "move":
       result(nil)
       guard let press = window.press else { return }

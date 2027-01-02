@@ -44,9 +44,9 @@ class FileClipboard {
   }
 
   /// Brings the window to the front (Linux; the others do it themselves).
-  Future<void> raise() async {
+  Future<void> raise([String? pass]) async {
     try {
-      if (Platform.isLinux) await _linux.invokeMethod<void>('raise');
+      if (Platform.isLinux) await _linux.invokeMethod<void>('raise', pass);
     } catch (_) {}
   }
 

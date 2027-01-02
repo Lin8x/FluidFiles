@@ -5,6 +5,8 @@ import 'dart:math';
 
 import 'package:path/path.dart' as p;
 
+typedef HandedOver = void Function(List<String> paths, bool search, String? pass);
+
 /// Opening a folder from another app while FluidFiles runs shows it in the window that's
 /// there. The running app listens on this device only, and writes down where, with a secret
 /// that other people's programs can't read.
@@ -13,12 +15,13 @@ class Handover {
   ServerSocket? _server;
   Handover(String stateDir) : _note = File(p.join(stateDir, 'window.json'));
 
-  /// Gives [paths] to a running FluidFiles. False when none answers.
-  Future<bool> give(List<String> paths) async {
+  /// Gives [paths] to a running FluidFiles, or has it open quick search. False when none answers.
+  /// [pass] lets its window come to the front on Wayland.
+  Future<bool> give(List<String> paths, {bool search = false, String? pass}) async {
     try {
       final j = jsonDecode(await _note.readAsString()) as Map;
       final s = await Socket.connect(InternetAddress.loopbackIPv4, j['port'] as int, timeout: const Duration(seconds: 1));
-      s.writeln(jsonEncode({'key': j['key'], 'open': paths}));
+      s.writeln(jsonEncode({'key': j['key'], 'open': paths, 'search': search, 'pass': pass}));
       await s.flush();
       final said = await utf8.decoder.bind(s).join().timeout(const Duration(seconds: 2));
       s.destroy();
@@ -29,7 +32,7 @@ class Handover {
   }
 
   /// Waits for paths from FluidFiles started later.
-  Future<void> listen(void Function(List<String> paths) onOpen) async {
+  Future<void> listen(HandedOver onOpen) async {
     try {
       final r = Random.secure(), key = base64Url.encode([for (var i = 0; i < 24; i++) r.nextInt(256)]);
       final server = _server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
@@ -43,14 +46,14 @@ class Handover {
     }
   }
 
-  static Future<void> _hear(Socket s, String key, void Function(List<String>) onOpen) async {
+  static Future<void> _hear(Socket s, String key, HandedOver onOpen) async {
     try {
       final line = await utf8.decoder.bind(s).transform(const LineSplitter()).first.timeout(const Duration(seconds: 2));
       final j = jsonDecode(line) as Map;
       if (j['key'] != key) return;
       s.writeln('ok');
       await s.flush();
-      onOpen((j['open'] as List).cast<String>());
+      onOpen((j['open'] as List).cast<String>(), j['search'] == true, j['pass'] as String?);
     } catch (_) {
     } finally {
       s.destroy();

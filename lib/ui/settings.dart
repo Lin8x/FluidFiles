@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
@@ -15,6 +16,7 @@ import '../files/archives.dart';
 import '../files/kinds.dart';
 import '../files/organize.dart';
 import '../files/places.dart';
+import '../files/quick_key.dart';
 import '../files/system.dart';
 import 'files/fm_cloud.dart' show BackupMoved;
 import 'layout.dart';
@@ -55,6 +57,7 @@ final settingsSections = <SettingsSection>[
   SettingsSection('privacy', 'Privacy', Icons.shield_outlined, () => const PrivacyScreen(), tile: const Color(0xFF2F7CF6)),
   SettingsSection('look', 'Appearance', Icons.palette_outlined, () => const LookScreen(), tile: const Color(0xFF32ADE6)),
   SettingsSection('icons', 'File icons', Icons.interests_outlined, () => const FileIconsScreen(), tile: const Color(0xFF5E5CE6)),
+  SettingsSection('copying', 'Copying', Icons.file_copy_outlined, () => const CopyingScreen(), tile: const Color(0xFF34A853)),
   SettingsSection('bars', 'Toolbar and sidebar', Icons.dashboard_customize_outlined, () => const BarsScreen()),
   SettingsSection('integr', 'System integration', Icons.ads_click_rounded, () => const IntegrationScreen()),
   SettingsSection('types', 'File types', Icons.extension_outlined, () => const FileTypesScreen()),
@@ -292,6 +295,32 @@ class PrivacyScreen extends StatelessWidget {
   ]);
 }
 
+/// How files are copied and moved on this device.
+class CopyingScreen extends StatelessWidget {
+  const CopyingScreen({super.key});
+  @override
+  Widget build(BuildContext context) => SetPage('Copying', (context, s) {
+    void put(String k, Object v) => _set(() => s.fm[k] = v);
+    return [
+      Group(children: [
+        SettingRow.toggle(title: 'Check every copy', sub: 'Reads it back and compares it with the original. Takes about twice as long.', value: s.fm['copyCheck'] == true, onChanged: (v) => put('copyCheck', v)),
+        SettingRow(
+          title: 'Speed limit',
+          sub: 'Leaves room for other programs',
+          control: SelectBtn(value: (s.fm['copyLimit'] as num?)?.toInt() ?? 0, options: const [(0, 'Full speed'), (100000000, '100 MB a second'), (20000000, '20 MB a second'), (5000000, '5 MB a second')], onChanged: (v) => put('copyLimit', v)),
+        ),
+        SettingRow(
+          title: 'Several copies',
+          sub: 'One after another is faster on hard disks',
+          control: SelectBtn(value: s.fm['copyInTurn'] == true, options: const [(false, 'At the same time'), (true, 'One after another')], onChanged: (v) => put('copyInTurn', v)),
+        ),
+        SettingRow.toggle(title: 'Go on after a restart', sub: 'A copy that was cut off starts again where it stopped', value: s.fm['copyGoOn'] != false, onChanged: (v) => put('copyGoOn', v)),
+        SettingRow.toggle(title: 'Ask before moving to the Trash', value: s.fm['askTrash'] == true, onChanged: (v) => put('askTrash', v)),
+      ]),
+    ];
+  });
+}
+
 /// Which menus and windows open: the app's, or the system's own.
 class IntegrationScreen extends StatelessWidget {
   const IntegrationScreen({super.key});
@@ -319,10 +348,49 @@ class IntegrationScreen extends StatelessWidget {
           ),
         SettingRow.toggle(title: 'Open with one click', sub: 'A click opens files and folders. Ctrl+click or a box selects them.', value: s.fm['oneClick'] ?? false, onChanged: (v) => _set(() => s.fm['oneClick'] = v)),
         SettingRow.toggle(title: 'Open the last tabs again', sub: 'FluidFiles starts with the folders that were open', value: s.fm['restoreTabs'] ?? true, onChanged: (v) => _set(() => s.fm['restoreTabs'] = v)),
+        if (QuickKey.possible) const _QuickSearchRow(),
         SettingRow.toggle(title: 'Offer the system menu', sub: '“Show more options” at the bottom of the FluidFiles menu', value: s.feature('osmenu'), onChanged: (v) => _set(() => v ? s.featuresOff.remove('osmenu') : s.featuresOff.add('osmenu'))),
       ]),
     ];
   });
+}
+
+/// Quick search from any program. Says which keys open it, or why none do.
+class _QuickSearchRow extends StatefulWidget {
+  const _QuickSearchRow();
+  @override
+  State<_QuickSearchRow> createState() => _QuickSearchRowState();
+}
+
+class _QuickSearchRowState extends State<_QuickSearchRow> {
+  bool _busy = false, _failed = false;
+
+  Future<void> _turn(bool on) async {
+    setState(() => _busy = true);
+    final ok = await QuickKey.set(on);
+    _set(() => engine.settings.fm['quickKey'] = on && ok);
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      _failed = on && !ok;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => SettingRow.toggle(
+    title: 'Quick search from any program',
+    sub: _busy
+        ? 'Waiting for the system…'
+        : _failed
+        ? Platform.isLinux
+              ? 'Your desktop didn’t give FluidFiles the keys. In its shortcut settings you can give keys to “Quick search” of FluidFiles yourself.'
+              : 'Another program already uses ${Platform.isMacOS ? '⌥Space' : 'Alt+Space'}. Close it or change its keys, then try again.'
+        : QuickKey.keys != null
+        ? 'Opens with ${QuickKey.keys} while FluidFiles is running'
+        : '${Platform.isMacOS ? '⌥Space' : 'Alt+Space'} opens it while FluidFiles is running',
+    value: engine.settings.fm['quickKey'] == true,
+    onChanged: _busy ? (_) {} : (v) => unawaited(_turn(v)),
+  );
 }
 
 /// What opens what, and every archive format.

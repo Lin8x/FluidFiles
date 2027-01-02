@@ -158,7 +158,13 @@ void on_method_call(FlMethodChannel* channel, FlMethodCall* call, gpointer data)
                                    on_gnome, reading);
   } else if (strcmp(method, "raise") == 0) {
     // A folder was opened from another app: its window comes to the front.
-    gtk_window_present(GTK_WINDOW(gtk_widget_get_toplevel(g_view)));
+    // Wayland only allows that with the pass the other app got for it.
+    GtkWindow* window = GTK_WINDOW(gtk_widget_get_toplevel(g_view));
+    FlValue* pass = fl_method_call_get_args(call);
+    if (pass != nullptr && fl_value_get_type(pass) == FL_VALUE_TYPE_STRING) {
+      gtk_window_set_startup_id(window, fl_value_get_string(pass));
+    }
+    gtk_window_present(window);
     fl_method_call_respond_success(call, nullptr, nullptr);
   } else if (strcmp(method, "clear") == 0) {
     gtk_clipboard_clear(clipboard());

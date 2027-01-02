@@ -170,6 +170,24 @@ class _Linux {
     }
   }
 
+  late final _fsync = DynamicLibrary.process().lookupFunction<Int32 Function(Int32), int Function(int)>('fsync');
+  late final _advise = DynamicLibrary.process().lookupFunction<Int32 Function(Int32, Int64, Int64, Int32), int Function(int, int, int, int)>('posix_fadvise64');
+
+  /// Writes a file out and forgets it, so reading it again really comes from the drive.
+  void settle(String path) {
+    final c = _c(path), fd = _open(c, _cloexec, 0);
+    malloc.free(c);
+    if (fd < 0) return;
+    try {
+      _fsync(fd);
+      _advise(fd, 0, 0, 4);
+    } on ArgumentError {
+      // Not in this system's library: it's compared all the same.
+    } finally {
+      _close(fd);
+    }
+  }
+
   final Pointer<Uint8> _empty = calloc<Uint8>();
   final Pointer<Int64> _times = malloc<Int64>(4);
 
@@ -303,6 +321,9 @@ class CopyControl {
   final _clock = Stopwatch()..start();
   int _sent = 0;
 
+  /// Counts what didn't have to be copied, which takes no time.
+  void skip(int slot, int bytes) => _p[3 + slot] += bytes;
+
   void add(int slot, int bytes) {
     _p[3 + slot] += bytes;
     final max = _p[2];
@@ -342,7 +363,19 @@ final int Function(Pointer<Uint8>, Pointer<Uint8>, int)? _clone = () {
 
 /// Copies one file with its date and permissions, through a `.ftpart` file beside it so there's
 /// never half a file with the real name. False when it was stopped. Throws what went wrong.
-bool copyOne(String src, String dst, CopyControl ctl, int slot, {bool verify = false}) {
+///
+/// With [again] it goes on with a copy that was cut off: a file that's there with the same size
+/// and date is whole, as it only got its name once it was.
+bool copyOne(String src, String dst, CopyControl ctl, int slot, {bool verify = false, bool again = false}) {
+  if (again) {
+    final a = FileStat.statSync(src), b = FileStat.statSync(dst);
+    // Some drives keep dates in steps of two seconds.
+    if (b.type == FileSystemEntityType.file && a.size == b.size && a.modified.difference(b.modified).inSeconds.abs() <= 2) {
+      if (!ctl.go()) return false;
+      ctl.skip(slot, a.size);
+      return true;
+    }
+  }
   final tmp = '$dst.ftpart', before = ctl.of(slot);
   var whole = false;
   try {
@@ -352,6 +385,7 @@ bool copyOne(String src, String dst, CopyControl ctl, int slot, {bool verify = f
       r = _copyPlain(src, tmp, ctl, slot);
     }
     if (!r) return false;
+    if (verify) _linux?.settle(tmp);
     if (verify && !sameContent(src, tmp, ctl)) {
       if (ctl.stopped) return false;
       throw FileSystemException('The copy isn’t the same as the original', src);

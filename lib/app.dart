@@ -218,6 +218,13 @@ void openFromOutside(List<String> paths, [int tries = 0]) {
   if (tries < 100) Timer(const Duration(milliseconds: 100), () => openFromOutside(paths, tries + 1));
 }
 
+/// Opens quick search, as soon as the window is there.
+void quickSearch([int tries = 0]) {
+  final w = _files.currentState;
+  if (w != null) return w.palette();
+  if (tries < 100) Timer(const Duration(milliseconds: 100), () => quickSearch(tries + 1));
+}
+
 /// Rebuilds when the engine (or a transfer) changes.
 class Watch extends StatelessWidget {
   final Listenable? also;

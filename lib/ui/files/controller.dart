@@ -1783,12 +1783,18 @@ class FmController extends ChangeNotifier {
         return;
       }
     }
+    if (prefs['askTrash'] == true && !await (trashAsker?.call(s) ?? Future.value(true))) return;
+    await _trash(s);
+  }
+
+  Future<void> _trash(List<String> s) async {
+    final pn = pane;
     List<TrashRecord>? recs;
     try {
       recs = await ops.moveToTrash(s);
     } on FileSystemException catch (e) {
       if (s.length == 1 && isInUse(e)) {
-        return await (onBusy?.call(s.first) ?? Future.value(false)) ? trashSel() : say(_fsMessage(e), error: true);
+        return await (onBusy?.call(s.first) ?? Future.value(false)) ? _trash(s) : say(_fsMessage(e), error: true);
       }
       // Some drives (network folders, cards) have no trash.
       if (await FileSystemEntity.type(s.first, followLinks: false) == FileSystemEntityType.notFound) return say(_fsMessage(e), error: true);
@@ -1799,6 +1805,9 @@ class FmController extends ChangeNotifier {
     pn.sel.clear();
     say(recs.length == 1 ? 'Moved “${recs.first.name}” to the Trash' : 'Moved ${recs.length} items to the Trash', undo: true);
   }
+
+  /// Set by the window: asks before anything goes to the Trash, for who wants that.
+  Future<bool> Function(List<String> paths)? trashAsker;
 
   /// Set by the window: asks, then deletes the selection for good.
   VoidCallback? deleteAsker;

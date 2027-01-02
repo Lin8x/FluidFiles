@@ -18,6 +18,8 @@ import 'kinds.dart' show fileSize;
 import 'notes.dart';
 import 'trash.dart';
 
+part 'copy_notes.dart';
+
 part 'ops_archive.dart';
 
 /// What to do when something with the same name is already there.
@@ -69,6 +71,9 @@ class FileJob extends ChangeNotifier {
   String current = '';
   bool paused = false;
   bool canceled = false;
+
+  /// Its turn comes after the copies that run now.
+  bool waiting = false;
   bool finished = false;
   String? error;
   CopyControl? _copy;
@@ -279,6 +284,12 @@ class FileOps extends ChangeNotifier {
 
   /// Asks what to do about a file that can't be copied. Without it the copy stops there.
   TroubleAsker? onTrouble;
+
+  /// What's chosen about copying, looked up while it runs.
+  CopyRules Function() rules = () => const CopyRules();
+
+  /// Where running copies are written down, so they can go on after a restart.
+  String? notesDir;
 
   FileOps(this.trash, {this.onChanged, this.notes, this.onTrouble});
 
@@ -592,6 +603,50 @@ class FileOps extends ChangeNotifier {
       if (plan.merged.isNotEmpty) _changed([for (final m in plan.merged) ...[m.$1, m.$2]]);
       return OpResult([for (final m in plan.merged) if (p.equals(p.dirname(m.$2), destDir)) m.$2], skipped: plan.skipped);
     }
+    return _carry(plan, destDir, names: [for (final it in items) it.name], fresh: fresh, job: job);
+  }
+
+  /// Copies that were cut off, and that nobody goes on with yet.
+  List<CutOff> cutOff() => notesDir == null ? const [] : _CopyNote.left(notesDir!);
+
+  /// Goes on with a copy that was cut off. What's whole already isn't copied again. Null when
+  /// the drive it came from or went to isn't there now: then it's kept for the next time.
+  Future<OpResult?> goOn(CutOff c) async {
+    final there = await statAll([for (final (src, _) in c.items) src]);
+    if (!await Directory(c.destDir).exists() || there.every((x) => x == null)) {
+      final whole = await Directory(c.destDir).exists() && await Directory(p.dirname(c.items.first.$1)).exists();
+      // Everything was moved already, or the originals are gone.
+      whole ? c.drop() : c._note.keep();
+      return null;
+    }
+    final plan = _Plan((_, _) async => null, move: c.move)..merged.addAll(c.merged);
+    for (final (i, (_, dst)) in c.items.indexed) {
+      if (there[i] case final x?) plan.items.add((x, dst, false));
+    }
+    try {
+      return await _carry(plan, c.destDir, names: [for (final x in plan.items) x.$1.name], again: true);
+    } finally {
+      c.drop();
+    }
+  }
+
+  /// Waits until the copies before [j] are done. Paused ones let others go first.
+  Future<void> _turn(FileJob j) async {
+    bool ahead() => rules().inTurn && !j.canceled && jobs.takeWhile((x) => x != j).any((x) => !x.paused);
+    while (ahead()) {
+      if (!j.waiting) {
+        j.waiting = true;
+        j._ping();
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 150));
+    }
+    j.waiting = false;
+  }
+
+  /// Does what was planned. With [again] it goes on with a copy that was cut off.
+  Future<OpResult> _carry(_Plan plan, String destDir, {required List<String> names, bool fresh = false, bool again = false, FileJob? job}) async {
+    final move = plan.move;
+    _CopyNote? note;
 
     // What's replaced goes to the trash, so the operation can be undone.
     final replaced = <String, TrashRecord>{};
@@ -605,7 +660,7 @@ class FileOps extends ChangeNotifier {
         if (replace) replaced[dst] = await trash.trash(dst);
       }
 
-      if (move) {
+      if (move && !again) {
         if (plan.items.length > 1 && plan.items.every((x) => !x.$3 && !HiddenFolders.covers(x.$1.path)) && !HiddenFolders.covers(destDir)) {
           final (ok, problem) = await renameMany([for (final (src, dst, _) in plan.items) (src.path, dst)]);
           for (final (i, (src, dst, _)) in plan.items.indexed) {
@@ -635,17 +690,27 @@ class FileOps extends ChangeNotifier {
         toCopy.addAll([for (final (s, d, _) in plan.items) (s, d)]);
       }
       if (toCopy.isNotEmpty) {
-        j = job ?? FileJob(_title(items.map((e) => e.name).toList(), move), move: move);
+        j = job ?? FileJob(_title(names, move), move: move);
         jobs.add(j);
         notifyListeners();
+        await _turn(j);
         final hidden = toCopy.any((e) => HiddenFolders.covers(e.$1.path) || HiddenFolders.covers(e.$2));
         Future<void> ready(int bytes) async {
           j!.total = bytes;
           final free = await Sys.freeSpace(destDir);
           if (free > 0 && bytes > free) throw FileOpError('There isn’t enough room: this needs ${fileSize(bytes)}, and ${fileSize(free)} is free.');
-          if (move) return;
-          for (final (_, dst, rep) in plan.items) {
-            await clear(dst, rep);
+          if (!move) {
+            for (final (_, dst, rep) in plan.items) {
+              await clear(dst, rep);
+            }
+          }
+          if (notesDir case final dir? when !fresh && !hidden && rules().goOn) {
+            note = _CopyNote.write(dir, {
+              'dest': destDir,
+              'move': move,
+              'items': [for (final (src, dst) in toCopy) [src.path, dst]],
+              'merged': [for (final (src, dst) in plan.merged) [src, dst]],
+            });
           }
         }
 
@@ -654,7 +719,7 @@ class FileOps extends ChangeNotifier {
           await ready((await HiddenFolders.size([for (final (x, _) in toCopy) x.path])).$1);
           run = await _copyHidden(j, toCopy);
         } else {
-          run = await _runCopy(j, toCopy, destDir, ready);
+          run = await _runCopy(j, toCopy, destDir, ready, again: again);
         }
         canceled = j.canceled;
         failed = run.failed.length;
@@ -682,6 +747,7 @@ class FileOps extends ChangeNotifier {
     } catch (e) {
       trouble = e;
     } finally {
+      note?.close();
       if (j != null) {
         j.finished = true;
         j.notifyListeners();
@@ -747,14 +813,16 @@ class FileOps extends ChangeNotifier {
   }
 
   /// The copy itself. [ready] is told how many bytes it takes before anything is written.
-  Future<CopyRun> _runCopy(FileJob j, List<(FsItem, String)> items, String destDir, Future<void> Function(int bytes) ready) async {
+  Future<CopyRun> _runCopy(FileJob j, List<(FsItem, String)> items, String destDir, Future<void> Function(int bytes) ready, {bool again = false}) async {
     // One more, for what the isolate in charge copies itself.
     final ctl = CopyControl(copyWorkers(items.first.$1.path, destDir) + 1);
     if (j.paused) ctl.paused = true;
     if (j.canceled) ctl.stop();
     j._copy = ctl;
+    ctl.limit = rules().limit;
     var name = '';
     final clock = Timer.periodic(const Duration(milliseconds: 80), (_) {
+      ctl.limit = rules().limit;
       if (!j.paused) j.tick(ctl.done, name);
     });
     CopyRun? run;
@@ -768,6 +836,8 @@ class FileOps extends ChangeNotifier {
         },
         trouble: (path, why) async => (await (onTrouble?.call(path, why) ?? Future.value(TroubleChoice.stop))).name,
         onName: (n) => name = n,
+        verify: rules().check,
+        again: again,
       );
       if (run.error != null) j.error = run.error;
       j.tick(ctl.done, name);

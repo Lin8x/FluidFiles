@@ -10,3 +10,8 @@ Categories=Utility;Core;FileTools;FileManager;Network;
 MimeType=inode/directory;
 Keywords=files;folders;file manager;transfer;send;backup;phone;migrate;
 StartupWMClass=fluidtransfer
+Actions=quick-search;
+
+[Desktop Action quick-search]
+Name=Quick search
+Exec=fluidtransfer --quick-search

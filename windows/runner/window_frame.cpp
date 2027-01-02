@@ -12,6 +12,17 @@ namespace {
 using flutter::EncodableMap;
 using flutter::EncodableValue;
 
+// Alt+Space from any program: quick search.
+constexpr int kHotKey = 1;
+
+bool IsOn(const EncodableValue* args) {
+  const auto* map = args == nullptr ? nullptr : std::get_if<EncodableMap>(args);
+  if (map == nullptr) return false;
+  const auto it = map->find(EncodableValue("on"));
+  const auto* on = it == map->end() ? nullptr : std::get_if<bool>(&it->second);
+  return on != nullptr && *on;
+}
+
 bool WantsSystem(const EncodableValue* args) {
   const auto* map = args == nullptr ? nullptr : std::get_if<EncodableMap>(args);
   if (map == nullptr) return false;
@@ -38,6 +49,11 @@ WindowFrame::WindowFrame(flutter::BinaryMessenger* messenger, HWND window, HWND 
           SetOwn(!WantsSystem(call.arguments()));
           Tell();
           result->Success(EncodableValue(false));
+        } else if (method == "hotkey") {
+          UnregisterHotKey(window_, kHotKey);
+          result->Success(EncodableValue(
+              !IsOn(call.arguments()) ||
+              RegisterHotKey(window_, kHotKey, MOD_ALT | MOD_NOREPEAT, VK_SPACE) != 0));
         } else if (method == "move") {
           Move();
           result->Success();
@@ -58,6 +74,7 @@ WindowFrame::WindowFrame(flutter::BinaryMessenger* messenger, HWND window, HWND 
 }
 
 WindowFrame::~WindowFrame() {
+  UnregisterHotKey(window_, kHotKey);
   RemoveWindowSubclass(view_, ViewProc, 1);
 }
 
@@ -147,6 +164,13 @@ std::optional<LRESULT> WindowFrame::HandleMessage(UINT message, WPARAM wparam, L
       info->ptMinTrackSize = {MulDiv(320, dpi, 96), MulDiv(240, dpi, 96)};
       return std::nullopt;
     }
+    case WM_HOTKEY:
+      if (wparam != kHotKey) return std::nullopt;
+      if (IsIconic(window_)) ShowWindow(window_, SW_RESTORE);
+      SetForegroundWindow(window_);
+      SetFocus(view_);
+      channel_->InvokeMethod("hotkey", nullptr);
+      return 0;
     case WM_SIZE:
       if (wparam != SIZE_MINIMIZED) Tell();
       return std::nullopt;

@@ -15,6 +15,7 @@ import 'files/apps.dart';
 import 'files/clipboard.dart';
 import 'files/drives.dart';
 import 'files/hidden.dart';
+import 'files/quick_key.dart';
 import 'ui/window.dart';
 
 Future<void> main([List<String> args = const []]) async {
@@ -25,7 +26,8 @@ Future<void> main([List<String> args = const []]) async {
     final state = p.join((await getApplicationSupportDirectory()).path, 'state');
     final door = Platform.isLinux || Platform.isWindows ? Handover(state) : null;
     // FluidFiles is open already: the folder shows there.
-    if (asked.isNotEmpty && door != null && await door.give(asked)) exit(0);
+    final search = args.contains('--quick-search');
+    if ((asked.isNotEmpty || search) && door != null && await door.give(asked, search: search, pass: Platform.environment['XDG_ACTIVATION_TOKEN'])) exit(0);
     androidStorage = await Sys.storageRoot() ?? androidStorage;
     await engine.init();
     shellChannel.setMethodCallHandler((call) async {
@@ -42,11 +44,18 @@ Future<void> main([List<String> args = const []]) async {
     if (Platform.isMacOS) asked.addAll(await shellChannel.invokeListMethod<String>('opened').catchError((_) => null) ?? const []);
     if (asked.isNotEmpty) openFromOutside(asked);
     unawaited(
-      door?.listen((paths) {
-        openFromOutside(paths);
-        unawaited(FileClipboard.instance.raise());
+      door?.listen((paths, search, pass) {
+        if (paths.isNotEmpty) openFromOutside(paths);
+        unawaited(FileClipboard.instance.raise(pass));
+        if (search) quickSearch();
       }),
     );
+    if (search) quickSearch();
+    QuickKey.pressed = (pass) {
+      if (pass != null) unawaited(FileClipboard.instance.raise(pass));
+      quickSearch();
+    };
+    if (engine.settings.fm['quickKey'] == true) unawaited(QuickKey.set(true));
     unawaited(startUpdates());
   }, (e, st) => debugPrint('FluidFiles: $e'));
 }

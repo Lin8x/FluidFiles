@@ -52,6 +52,8 @@ class _PaletteState extends State<_Palette> {
     super.dispose();
   }
 
+  List<String> get _last => [...?(widget.ctl.prefs['searched'] as List?)?.cast<String>()];
+
   void _typed(String q) {
     _search?.cancel();
     _soon?.cancel();
@@ -93,8 +95,12 @@ class _PaletteState extends State<_Palette> {
   }
 
   void _run(int i) {
-    final cmds = _hits;
+    final cmds = _hits, q = _t.text.trim();
     if (i >= cmds.length + _files.length) return;
+    if (q.isNotEmpty) {
+      widget.ctl.prefs['searched'] = [q, ..._last.where((x) => x != q)].take(5).toList();
+      widget.ctl.onPrefs?.call();
+    }
     Navigator.of(context).pop();
     if (i < cmds.length) return cmds[i].run();
     final f = _files[i - cmds.length];
@@ -148,7 +154,24 @@ class _PaletteState extends State<_Palette> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          FmField(_t, hint: 'Type a command, a place or a file name', label: 'Command or file', autofocus: true, onChanged: _typed, onSubmitted: (_) => _run(math.min(_at, math.max(0, n - 1)))),
+          FmField(_t, hint: 'Find a file, folder or command, or type a sum', label: 'Command or file', autofocus: true, onChanged: _typed, onSubmitted: (_) => _run(math.min(_at, math.max(0, n - 1)))),
+          if (_t.text.isEmpty && _last.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Text('Last searches', style: TextStyle(fontSize: 13, color: c.mut)),
+                  for (final q in _last)
+                    FmBtn(q, onTap: () {
+                      _t.text = q;
+                      _typed(q);
+                    }),
+                ],
+              ),
+            ),
           const SizedBox(height: 8),
           for (final (i, e) in cmds.indexed) row(i, Icon(e.icon, size: 20, color: c.mut), e.label, e.keys),
           for (final (i, f) in _files.indexed) row(cmds.length + i, FileIcon(f, size: 17), f.name, shortPlace(p.dirname(f.path), widget.ctl.home)),

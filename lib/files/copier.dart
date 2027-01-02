@@ -13,6 +13,7 @@ typedef CopyRun = ({Set<int> done, List<String> failed, String? error});
 /// Copies [items] on background isolates, several small files at once.
 ///
 /// [ready] gets the bytes it takes before anything is written, and says whether to go on.
+/// With [again], files that are whole already are left as they are.
 /// [trouble] is asked about each file that can't be copied: retry, skip, skipAll or stop.
 Future<CopyRun> copyTree(
   List<CopyItem> items,
@@ -21,6 +22,7 @@ Future<CopyRun> copyTree(
   required Future<String> Function(String path, String message) trouble,
   void Function(String name)? onName,
   bool verify = false,
+  bool again = false,
 }) async {
   final rx = ReceivePort(), end = Completer<void>();
   final whole = <int>{}, failed = <String>[];
@@ -65,7 +67,7 @@ Future<CopyRun> copyTree(
     }
   });
   try {
-    await Isolate.spawn(_main, (rx.sendPort, items, ctl.address, ctl.slots, verify), onExit: rx.sendPort);
+    await Isolate.spawn(_main, (rx.sendPort, items, ctl.address, ctl.slots, verify, again), onExit: rx.sendPort);
     await end.future;
   } finally {
     rx.close();
@@ -138,8 +140,8 @@ void _scan(String src, String dst, int item, List<_Work> out) {
 
 const _batchFiles = 64, _batchBytes = 16 << 20;
 
-Future<void> _main((SendPort, List<CopyItem>, int, int, bool) a) async {
-  final (reply, items, address, slots, verify) = a;
+Future<void> _main((SendPort, List<CopyItem>, int, int, bool, bool) a) async {
+  final (reply, items, address, slots, verify, again) = a;
   final ctl = CopyControl.at(address, slots), mine = slots - 1;
   final rx = ReceivePort(), heard = StreamIterator(rx);
   reply.send(rx.sendPort);
@@ -194,6 +196,7 @@ Future<void> _main((SendPort, List<CopyItem>, int, int, bool) a) async {
         Directory(w.dst).createSync(recursive: true);
         (dirs[w.item] ??= []).add(w);
       case 'link':
+        if (again && FileSystemEntity.isLinkSync(w.dst)) return true;
         Link(w.dst).createSync(Link(w.src).targetSync());
       case 'bad':
         // Fails again with the reason, unless it can be read by now.
@@ -205,7 +208,7 @@ Future<void> _main((SendPort, List<CopyItem>, int, int, bool) a) async {
           if (!one(x)) return false;
         }
       default:
-        return copyOne(w.src, w.dst, ctl, mine, verify: verify);
+        return copyOne(w.src, w.dst, ctl, mine, verify: verify, again: again);
     }
     return true;
   }
@@ -239,7 +242,7 @@ Future<void> _main((SendPort, List<CopyItem>, int, int, bool) a) async {
   }
 
   final files = work.where((w) => w.kind == 'file').length;
-  final pool = files < 24 ? null : await _Pool.start(ctl, slots - 1, verify);
+  final pool = files < 24 ? null : await _Pool.start(ctl, slots - 1, verify, again);
   var batch = <_Work>[], bytes = 0;
   final bad = <(_Work, String)>[];
   Future<void> flush() async {
@@ -298,7 +301,7 @@ class _Pool {
   var _n = 0;
   Completer<void>? _wake;
 
-  static Future<_Pool> start(CopyControl ctl, int n, bool verify) async {
+  static Future<_Pool> start(CopyControl ctl, int n, bool verify, bool again) async {
     final pool = _Pool(), up = Completer<void>();
     pool._rx.listen((m) {
       switch (m) {
@@ -314,7 +317,7 @@ class _Pool {
       pool._wake = null;
     });
     for (var i = 0; i < n; i++) {
-      await Isolate.spawn(_copies, (pool._rx.sendPort, ctl.address, ctl.slots, i, verify));
+      await Isolate.spawn(_copies, (pool._rx.sendPort, ctl.address, ctl.slots, i, verify, again));
     }
     await up.future;
     return pool;
@@ -345,8 +348,8 @@ class _Pool {
   }
 }
 
-void _copies((SendPort, int, int, int, bool) a) {
-  final (reply, address, slots, slot, verify) = a;
+void _copies((SendPort, int, int, int, bool, bool) a) {
+  final (reply, address, slots, slot, verify, again) = a;
   final ctl = CopyControl.at(address, slots), rx = ReceivePort();
   reply.send(rx.sendPort);
   rx.listen((m) {
@@ -355,7 +358,7 @@ void _copies((SendPort, int, int, int, bool) a) {
     final wrong = <int, String>{};
     for (final (i, (src, dst)) in files.indexed) {
       try {
-        if (!copyOne(src, dst, ctl, slot, verify: verify)) wrong[i] = 'Stopped';
+        if (!copyOne(src, dst, ctl, slot, verify: verify, again: again)) wrong[i] = 'Stopped';
       } catch (e) {
         wrong[i] = whyNot(e);
       }

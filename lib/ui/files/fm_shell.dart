@@ -171,7 +171,10 @@ class FileManagerState extends State<FileManager> implements FmHost, SidebarHost
       cloud.touched(dirs.isEmpty ? [for (final a in cloud.accounts) a.root] : dirs);
     }, notes: notes);
     c = ctl = FmController(ops: ops, prefs: engine.settings.fm, onPrefs: () => unawaited(engine.store.saveSettings()), dirs: widget.dirs, home: widget.home, start: widget.start == null ? null : Loc.dir(widget.start!));
-    ops.onTrouble = _askTrouble;
+    ops
+      ..onTrouble = _askTrouble
+      ..rules = (() => CopyRules.of(engine.settings.fm))
+      ..notesDir = p.join(engine.store.dir.path, 'copies');
     ctl.onBusy = (path) async => mounted && await showInUse(context, path);
     ctl
       ..asker = _askConflict
@@ -182,6 +185,7 @@ class FileManagerState extends State<FileManager> implements FmHost, SidebarHost
       ..opensAsFolder = opensLikeFolder
       ..drivesRefresher = drives.refresh
       ..deleteAsker = deleteNow
+      ..trashAsker = ((l) => _confirm('Move to the Trash?', l.length == 1 ? '“${p.basename(l.first)}” goes to the Trash. You can put it back from there.' : '${l.length} items go to the Trash. You can put them back from there.', 'Move to Trash', danger: false))
       ..init();
     HiddenFolders.changed.addListener(_hiddenChanged);
     _resumed = AppLifecycleListener(onResume: _hiddenChanged);
@@ -189,7 +193,7 @@ class FileManagerState extends State<FileManager> implements FmHost, SidebarHost
       ..onNew = _newDrive
       ..addListener(_onDrives);
     drives.pins.addAll([for (final j in engine.settings.drives) ?DrivePin.fromJson(j)]);
-    unawaited(drives.start(auto: engine.settings.driveAuto).catchError((_) {}));
+    unawaited(drives.start(auto: engine.settings.driveAuto).catchError((_) {}).whenComplete(_goOn));
     finder.watchNetwork(engine.settings.netAuto);
     places.addAll([for (final j in engine.settings.places) ?NetPlace.fromJson(j)]);
     if (engine.settings.netReconnect) {
@@ -573,6 +577,7 @@ class FileManagerState extends State<FileManager> implements FmHost, SidebarHost
 
   void _newDrive(Drive d) {
     if (!mounted) return;
+    if (d.mounted) unawaited(_goOn());
     if (engine.settings.driveOpen && d.mounted) {
       ctl.newTab(Loc.dir(d.path));
     } else {
@@ -817,7 +822,11 @@ class FileManagerState extends State<FileManager> implements FmHost, SidebarHost
   }
 
   /// Every command and place, to find by typing.
+  bool _finding = false;
+
   void palette() {
+    if (_finding || !mounted) return;
+    _finding = true;
     final files = ctl.pane.loc.hasFiles;
     void to(Loc l) => ctl.go(l);
     unawaited(
@@ -833,12 +842,25 @@ class FileManagerState extends State<FileManager> implements FmHost, SidebarHost
         for (final l in const [Loc.recent(), Loc.trash(), Loc.app('pc'), Loc.app('network'), Loc.app('activity')]) PaletteEntry('Go to ${ctl.locName(l)}', locIcon(l), () => to(l)),
         if (engine.settings.feature('send')) PaletteEntry('Go to Nearby', Icons.cell_tower_rounded, () => to(const Loc.app('nearby'))),
         if (_cloudPage) PaletteEntry('Go to Cloud and backup', Icons.cloud_rounded, openCloud),
-      ]),
+      ]).whenComplete(() => _finding = false),
     );
   }
 
   Future<void> emptyTrash() async {
     if (await _confirm('Empty the Trash?', 'Everything in the Trash is deleted for good. This can’t be undone.', 'Empty Trash')) await ctl.emptyTrash();
+  }
+
+  /// Goes on with copies that were cut off when FluidFiles or the device stopped.
+  Future<void> _goOn() async {
+    if (!mounted || !CopyRules.of(engine.settings.fm).goOn) return;
+    for (final c in ops.cutOff()) {
+      final n = c.items.length, what = n == 1 ? '“${p.basename(c.items.first.$1)}”' : '$n items';
+      unawaited(ctl.guard(() async {
+        final r = await ops.goOn(c);
+        if (r == null || r.canceled || r.failed > 0) return;
+        ctl.say('${c.move ? 'Moved' : 'Copied'} $what to ${ctl.locName(Loc.dir(c.destDir))}, which was cut off before');
+      }));
+    }
   }
 
   Future<bool> _confirm(String title, String text, String action, {bool danger = true}) async =>

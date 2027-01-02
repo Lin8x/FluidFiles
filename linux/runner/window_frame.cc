@@ -5,6 +5,7 @@
 #include <cstring>
 
 #include "file_drag.h"
+#include "hotkey.h"
 
 namespace {
 
@@ -72,6 +73,19 @@ void move() {
   gdk_event_free(release);
 }
 
+void on_hotkey() {
+  gtk_window_present_with_time(g_window, gtk_get_current_event_time());
+  if (g_channel != nullptr) {
+    fl_method_channel_invoke_method(g_channel, "hotkey", nullptr, nullptr, nullptr, nullptr);
+  }
+}
+
+bool is_on(FlValue* args) {
+  if (args == nullptr || fl_value_get_type(args) != FL_VALUE_TYPE_MAP) return false;
+  FlValue* on = fl_value_lookup_string(args, "on");
+  return on != nullptr && fl_value_get_type(on) == FL_VALUE_TYPE_BOOL && fl_value_get_bool(on);
+}
+
 bool wants_system(FlValue* args) {
   if (args == nullptr || fl_value_get_type(args) != FL_VALUE_TYPE_MAP) return false;
   FlValue* frame = fl_value_lookup_string(args, "frame");
@@ -89,6 +103,8 @@ void on_call(FlMethodChannel* channel, FlMethodCall* call, gpointer data) {
     const bool system = wants_system(fl_method_call_get_args(call));
     remember(system);
     result = fl_value_new_bool(system == g_own);
+  } else if (strcmp(method, "hotkey") == 0) {
+    result = fl_value_new_bool(hotkey_set(is_on(fl_method_call_get_args(call)), on_hotkey));
   } else if (strcmp(method, "move") == 0) {
     move();
   } else if (strcmp(method, "minimize") == 0) {

@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:fluidtransfer/files/item.dart';
@@ -55,6 +56,62 @@ void main() {
     expect(read(p.join(b, 'Trip', 'day1', 'photo.jpg')), 'jpg');
     expect(File(p.join(b, 'notes.txt')).lastModifiedSync(), old);
     expect(exists(p.join(a, 'notes.txt')), isTrue, reason: 'a copy leaves the original');
+  });
+
+  test('a copy that was cut off goes on, without doing the whole files again', () async {
+    final dir = ops.notesDir = p.join(tmp.path, 'copies');
+    for (final n in ['one', 'two', 'three']) {
+      await write(p.join(a, 'Trip', '$n.txt'), n);
+    }
+    // As the app leaves it when it's killed: one file whole, one halfway, one not begun.
+    await ops.transfer([p.join(a, 'Trip', 'one.txt')], p.join(b), move: false, ask: never);
+    await Directory(p.join(b, 'Trip')).create();
+    final whole = await File(p.join(b, 'one.txt')).rename(p.join(b, 'Trip', 'one.txt'));
+    await write(p.join(b, 'Trip', 'two.txt.ftpart'), 't');
+    await write(p.join(dir, '1-1.json'), jsonEncode({'dest': b, 'move': true, 'items': [[p.join(a, 'Trip'), p.join(b, 'Trip')]], 'merged': []}));
+    final before = whole.statSync().changed;
+    final left = ops.cutOff();
+    expect(left, hasLength(1));
+    expect(ops.cutOff(), isEmpty, reason: 'it’s being looked after');
+    final r = await ops.goOn(left.single);
+    expect(r!.created.map(p.basename), ['Trip']);
+    expect(whole.statSync().changed, before, reason: 'not copied again');
+    expect(read(p.join(b, 'Trip', 'two.txt')), 'two');
+    expect(read(p.join(b, 'Trip', 'three.txt')), 'three');
+    expect(exists(p.join(b, 'Trip', 'two.txt.ftpart')), isFalse);
+    expect(exists(p.join(a, 'Trip')), isFalse, reason: 'it was a move');
+    expect(Directory(dir).listSync(), isEmpty);
+  });
+
+  test('a cut off copy whose drive is away is kept for later', () async {
+    final dir = ops.notesDir = p.join(tmp.path, 'copies');
+    await write(p.join(a, 'x.txt'), 'x');
+    await write(p.join(dir, '1-1.json'), jsonEncode({'dest': p.join(tmp.path, 'usb'), 'move': false, 'items': [[p.join(a, 'x.txt'), p.join(tmp.path, 'usb', 'x.txt')]], 'merged': []}));
+    expect(await ops.goOn(ops.cutOff().single), isNull);
+    await Directory(p.join(tmp.path, 'usb')).create();
+    expect((await ops.goOn(ops.cutOff().single))!.created, hasLength(1));
+    expect(Directory(dir).listSync(), isEmpty);
+  });
+
+  test('copies one after another, checked and with a speed limit', () async {
+    ops.rules = () => const CopyRules(check: true, limit: 4 << 20, inTurn: true);
+    for (final n in ['1', '2']) {
+      await File(p.join(a, n)).writeAsBytes(List.filled(2 << 20, 7));
+    }
+    var most = 0, waited = false;
+    ops.addListener(() {
+      final going = ops.jobs.where((j) => !j.waiting && j.total > 0).length;
+      if (going > most) most = going;
+      for (final j in ops.jobs) {
+        j.addListener(() => waited = waited || j.waiting);
+      }
+    });
+    final clock = Stopwatch()..start();
+    await Future.wait([for (final n in ['1', '2']) ops.transfer([p.join(a, n)], b, move: false, ask: never)]);
+    expect(waited, isTrue);
+    expect(most, lessThanOrEqualTo(1));
+    expect(clock.elapsedMilliseconds, greaterThan(600));
+    expect(File(p.join(b, '2')).lengthSync(), 2 << 20);
   });
 
   test('copying into the same folder keeps both', () async {

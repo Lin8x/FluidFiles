@@ -68,9 +68,12 @@ void main() {
     addTearDown(() => dir.delete(recursive: true));
     final got = Completer<List<String>>(), first = Handover(dir.path);
     expect(await Handover(dir.path).give(['/x']), isFalse, reason: 'nothing runs');
-    await first.listen(got.complete);
+    await first.listen((paths, search, _) {
+      expect(search, isTrue);
+      got.complete(paths);
+    });
     addTearDown(first.close);
-    expect(await Handover(dir.path).give(['/home/demo/Folder with ü']), isTrue);
+    expect(await Handover(dir.path).give(['/home/demo/Folder with ü'], search: true), isTrue);
     expect(await got.future, ['/home/demo/Folder with ü']);
     final note = File(p.join(dir.path, 'window.json')), j = jsonDecode(note.readAsStringSync()) as Map;
     if (!Platform.isWindows) expect(note.statSync().mode & 0x3f, 0);

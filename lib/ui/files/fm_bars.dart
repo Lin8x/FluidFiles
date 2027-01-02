@@ -820,12 +820,14 @@ class JobsView extends StatelessWidget {
                   const SizedBox(height: 6),
                   ClipRRect(
                     borderRadius: BorderRadius.circular(3),
-                    child: LinearProgressIndicator(value: j.total > 0 ? j.fraction : null, minHeight: 5, backgroundColor: c.line, color: c.acc),
+                    child: LinearProgressIndicator(value: j.waiting ? 0 : j.total > 0 ? j.fraction : null, minHeight: 5, backgroundColor: c.line, color: c.acc),
                   ),
                   const SizedBox(height: 4),
                   Text(
                     j.paused
                         ? 'Paused'
+                        : j.waiting
+                        ? 'Waits until the other copy is done'
                         : ['${fileSizeShort(j.done)} of ${fileSizeShort(j.total)}', if (j.speed > 0) '${fileSizeShort(j.speed.round())}/s', if (j.left case final t?) timeLeft(t) else if (j.current.isNotEmpty) j.current].join(' · '),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,

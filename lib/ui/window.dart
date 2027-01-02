@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../app.dart';
+import '../files/quick_key.dart';
 import 'files/fm_theme.dart';
 import 'layout.dart';
 
@@ -39,6 +40,7 @@ class AppWindow extends ChangeNotifier {
     if (Platform.isAndroid || Platform.isIOS) return;
     _channel.setMethodCallHandler((call) async {
       if (call.method == 'state') _take(call.arguments as Map);
+      if (call.method == 'hotkey') QuickKey.pressed?.call(null);
     });
     try {
       final m = await _channel.invokeMapMethod<String, Object?>('hello', {'frame': engine.settings.theme.winButtons == 'system' ? 'system' : 'app'});
