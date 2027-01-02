@@ -363,7 +363,8 @@ class _QuickSearchRow extends StatefulWidget {
 }
 
 class _QuickSearchRowState extends State<_QuickSearchRow> {
-  bool _busy = false, _failed = false;
+  bool _busy = false;
+  late bool _failed = engine.settings.fm['quickKey'] == true && QuickKey.keys == null;
 
   Future<void> _turn(bool on) async {
     setState(() => _busy = true);
