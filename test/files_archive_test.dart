@@ -185,4 +185,22 @@ void main() {
     expect(await f, isNull);
     expect(tmp.listSync().map((e) => p.basename(e.path)), unorderedEquals(['Trip', 'big.bin']));
   });
+
+  test('canceled at any moment, no file stays open', () async {
+    final big = File(at('big.bin'))..writeAsBytesSync(List.filled(4 << 20, 7));
+    for (var n = 0; n < 24; n++) {
+      final f = ops.compress([big.path], tmp.path, 'big', n.isEven ? 'tar.gz' : 'zip');
+      while (ops.jobs.isEmpty) {
+        await Future<void>.delayed(Duration.zero);
+      }
+      await Future<void>.delayed(Duration(milliseconds: n * 2));
+      if (ops.jobs.isNotEmpty) ops.jobs.single.cancel();
+      final made = await f;
+      if (made != null) File(made).deleteSync();
+      // Windows renames no file that's open.
+      big.renameSync(at('other.bin'));
+      File(at('other.bin')).renameSync(big.path);
+      expect(tmp.listSync().map((e) => p.basename(e.path)), unorderedEquals(['Trip', 'big.bin']));
+    }
+  });
 }

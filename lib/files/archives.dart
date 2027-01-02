@@ -334,18 +334,28 @@ class _DartReader implements _Reader {
       f.closeSync();
       if (head.length < 2 || head[0] != 0x50 || head[1] != 0x4b) throw const FormatException('not a zip');
       final s = stopIn(path);
-      return (dz.ZipDecoder().decodeStream(s, password: password), s);
+      return (_orClose(s, () => dz.ZipDecoder().decodeStream(s, password: password)), s);
     }
     final from = ext == 'tar' ? path : await _inflate(path, ext, tmp);
     final s = stopIn(from);
     if (_isTar(ext)) {
       // verify: a file that isn't a tar is refused rather than read as junk.
-      return (dz.TarDecoder().decodeStream(s, verify: true), s);
+      return (_orClose(s, () => dz.TarDecoder().decodeStream(s, verify: true)), s);
     }
     final f = dz.ArchiveFile.stream(name.substring(0, name.length - ext.length - 1), s)
       ..size = File(from).lengthSync()
       ..lastModTime = File(path).lastModifiedSync().millisecondsSinceEpoch ~/ 1000;
     return (dz.Archive()..add(f), s);
+  }
+
+  /// What [read] gives. [s] is closed when that fails, so the file isn't kept open.
+  static T _orClose<T>(dz.InputFileStream s, T Function() read) {
+    try {
+      return read();
+    } catch (_) {
+      s.closeSync();
+      rethrow;
+    }
   }
 
   /// Unpacks the compression around a tar into a temporary file, once per archive.

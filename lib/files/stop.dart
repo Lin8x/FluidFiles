@@ -61,5 +61,14 @@ class StopFile extends dz.FileHandle {
   }
 }
 
-dz.InputFileStream stopIn(String path) => dz.InputFileStream.withFileHandle(StopFile(path));
+dz.InputFileStream stopIn(String path) {
+  final f = StopFile(path);
+  try {
+    return dz.InputFileStream.withFileHandle(f); // reads its first piece at once
+  } catch (_) {
+    f.closeSync();
+    rethrow;
+  }
+}
+
 dz.OutputFileStream stopOut(String path) => dz.OutputFileStream.withFileHandle(StopFile(path, mode: dz.FileAccess.write));
