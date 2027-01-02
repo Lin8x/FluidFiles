@@ -221,7 +221,7 @@ void openFromOutside(List<String> paths, [int tries = 0]) {
 /// Opens quick search, as soon as the window is there.
 void quickSearch([int tries = 0]) {
   final w = _files.currentState;
-  if (w != null) return w.palette();
+  if (w != null) return w.palette(quick: true);
   if (tries < 100) Timer(const Duration(milliseconds: 100), () => quickSearch(tries + 1));
 }
 

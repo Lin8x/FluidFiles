@@ -827,7 +827,9 @@ class FileManagerState extends State<FileManager> implements FmHost, SidebarHost
   /// Every command and place, to find by typing.
   bool _finding = false;
 
-  void palette() {
+  /// The command palette. [quick] is the same opened from another program, where the commands
+  /// for what's selected here only show once they're typed.
+  void palette({bool quick = false}) {
     if (_finding || !mounted) return;
     _finding = true;
     final files = ctl.pane.loc.hasFiles;
@@ -845,7 +847,7 @@ class FileManagerState extends State<FileManager> implements FmHost, SidebarHost
         for (final l in const [Loc.recent(), Loc.trash(), Loc.app('pc'), Loc.app('network'), Loc.app('activity')]) PaletteEntry('Go to ${ctl.locName(l)}', locIcon(l), () => to(l)),
         if (engine.settings.feature('send')) PaletteEntry('Go to Nearby', Icons.cell_tower_rounded, () => to(const Loc.app('nearby'))),
         if (_cloudPage) PaletteEntry('Go to Cloud and backup', Icons.cloud_rounded, openCloud),
-      ]).whenComplete(() => _finding = false),
+      ], quick: quick).whenComplete(() => _finding = false),
     );
   }
 

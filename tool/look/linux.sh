@@ -42,8 +42,14 @@ pkill -f "$app"; sleep 1
 "$app" "$HOME/Documents/Lease agreement.pdf" >> look/app.log 2>&1 &
 sleep 8; id=$(xdotool search --onlyvisible --name '^FluidFiles$' | tail -1)
 shot 8-pdf-folder; xdotool key space; sleep 4; shot 9-pdf; xdotool key Escape; sleep 1
-xdotool key alt+space; sleep 2; shot 10-quick-search; xdotool key Escape; sleep 1
 timeout 10 "$app" --quick-search >> look/app.log 2>&1 || bad "a second start doesn't hand over quick search"
-sleep 2; shot 11-quick-search-again
+sleep 2; shot 10-quick-search; pkill -f "$app"; sleep 1
+# xfwm4 keeps Alt+Space for its own menu, so the keys are tried without it.
+pkill xfwm4; sleep 1
+"$app" >> look/app.log 2>&1 &
+sleep 8; id=$(xdotool search --onlyvisible --name '^FluidFiles$' | tail -1)
+before=$(import -window root rgb:- | md5sum); xdotool key alt+space; sleep 2
+xdotool type --delay 80 '12*49'; sleep 1; shot 11-quick-search-keys
+[[ "$(import -window root rgb:- | md5sum)" != "$before" ]] || bad "Alt+Space doesn't open quick search"
 pkill -f "$app"
 exit $fail
