@@ -8,6 +8,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 
 /// Archives on real files: listing, extracting, password, cancel, Undo, and unsafe entries.
+/// On a Mac, 7-Zip writes an accent as a sign of its own after the letter.
+String whole(String s) => s.replaceAll('E\u0301', 'É').replaceAll('e\u0301', 'é').replaceAll('u\u0308', 'ü');
+
 void main() {
   late Directory tmp;
   late FileOps ops;
@@ -63,7 +66,7 @@ void main() {
       expect(p.basename(out!), 'Trip.$f');
       final l = await listArchive(out);
       expect(l.children('').map((e) => e.name), ['Trip']);
-      expect(l.children('Trip').map((e) => e.name), containsAll(['notes.txt', 'run.sh', 'Édité']));
+      expect(l.children('Trip').map((e) => whole(e.name)), containsAll(['notes.txt', 'run.sh', 'Édité']));
       final dir = await ops.extractAll(out);
       expect(p.basename(dir!), 'Trip (2)', reason: 'Trip is still there; one folder, not Trip/Trip');
       expect(File(p.join(dir, 'notes.txt')).readAsStringSync(), 'hello');
@@ -114,7 +117,7 @@ void main() {
       final a = (await ops.compress([src], tmp.path, 'x', f))!;
       await File(at('new.txt')).writeAsString('new');
       expect(await ops.changeArchive(a, add: [at('new.txt')], inner: 'Trip', remove: {'Trip/notes.txt'}), isTrue);
-      Set<String> files(ArcListing l) => {for (final e in l.entries) if (!e.isDir) e.path};
+      Set<String> files(ArcListing l) => {for (final e in l.entries) if (!e.isDir) whole(e.path)};
       expect(files(await listArchive(a)), {'Trip/Édité/ü.txt', 'Trip/run.sh', 'Trip/new.txt'});
       expect(Directory(tmp.path).listSync().where((x) => p.basename(x.path).startsWith('.fluidfiles')), isEmpty);
       await ops.undo();
