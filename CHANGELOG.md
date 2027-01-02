@@ -20,6 +20,7 @@ downloads are on each [release page](https://github.com/Lin8x/FluidFiles/release
   to close.
 - **Settings › Copying:** check every copy, a speed limit, one copy after another, and asking before the Trash.
   A copy that was cut off goes on where it stopped when you open FluidFiles again.
+- **Mac:** shortcuts are written the Mac way (⇧⌘N), and ⌘⌫ moves to the Trash as in Finder.
 - **Workspaces** open a set of tabs together, tabs can sit at the side, and a list of names makes many folders at once.
 
 ## 0.7.0 (2027-01-01)

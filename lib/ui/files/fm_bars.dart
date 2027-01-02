@@ -14,6 +14,7 @@ import 'fm_shelf.dart';
 import 'fm_theme.dart';
 import 'fm_views.dart' show FmFocus;
 import 'fm_widgets.dart';
+import 'fm_keys.dart';
 
 IconData locIcon(Loc l) => switch (l.kind) {
   'recent' => Icons.schedule_rounded,
@@ -57,15 +58,15 @@ class _TabStripState extends State<TabStrip> {
   void _menu(int i, Offset at) {
     final ctl = widget.ctl;
     showFmMenu(context, at, [
-      MenuSpec('New tab', icon: Icons.add_rounded, shortcut: 'Ctrl+T', onTap: () => ctl.newTab()),
+      MenuSpec('New tab', icon: Icons.add_rounded, shortcut: shownKeys('Ctrl+T'), onTap: () => ctl.newTab()),
       MenuSpec(ctl.tabs[i].pinned ? 'Unpin tab' : 'Pin tab', icon: Icons.push_pin_outlined, onTap: () => ctl.togglePinned(i)),
       MenuSpec('Duplicate tab', icon: Icons.content_copy_rounded, onTap: () => ctl.newTab(ctl.tabs[i].pane.loc)),
       const MenuSpec.divider(),
-      MenuSpec('Close tab', icon: Icons.close_rounded, shortcut: 'Ctrl+W', onTap: ctl.tabs.length > 1 ? () => ctl.closeTab(i) : null),
+      MenuSpec('Close tab', icon: Icons.close_rounded, shortcut: shownKeys('Ctrl+W'), onTap: ctl.tabs.length > 1 ? () => ctl.closeTab(i) : null),
       MenuSpec('Close other tabs', onTap: ctl.tabs.length > 1 ? () => ctl.closeOtherTabs(i) : null),
       MenuSpec('Close tabs to the left', onTap: i > 0 ? () => ctl.closeTabs((x) => x < i) : null),
       MenuSpec('Close tabs to the right', onTap: i < ctl.tabs.length - 1 ? () => ctl.closeTabs((x) => x > i) : null),
-      MenuSpec('Reopen closed tab', icon: Icons.restore_rounded, shortcut: 'Ctrl+Shift+T', onTap: ctl.canReopenTab ? ctl.reopenTab : null),
+      MenuSpec('Reopen closed tab', icon: Icons.restore_rounded, shortcut: shownKeys('Ctrl+Shift+T'), onTap: ctl.canReopenTab ? ctl.reopenTab : null),
       const MenuSpec.divider(),
       if (!context.fit.compact) MenuSpec('Tabs at the side', checked: ctl.sideTabs, onTap: ctl.toggleSideTabs),
       MenuSpec('Workspaces…', icon: Icons.workspaces_outline, onTap: () => showSpaces(context, ctl)),
@@ -117,7 +118,7 @@ class _TabStripState extends State<TabStrip> {
           key: const PageStorageKey('fm-tabs'),
           children: [
             for (final (i, t) in ctl.tabs.indexed) Padding(padding: const EdgeInsets.only(bottom: 3), child: SizedBox(height: context.tall(38), child: _tab(i, t, 182))),
-            Align(alignment: Alignment.centerLeft, child: TbButton(icon: Icons.add_rounded, tooltip: 'New tab (Ctrl+T)', onTap: () => ctl.newTab())),
+            Align(alignment: Alignment.centerLeft, child: TbButton(icon: Icons.add_rounded, tooltip: 'New tab (${shownKeys('Ctrl+T')})', onTap: () => ctl.newTab())),
           ],
         ),
       );
@@ -148,7 +149,7 @@ class _TabStripState extends State<TabStrip> {
                 SizedBox(
                   width: plus,
                   child: Tooltip(
-                    message: 'New tab (Ctrl+T)',
+                    message: 'New tab (${shownKeys('Ctrl+T')})',
                     child: InkWell(
                       onTap: () => ctl.newTab(),
                       customBorder: const StadiumBorder(),
@@ -574,7 +575,7 @@ class _SearchBoxState extends State<SearchBox> {
       _for = pn;
       _t.text = pn.query;
     }
-    if (!widget.open) return TbGroup([TbButton(icon: Icons.search_rounded, tooltip: 'Search (Ctrl+F)', onTap: pn.loc.hasFiles ? widget.focus.requestFocus : null)]);
+    if (!widget.open) return TbGroup([TbButton(icon: Icons.search_rounded, tooltip: 'Search (${shownKeys('Ctrl+F')})', onTap: pn.loc.hasFiles ? widget.focus.requestFocus : null)]);
     return Container(
       width: widget.width,
       height: fit.compact ? context.tall(44) : groupHeight(context),

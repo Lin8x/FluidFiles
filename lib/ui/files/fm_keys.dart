@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/services.dart';
 
 /// Something the file manager can do, with its usual shortcut. Shortcuts can be changed in
@@ -103,13 +105,34 @@ String? comboOf(LogicalKeyboardKey k) {
   return [if (h.isControlPressed || h.isMetaPressed) 'Ctrl', if (h.isAltPressed) 'Alt', if (h.isShiftPressed) 'Shift', name].join('+');
 }
 
+/// What's different on a Mac, as in Finder: its keyboards have no Delete key of their own.
+const _onMac = {'delete': 'Ctrl+Backspace', 'deleteNow': 'Ctrl+Alt+Backspace', 'up': 'Ctrl+Up'};
+
+String _usual(FmCommand c) => Platform.isMacOS ? _onMac[c.id] ?? c.keys : c.keys;
+
 /// The shortcut of a command, with the person's own changes ('' when it was taken away).
-String keysFor(String id, Map<String, String> changed) => changed[id] ?? fmCommands.firstWhere((c) => c.id == id).keys;
+String keysFor(String id, Map<String, String> changed) => changed[id] ?? _usual(fmCommands.firstWhere((c) => c.id == id));
+
+/// A combination as this system writes it: "Ctrl+Shift+N", or "⇧⌘N" on a Mac.
+String shownKeys(String combo) => Platform.isMacOS ? macKeys(combo) : combo;
+
+String macKeys(String combo) {
+  if (combo.isEmpty) return combo;
+  final l = combo.split('+'), key = l.removeLast();
+  const signs = {'Backspace': '⌫', 'Delete': '⌦', 'Enter': '↩', 'Left': '←', 'Right': '→', 'Up': '↑', 'Down': '↓', 'Tab': '⇥'};
+  return [if (l.contains('Alt')) '⌥', if (l.contains('Shift')) '⇧', if (l.contains('Ctrl')) '⌘', signs[key] ?? key].join();
+}
 
 /// The command for a combination, or null.
 FmCommand? commandFor(String combo, Map<String, String> changed) {
   for (final c in fmCommands) {
-    if ((changed[c.id] ?? c.keys) == combo) return c;
+    if ((changed[c.id] ?? _usual(c)) == combo) return c;
+  }
+  if (Platform.isMacOS) {
+    // A full keyboard has the keys of the other systems too.
+    for (final c in fmCommands) {
+      if (!changed.containsKey(c.id) && c.keys == combo) return c;
+    }
   }
   return null;
 }

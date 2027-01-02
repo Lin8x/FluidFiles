@@ -1,3 +1,6 @@
+// C++/WinRT still looks for these in C++17.
+#define _SILENCE_EXPERIMENTAL_COROUTINE_DEPRECATION_WARNINGS
+
 #include "pdf_pages.h"
 
 #include <winrt/Windows.Data.Pdf.h>

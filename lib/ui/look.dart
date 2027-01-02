@@ -749,7 +749,7 @@ class _KeyRow extends StatelessWidget {
       // A combination does one thing: whatever had it before loses it.
       final had = combo.isEmpty ? null : commandFor(combo, t.keys);
       if (had != null && had.id != c.id) next[had.id] = '';
-      combo == c.keys ? next.remove(c.id) : next[c.id] = combo;
+      combo == keysFor(c.id, const {}) ? next.remove(c.id) : next[c.id] = combo;
       t.keys = next;
     });
   }
@@ -771,7 +771,7 @@ class _KeyRow extends StatelessWidget {
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
               decoration: BoxDecoration(color: pal.s2, borderRadius: BorderRadius.circular(6)),
-              child: Text(keys.isEmpty ? 'None' : keys, style: TextStyle(fontSize: 13, color: keys.isEmpty ? pal.mut : pal.ink)),
+              child: Text(keys.isEmpty ? 'None' : shownKeys(keys), style: TextStyle(fontSize: 13, color: keys.isEmpty ? pal.mut : pal.ink)),
             ),
           ],
         ),
@@ -819,19 +819,19 @@ class _PressKeysState extends State<_PressKeys> {
             padding: const EdgeInsets.all(16),
             alignment: Alignment.center,
             decoration: BoxDecoration(color: fm.s1, borderRadius: BorderRadius.circular(8)),
-            child: Text(x ?? 'Press the keys', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: x == null ? fm.mut : fm.ink)),
+            child: Text(x == null ? 'Press the keys' : shownKeys(x), style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: x == null ? fm.mut : fm.ink)),
           ),
           const SizedBox(height: 8),
           Text(
             bad
-                ? 'The file list needs that one. Try it with Ctrl or Alt.'
+                ? 'The file list needs that one. Try it with ${Platform.isMacOS ? '⌘ or ⌥' : 'Ctrl or Alt'}.'
                 : had != null && had.id != widget.c.id
                 ? '“${had.label}” uses it now and will lose it.'
-                : 'Its usual shortcut is ${widget.c.keys}.',
+                : 'Its usual shortcut is ${shownKeys(keysFor(widget.c.id, const {}))}.',
             style: TextStyle(fontSize: 14, color: bad ? fm.err : fm.mut),
           ),
           FmButtons(
-            lead: Wrap(spacing: 8, runSpacing: 8, children: [FmBtn('None', onTap: () => Navigator.of(context).pop('')), FmBtn('Reset', onTap: () => Navigator.of(context).pop(widget.c.keys))]),
+            lead: Wrap(spacing: 8, runSpacing: 8, children: [FmBtn('None', onTap: () => Navigator.of(context).pop('')), FmBtn('Reset', onTap: () => Navigator.of(context).pop(keysFor(widget.c.id, const {})))]),
             [FmBtn('Cancel', onTap: () => Navigator.of(context).pop()), FmBtn('Use it', primary: true, onTap: x == null || bad ? null : () => Navigator.of(context).pop(x))],
           ),
         ],

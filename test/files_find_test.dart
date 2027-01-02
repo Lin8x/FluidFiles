@@ -8,6 +8,7 @@ import 'package:fluidtransfer/files/item.dart';
 import 'package:fluidtransfer/files/rename.dart';
 import 'package:fluidtransfer/files/search.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:fluidtransfer/ui/files/fm_keys.dart';
 import 'package:path/path.dart' as p;
 
 FsItem f(String name, {bool dir = false, int size = 10, DateTime? at}) => FsItem(path: '/x/$name', name: name, isDir: dir, size: size, modified: at ?? DateTime(2025, 3, 4));
@@ -61,6 +62,13 @@ void main() {
     expect(b[16], 1);
     final text = String.fromCharCodes(b.buffer.asUint16List(20));
     expect(text, 'C:\\a\x00D:\\é\x00\x00');
+  });
+
+  test('shortcuts as a Mac writes them', () {
+    expect(macKeys('Ctrl+Shift+N'), '⇧⌘N');
+    expect(macKeys('Ctrl+Alt+Backspace'), '⌥⌘⌫');
+    expect(macKeys('Space'), 'Space');
+    expect(macKeys('Ctrl+,'), '⌘,');
   });
 
   test('a second start hands its folder to the one that runs, with the right key only', () async {

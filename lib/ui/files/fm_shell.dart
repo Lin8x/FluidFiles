@@ -1664,7 +1664,7 @@ class FileManagerState extends State<FileManager> implements FmHost, SidebarHost
 
   Widget _search(double w, bool open) => SearchBox(key: _searchKey, ctl: ctl, focus: _searchFocus, width: w, open: open);
 
-  String _k(String id) => keysFor(id, look.keys);
+  String _k(String id) => shownKeys(keysFor(id, look.keys));
 
   /// The transfers button shows while something moves, and for a day after.
   bool get _transfersShown => ops.jobs.isNotEmpty || (engine.current?.active ?? false) || engine.store.history.any((h) => DateTime.now().difference(h.when) < const Duration(days: 1));
