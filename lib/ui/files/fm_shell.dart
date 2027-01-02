@@ -187,7 +187,7 @@ class FileManagerState extends State<FileManager> implements FmHost, SidebarHost
       ..drivesRefresher = drives.refresh
       ..deleteAsker = deleteNow
       ..arcAsker = _askArc
-      ..trashAsker = ((l) => _confirm('Move to the Trash?', l.length == 1 ? '“${p.basename(l.first)}” goes to the Trash. You can put it back from there.' : '${l.length} items go to the Trash. You can put them back from there.', 'Move to Trash', danger: false))
+      ..trashAsker = ((l) => _confirm('Move to the $trashName?', l.length == 1 ? '“${p.basename(l.first)}” goes to the $trashName. You can put it back from there.' : '${l.length} items go to the $trashName. You can put them back from there.', 'Move to $trashName', danger: false))
       ..init();
     unawaited(Ffmpeg.find());
     HiddenFolders.changed.addListener(_hiddenChanged);
@@ -453,7 +453,7 @@ class FileManagerState extends State<FileManager> implements FmHost, SidebarHost
     if (left == null || left.isEmpty) return;
     paths = left;
     final recs = await ops.moveToTrash(paths).catchError((_) => <TrashRecord>[]);
-    if (recs.isNotEmpty) ctl.say(recs.length == 1 ? 'Moved “${recs.first.name}” to the Trash' : 'Moved ${recs.length} items to the Trash', undo: true);
+    if (recs.isNotEmpty) ctl.say(recs.length == 1 ? 'Moved “${recs.first.name}” to the $trashName' : 'Moved ${recs.length} items to the $trashName', undo: true);
   }
 
   @override
@@ -784,7 +784,7 @@ class FileManagerState extends State<FileManager> implements FmHost, SidebarHost
     if (_inTrash) return deleteForever();
     final s = ctl.selection, n = s.length;
     if (n == 0 || ctl.fixed) return;
-    if (await _confirm(n == 1 ? 'Delete “${p.basename(s.first)}” for good?' : 'Delete $n items for good?', 'It won’t go to the Trash. This can’t be undone.', 'Delete')) await ctl.deleteNowSel();
+    if (await _confirm(n == 1 ? 'Delete “${p.basename(s.first)}” for good?' : 'Delete $n items for good?', 'It won’t go to the $trashName. This can’t be undone.', 'Delete')) await ctl.deleteNowSel();
   }
 
   /// One item is renamed in place, several in the Rename window.
@@ -852,7 +852,7 @@ class FileManagerState extends State<FileManager> implements FmHost, SidebarHost
   }
 
   Future<void> emptyTrash() async {
-    if (await _confirm('Empty the Trash?', 'Everything in the Trash is deleted for good. This can’t be undone.', 'Empty Trash')) await ctl.emptyTrash();
+    if (await _confirm('Empty the $trashName?', 'Everything in the $trashName is deleted for good. This can’t be undone.', 'Empty $trashName')) await ctl.emptyTrash();
   }
 
   /// Goes on with copies that were cut off when FluidFiles or the device stopped.
@@ -897,7 +897,7 @@ class FileManagerState extends State<FileManager> implements FmHost, SidebarHost
   void compare() => _twoFiles ? unawaited(showCompare(context, _sel.first, _sel.last)) : ctl.say('Select two files to compare.');
 
   Future<void> flatten(String dir) async {
-    if (await _confirm('Take all files out of the folders in “${ctl.locName(Loc.dir(dir))}”?', 'Files in every folder inside, however deep, come here. The empty folders go to the Trash.', 'Take out')) await ctl.flatten(dir);
+    if (await _confirm('Take all files out of the folders in “${ctl.locName(Loc.dir(dir))}”?', 'Files in every folder inside, however deep, come here. The empty folders go to the $trashName.', 'Take out')) await ctl.flatten(dir);
   }
 
   void copyText(String Function(String path) of) {
@@ -956,7 +956,7 @@ class FileManagerState extends State<FileManager> implements FmHost, SidebarHost
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               FmTitle('Change “${p.basename(archive)}”?', icon: Icons.folder_zip_rounded),
-              Text('${what[0].toUpperCase()}${what.substring(1)}. The archive is written again and the old one goes to the Trash.', style: TextStyle(fontSize: 14, color: c.mut)),
+              Text('${what[0].toUpperCase()}${what.substring(1)}. The archive is written again and the old one goes to the $trashName.', style: TextStyle(fontSize: 14, color: c.mut)),
               const SizedBox(height: 8),
               for (final (icon, name) in l.take(6))
                 Padding(
@@ -1593,14 +1593,14 @@ class FileManagerState extends State<FileManager> implements FmHost, SidebarHost
             TbGroup([
               if (has('restore')) TbButton(icon: Icons.restore_from_trash_rounded, label: labels ? 'Put back' : null, tooltip: 'Put back where it was', onTap: sel ? ctl.restoreSel : null),
               if (has('forever')) TbButton(icon: Icons.delete_forever_rounded, tooltip: 'Delete for good (${_k('delete')})', onTap: sel ? deleteForever : null),
-              if (has('empty')) TbButton(icon: Icons.delete_sweep_rounded, tooltip: 'Empty the Trash', onTap: ctl.pane.visible.isNotEmpty ? emptyTrash : null),
+              if (has('empty')) TbButton(icon: Icons.delete_sweep_rounded, tooltip: 'Empty the $trashName', onTap: ctl.pane.visible.isNotEmpty ? emptyTrash : null),
               if (has('new')) TbButton(buttonKey: _newKey, icon: Icons.add_rounded, tooltip: 'New folder or file', onTap: dir ? () => showMenuUnder(context, _newKey, _newItems()) : null),
               if (has('share') || picking && engine.settings.feature('send')) TbButton(icon: Icons.ios_share_rounded, tooltip: 'Share (${_k('share')})', onTap: sel ? share : null),
               if (has('cut')) TbButton(icon: Icons.content_cut_rounded, tooltip: 'Cut (${_k('cut')})', onTap: sel && !fixed ? () => ctl.copySel(cut: true) : null),
               if (has('copy')) TbButton(icon: Icons.content_copy_rounded, tooltip: 'Copy (${_k('copy')})', onTap: sel ? () => ctl.copySel() : null),
               if (has('paste')) TbButton(icon: Icons.content_paste_rounded, tooltip: 'Paste (${_k('paste')})', onTap: ctl.canPaste && (dir || ctl.canChangeArc) ? () => ctl.paste() : null),
               if (has('rename')) TbButton(icon: Icons.edit_rounded, tooltip: 'Rename (${_k('rename')})', onTap: sel && !fixed ? rename : null),
-              if (has('delete')) TbButton(icon: Icons.delete_outline_rounded, tooltip: fixed ? 'Take out of the archive (${_k('delete')})' : 'Move to Trash (${_k('delete')})', onTap: sel && (!fixed || ctl.canChangeArc) ? ctl.trashSel : null),
+              if (has('delete')) TbButton(icon: Icons.delete_outline_rounded, tooltip: fixed ? 'Take out of the archive (${_k('delete')})' : 'Move to $trashName (${_k('delete')})', onTap: sel && (!fixed || ctl.canChangeArc) ? ctl.trashSel : null),
               if (has('organize')) TbButton(icon: Icons.auto_awesome_mosaic_rounded, tooltip: 'Organize (${_k('organize')})', onTap: dir ? organize : null),
               TbButton(buttonKey: _moreKey, icon: Icons.more_horiz_rounded, tooltip: 'More', onTap: () => showMenuUnder(context, _moreKey, _moreItems())),
             ]),
@@ -1839,7 +1839,7 @@ class FileManagerState extends State<FileManager> implements FmHost, SidebarHost
         onTrash: (x) async {
           final r = await ctl.guard(() => ops.moveToTrash([x]));
           if (r == null || r.isEmpty) return false;
-          ctl.say('Moved “${r.first.name}” to the Trash', undo: true);
+          ctl.say('Moved “${r.first.name}” to the $trashName', undo: true);
           return true;
         },
       ),

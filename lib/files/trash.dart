@@ -22,6 +22,9 @@ class TrashRecord {
   String get name => p.basename(originalPath);
 }
 
+/// What this system calls it.
+final trashName = Platform.isWindows ? 'Recycle Bin' : 'Trash';
+
 /// A trash folder laid out like the freedesktop.org trash spec (`files/` plus `info/*.trashinfo`),
 /// so on Linux it is the same trash the desktop's own file manager and `gio trash` use.
 ///

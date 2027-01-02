@@ -18,6 +18,7 @@ import '../files/organize.dart';
 import '../files/places.dart';
 import '../files/quick_key.dart';
 import '../files/system.dart';
+import '../files/trash.dart';
 import 'files/fm_cloud.dart' show BackupMoved;
 import 'layout.dart';
 import 'look.dart';
@@ -315,7 +316,7 @@ class CopyingScreen extends StatelessWidget {
           control: SelectBtn(value: s.fm['copyInTurn'] == true, options: const [(false, 'At the same time'), (true, 'One after another')], onChanged: (v) => put('copyInTurn', v)),
         ),
         SettingRow.toggle(title: 'Go on after a restart', sub: 'A copy that was cut off starts again where it stopped', value: s.fm['copyGoOn'] != false, onChanged: (v) => put('copyGoOn', v)),
-        SettingRow.toggle(title: 'Ask before moving to the Trash', value: s.fm['askTrash'] == true, onChanged: (v) => put('askTrash', v)),
+        SettingRow.toggle(title: 'Ask before moving to the $trashName', value: s.fm['askTrash'] == true, onChanged: (v) => put('askTrash', v)),
       ]),
     ];
   });
@@ -470,7 +471,7 @@ class _FileTypesScreenState extends State<FileTypesScreen> {
         SettingRow.toggle(title: 'Open archives like folders', sub: 'Off: they open in your archive app', value: s.arcFolders, onChanged: (v) => _set(() => s.arcFolders = v)),
         SettingRow(
           title: 'After extracting',
-          control: SelectBtn(value: s.arcAfter, options: const [('open', 'Open the new folder'), ('stay', 'Stay here'), ('trash', 'Move the archive to the Trash')], onChanged: (v) => _set(() => s.arcAfter = v)),
+          control: SelectBtn(value: s.arcAfter, options: [('open', 'Open the new folder'), ('stay', 'Stay here'), ('trash', 'Move the archive to the $trashName')], onChanged: (v) => _set(() => s.arcAfter = v)),
         ),
       ]),
       Group(children: [

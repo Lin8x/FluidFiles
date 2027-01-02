@@ -8,6 +8,7 @@ import '../../files/item.dart';
 import '../../files/kinds.dart';
 import '../../files/ops.dart';
 import '../layout.dart';
+import '../../files/trash.dart';
 import 'fm_theme.dart';
 
 /// Ctrl (Cmd on macOS) copies instead of moving; Shift forces a move.
@@ -179,7 +180,7 @@ class QuickSpec {
   const QuickSpec(this.icon, this.label, this.onTap);
 
   /// The label under the icon: one word.
-  String get short => label.split(' ').first == 'Move' ? 'Trash' : label.split(' ').first;
+  String get short => label.split(' ').first == 'Move' ? (trashName == 'Trash' ? trashName : 'Delete') : label.split(' ').first;
 }
 
 /// Shows a compact menu at [at] (global position). In the phone layout it slides up from the
@@ -972,7 +973,7 @@ class _ConflictDialogState extends State<ConflictDialog> {
             style: TextStyle(fontSize: 19, fontWeight: FontWeight.w700, color: c.ink),
           ),
           const SizedBox(height: 6),
-          Text(k.folders ? 'Merge puts the files of both in one folder. Replace moves the old folder to the Trash.' : 'Replace it, keep both (the new one gets a number), or skip it?', style: TextStyle(fontSize: 14, color: c.mut)),
+          Text(k.folders ? 'Merge puts the files of both in one folder. Replace moves the old folder to the $trashName.' : 'Replace it, keep both (the new one gets a number), or skip it?', style: TextStyle(fontSize: 14, color: c.mut)),
           const SizedBox(height: 14),
           IntrinsicHeight(child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [side('Already there', k.existing), const SizedBox(width: 10), side('New', k.incoming)])),
           if (widget.remaining > 1) Padding(padding: const EdgeInsets.only(top: 10), child: FmCheck('Do this for the other ${widget.remaining - 1}', all, (v) => setState(() => all = v))),

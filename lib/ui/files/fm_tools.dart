@@ -11,6 +11,7 @@ import '../../files/fastio.dart';
 import '../../files/item.dart';
 import '../../files/kinds.dart';
 import '../layout.dart';
+import '../../files/trash.dart';
 import 'controller.dart';
 import 'fm_views.dart' show BigIcon;
 import 'fm_quicklook.dart' show shortPlace;
@@ -56,7 +57,7 @@ class _DuplicatesState extends State<_Duplicates> {
     final ctl = widget.ctl, gone = await ctl.guard(() => ctl.ops.moveToTrash(_off.toList()));
     if (!mounted) return;
     Navigator.of(context).pop();
-    if (gone != null && gone.isNotEmpty) ctl.say('Moved ${gone.length} cop${gone.length == 1 ? 'y' : 'ies'} to the Trash', undo: true);
+    if (gone != null && gone.isNotEmpty) ctl.say('Moved ${gone.length} cop${gone.length == 1 ? 'y' : 'ies'} to the $trashName', undo: true);
   }
 
   @override
@@ -120,7 +121,7 @@ class _DuplicatesState extends State<_Duplicates> {
           ),
         FmButtons([
           FmBtn('Close', onTap: () => Navigator.of(context).pop()),
-          if (l != null && l.isNotEmpty) FmBtn('Move ${_off.length} to Trash', primary: true, onTap: _off.isEmpty || risky || _busy ? null : _go),
+          if (l != null && l.isNotEmpty) FmBtn('Move ${_off.length} to $trashName', primary: true, onTap: _off.isEmpty || risky || _busy ? null : _go),
         ]),
       ],
     );

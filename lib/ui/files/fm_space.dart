@@ -9,6 +9,7 @@ import '../../files/kinds.dart';
 import '../../files/space.dart';
 import '../layout.dart';
 import '../widgets.dart' show SelectBtn;
+import '../../files/trash.dart';
 import 'fm_apps.dart';
 import 'fm_icons.dart';
 import 'fm_props.dart' show FmTabs;
@@ -83,7 +84,7 @@ class _SpacePageState extends State<SpacePage> {
     MenuSpec('Open', icon: Icons.open_in_new_rounded, onTap: () => widget.onOpen(n.path)),
     MenuSpec('Show in folder', icon: Icons.folder_open_rounded, onTap: () => widget.onReveal(n.path)),
     const MenuSpec.divider(),
-    MenuSpec('Move to Trash', icon: Icons.delete_outline_rounded, danger: true, onTap: () => _trash(n)),
+    MenuSpec('Move to $trashName', icon: Icons.delete_outline_rounded, danger: true, onTap: () => _trash(n)),
   ]);
 
   @override
@@ -388,7 +389,7 @@ class _SpacePageState extends State<SpacePage> {
                   const SizedBox(width: 8),
                   Text(fileSize(n.size), style: TextStyle(fontSize: 13, color: c.mut)),
                   TbButton(icon: Icons.folder_open_rounded, tooltip: 'Show in folder', onTap: () => widget.onReveal(n.path)),
-                  TbButton(icon: Icons.delete_outline_rounded, tooltip: 'Move to Trash', onTap: () => _trash(n)),
+                  TbButton(icon: Icons.delete_outline_rounded, tooltip: 'Move to $trashName', onTap: () => _trash(n)),
                 ],
               ),
             ),

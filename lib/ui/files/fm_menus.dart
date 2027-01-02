@@ -57,7 +57,7 @@ extension FmMenus on FileManagerState {
       if (_inTrash) ...[
         MenuSpec('Put back', icon: Icons.restore_from_trash_rounded, onTap: sel ? ctl.restoreSel : null),
         MenuSpec('Delete for good', icon: Icons.delete_forever_rounded, onTap: sel ? deleteForever : null),
-        MenuSpec('Empty Trash', icon: Icons.delete_sweep_rounded, onTap: ctl.pane.visible.isNotEmpty ? emptyTrash : null),
+        MenuSpec('Empty $trashName', icon: Icons.delete_sweep_rounded, onTap: ctl.pane.visible.isNotEmpty ? emptyTrash : null),
         const MenuSpec.divider(),
       ],
       MenuSpec('Organize…', icon: Icons.auto_awesome_mosaic_rounded, shortcut: _k('organize'), onTap: dir ? organize : null),
@@ -69,7 +69,7 @@ extension FmMenus on FileManagerState {
       MenuSpec('Copy', icon: Icons.content_copy_rounded, shortcut: _k('copy'), onTap: sel && !_inTrash ? () => ctl.copySel() : null),
       MenuSpec('Paste', icon: Icons.content_paste_rounded, shortcut: _k('paste'), onTap: ctl.canPaste && dir ? () => ctl.paste() : null),
       MenuSpec('Rename', icon: Icons.edit_rounded, shortcut: _k('rename'), onTap: sel && !fixed ? rename : null),
-      MenuSpec('Move to Trash', icon: Icons.delete_outline_rounded, shortcut: _k('delete'), onTap: sel && !fixed ? ctl.trashSel : null),
+      MenuSpec('Move to $trashName', icon: Icons.delete_outline_rounded, shortcut: _k('delete'), onTap: sel && !fixed ? ctl.trashSel : null),
       const MenuSpec.divider(),
       MenuSpec('Quick Look', icon: Icons.visibility_rounded, shortcut: _k('look'), onTap: sel ? quickLook : null),
       MenuSpec('Duplicate', icon: Icons.copy_all_rounded, shortcut: _k('duplicate'), onTap: sel && dir ? ctl.duplicate : null),
@@ -151,7 +151,7 @@ extension FmMenus on FileManagerState {
         MenuSpec('Put back', icon: Icons.restore_from_trash_rounded, onTap: ctl.restoreSel),
         MenuSpec('Delete for good…', icon: Icons.delete_forever_rounded, danger: true, onTap: deleteForever),
         const MenuSpec.divider(),
-        MenuSpec('Empty Trash…', icon: Icons.delete_sweep_rounded, onTap: emptyTrash),
+        MenuSpec('Empty $trashName…', icon: Icons.delete_sweep_rounded, onTap: emptyTrash),
       ]);
     }
     final send = s.feature('send');
@@ -185,7 +185,7 @@ extension FmMenus on FileManagerState {
         QuickSpec(Icons.content_copy_rounded, 'Copy', () => ctl.copySel()),
         QuickSpec(Icons.edit_rounded, one ? 'Rename' : 'Rename all', one ? () => ctl.startRename(it.path) : rename),
         if (send) QuickSpec(Icons.ios_share_rounded, 'Share', share),
-        QuickSpec(Icons.delete_outline_rounded, 'Move to Trash', ctl.trashSel),
+        QuickSpec(Icons.delete_outline_rounded, 'Move to $trashName', ctl.trashSel),
       ],
       [
         MenuSpec('Open', icon: Icons.open_in_new_rounded, shortcut: 'Enter', onTap: ctl.openSelected),
@@ -253,7 +253,7 @@ extension FmMenus on FileManagerState {
   Future<void> _backgroundMenu(Offset at, PaneState pane) async {
     _menuAt = at;
     if (_inTrash) {
-      return showFmMenu(context, at, [MenuSpec('Empty Trash…', icon: Icons.delete_sweep_rounded, onTap: ctl.pane.visible.isNotEmpty ? emptyTrash : null)]);
+      return showFmMenu(context, at, [MenuSpec('Empty $trashName…', icon: Icons.delete_sweep_rounded, onTap: ctl.pane.visible.isNotEmpty ? emptyTrash : null)]);
     }
     final dir = pane.loc.isDir;
     if (dir && _systemFirst) return _systemMenu(at);
@@ -285,7 +285,7 @@ extension FmMenus on FileManagerState {
 
   Future<void> _placeMenu(Loc l, Offset at) async {
     if (l.kind == 'trash') {
-      return showFmMenu(context, at, [MenuSpec('Open', icon: Icons.open_in_new_rounded, onTap: () => ctl.go(l)), MenuSpec('Empty Trash…', icon: Icons.delete_sweep_rounded, danger: true, onTap: ctl.trashCount > 0 ? emptyTrash : null)]);
+      return showFmMenu(context, at, [MenuSpec('Open', icon: Icons.open_in_new_rounded, onTap: () => ctl.go(l)), MenuSpec('Empty $trashName…', icon: Icons.delete_sweep_rounded, danger: true, onTap: ctl.trashCount > 0 ? emptyTrash : null)]);
     }
     final it = await FsItem.stat(l.path!);
     if (it == null || !mounted) return;
@@ -453,7 +453,7 @@ extension FmMenus on FileManagerState {
               if (kde) MenuSpec('Copy location', icon: Icons.link_rounded, onTap: copyPath),
               if (!kde) ...[MenuSpec('Move to…', onTap: () => _toFolder(move: true)), MenuSpec('Copy to…', onTap: () => _toFolder(move: false))],
               MenuSpec('Rename…', icon: Icons.edit_rounded, onTap: single ? () => ctl.startRename(it.path) : null),
-              MenuSpec('Move to Trash', icon: Icons.delete_outline_rounded, onTap: ctl.trashSel),
+              MenuSpec('Move to $trashName', icon: Icons.delete_outline_rounded, onTap: ctl.trashSel),
               const MenuSpec.divider(),
               if (single && !it.isDir && isArchiveName(it.name)) MenuSpec('Extract', icon: Icons.unarchive_rounded, onTap: () => extractAll(it.path)),
               kde ? _compressTo(paths) : MenuSpec('Compress…', icon: Icons.folder_zip_outlined, onTap: compress),
@@ -503,7 +503,7 @@ extension FmMenus on FileManagerState {
               const NativeItem('open', 'Open'),
               if (apps.isNotEmpty) NativeItem('with', 'Open With', sub: [for (final (i, a) in apps.indexed) NativeItem('app:$i', '${a.name}${i == 0 ? ' (default)' : ''}')]),
               const NativeItem.line(),
-              const NativeItem('trash', 'Move to Trash'),
+              NativeItem('trash', 'Move to $trashName'),
               const NativeItem.line(),
               const NativeItem('info', 'Get Info'),
               NativeItem('rename', 'Rename', enabled: single),

@@ -20,6 +20,7 @@ import '../backup.dart';
 import '../layout.dart';
 import '../settings.dart' show SetPage;
 import '../widgets.dart' show Group, Row1, SelectBtn, SettingRow, Sub;
+import '../../files/trash.dart';
 import 'fm_apps.dart';
 import 'fm_theme.dart';
 import 'fm_widgets.dart';
@@ -910,7 +911,7 @@ Future<bool> _ask(BuildContext context, String title, String text, String action
 Future<bool> askDeleteOnline(BuildContext context, int n, CloudAccount a) => _ask(
   context,
   n == 1 ? 'Delete it from ${a.kind.short}?' : 'Delete $n items from ${a.kind.short}?',
-  'It isn’t on this ${engine.kind}, or holds things that aren’t, so it can’t be put back from the Trash here.${a.versions != 'service' ? ' A copy is kept with the old versions.' : const {CloudKind.gdrive, CloudKind.onedrive, CloudKind.dropbox}.contains(a.kind) ? ' You can get it back from the trash on ${a.kind.short}’s website.' : ''}',
+  'It isn’t on this ${engine.kind}, or holds things that aren’t, so it can’t be put back from the $trashName here.${a.versions != 'service' ? ' A copy is kept with the old versions.' : const {CloudKind.gdrive, CloudKind.onedrive, CloudKind.dropbox}.contains(a.kind) ? ' You can get it back from the trash on ${a.kind.short}’s website.' : ''}',
   'Delete',
 );
 
@@ -945,7 +946,7 @@ class _FoldersDialogState extends State<_FoldersDialog> {
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       const FmTitle('Folders to sync'),
-      const PageText('The others stay in the cloud and don’t show here. Copies of them on this device go to the Trash.'),
+      PageText('The others stay in the cloud and don’t show here. Copies of them on this device go to the $trashName.'),
       const SizedBox(height: 8),
       if (problem != null) PageText(problem!) else if (names == null) const PageText('Asking for the folders…') else if (names!.isEmpty) const PageText('There are no folders yet.'),
       for (final n in names ?? const <String>[]) FmCheck(n, !off.contains(n), (v) => setState(() => v ? off.remove(n) : off.add(n))),

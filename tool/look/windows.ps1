@@ -46,7 +46,7 @@ $p.Refresh(); if (-not $p.HasExited) { $p.Kill() }
 $q = Start-Process $exe.FullName -ArgumentList "`"$HOME\Documents\Lease agreement.pdf`"" -PassThru
 Start-Sleep 12; $q.Refresh(); [W]::SetForegroundWindow($q.MainWindowHandle) | Out-Null; Start-Sleep 1
 Shot '4-pdf-folder'
-[System.Windows.Forms.SendKeys]::SendWait(' '); Start-Sleep 4; Shot '5-pdf'
+[System.Windows.Forms.SendKeys]::SendWait(' '); Start-Sleep 3; Shot '5-pdf'; Start-Sleep 12; Shot '5-pdf-later'
 [System.Windows.Forms.SendKeys]::SendWait('{ESC}'); Start-Sleep 1
 [W]::keybd_event(0x12, 0, 0, [IntPtr]::Zero); [W]::keybd_event(0x20, 0, 0, [IntPtr]::Zero)
 [W]::keybd_event(0x20, 0, 2, [IntPtr]::Zero); [W]::keybd_event(0x12, 0, 2, [IntPtr]::Zero)

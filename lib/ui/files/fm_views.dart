@@ -13,6 +13,7 @@ import '../../files/git.dart';
 import '../../files/item.dart';
 import '../../files/kinds.dart';
 import '../layout.dart';
+import '../../files/trash.dart';
 import 'controller.dart';
 import 'fm_bars.dart';
 import 'fm_drag.dart';
@@ -132,7 +133,7 @@ class FilesView extends StatelessWidget {
               : photos
               ? 'No photos or videos in this folder'
               : pane.loc.kind == 'trash'
-              ? 'The Trash is empty'
+              ? 'The $trashName is empty'
               : pane.loc.kind == 'recent'
               ? 'Nothing opened recently'
               : 'This folder is empty',

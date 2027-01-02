@@ -222,7 +222,7 @@ class _TrashStep extends UndoStep {
   List<TrashRecord> records;
   _TrashStep(this.records);
   @override
-  String get label => records.length == 1 ? 'Move to Trash of “${records.first.name}”' : 'Move to Trash of ${records.length} items';
+  String get label => records.length == 1 ? 'Move to $trashName of “${records.first.name}”' : 'Move to $trashName of ${records.length} items';
   @override
   Future<void> undo(FileOps ops) => ops._putBack(records.reversed);
   @override

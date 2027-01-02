@@ -12,6 +12,7 @@ import '../../files/netplaces.dart';
 import '../layout.dart';
 import '../widgets.dart' show deviceIcon;
 import '../window.dart';
+import '../../files/trash.dart';
 import 'controller.dart';
 import 'fm_cloud.dart';
 import 'fm_drag.dart';
@@ -260,7 +261,7 @@ class FmSidebar extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 _Item(
-                  label: 'Trash',
+                  label: trashName,
                   icon: ctl.trashCount > 0 ? Icons.delete_rounded : Icons.delete_outline_rounded,
                   rail: rail,
                   big: drawer,

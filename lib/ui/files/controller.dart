@@ -538,7 +538,7 @@ class FmController extends ChangeNotifier {
       case 'recent':
         return 'Recent';
       case 'trash':
-        return 'Trash';
+        return trashName;
       case 'app':
         return {'nearby': 'Nearby', 'activity': 'Transfers', 'settings': 'Settings', 'network': 'Network', 'pc': 'This ${Platform.isAndroid ? 'phone' : 'computer'}', 'space': 'Space', 'cloud': 'Cloud and backup'}[l.app] ??
             (l.app!.startsWith('device:') ? 'Device' : l.app!);
@@ -1619,7 +1619,7 @@ class FmController extends ChangeNotifier {
         if (pn.loc.isArc && pn.loc.path == archive) await load(pn);
       }
     }
-    say('Changed “${p.basename(archive)}”. The old one is in the Trash', undo: true);
+    say('Changed “${p.basename(archive)}”. The old one is in the $trashName', undo: true);
   }
 
   List<String> get selection => [...pane.selectedPaths];
@@ -1829,12 +1829,12 @@ class FmController extends ChangeNotifier {
       }
       // Some drives (network folders, cards) have no trash.
       if (await FileSystemEntity.type(s.first, followLinks: false) == FileSystemEntityType.notFound) return say(_fsMessage(e), error: true);
-      say('This can’t go to the Trash. ${_fsMessage(e)}', error: true, action: 'Delete for good…', onAction: () => deleteAsker?.call());
+      say('This can’t go to the $trashName. ${_fsMessage(e)}', error: true, action: 'Delete for good…', onAction: () => deleteAsker?.call());
       return;
     }
     if (recs.isEmpty) return;
     pn.sel.clear();
-    say(recs.length == 1 ? 'Moved “${recs.first.name}” to the Trash' : 'Moved ${recs.length} items to the Trash', undo: true);
+    say(recs.length == 1 ? 'Moved “${recs.first.name}” to the $trashName' : 'Moved ${recs.length} items to the $trashName', undo: true);
   }
 
   /// Set by the window: asks before anything goes to the Trash, for who wants that.
@@ -1878,7 +1878,7 @@ class FmController extends ChangeNotifier {
   Future<void> emptyTrash() async {
     final n = await _guard(() => ops.emptyTrash());
     if (n == null) return;
-    say(n == 0 ? 'The Trash was already empty.' : 'Emptied the Trash');
+    say(n == 0 ? 'The $trashName was already empty.' : 'Emptied the $trashName');
     trashCount = 0;
     for (final t in tabs) {
       for (final pn in t.panes) {
