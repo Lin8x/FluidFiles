@@ -138,6 +138,8 @@ void main() {
     await goTo(t, const Loc.app('settings'));
     expect(find.text('System integration'), findsOneWidget);
     expect(find.byType(AboutScreen), findsNothing);
+    await t.ensureVisible(find.text('System integration'));
+    await idle(t);
     await t.tap(find.text('System integration'));
     await idle(t);
     expect(find.text('Right-click opens'), findsOneWidget);

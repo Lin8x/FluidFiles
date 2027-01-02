@@ -37,7 +37,7 @@ void main() {
   String photo(String name, {int w = 400, int h = 200}) {
     final im = img.fill(img.Image(width: w, height: h), color: img.ColorRgb8(200, 80, 40));
     im.exif.imageIfd['Artist'] = 'Demo';
-    im.exif.gpsIfd['GPSLatitudeRef'] = 'N';
+    im.exif.gpsIfd.setGpsLocation(latitude: 12.5, longitude: 45.25);
     final f = File(p.join(a, name))..writeAsBytesSync(img.encodeJpg(im));
     return f.path;
   }
