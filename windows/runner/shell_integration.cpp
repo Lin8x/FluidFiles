@@ -27,7 +27,8 @@ namespace {
 constexpr UINT kShowMenu = WM_APP + 0x46;
 
 // Posted when work on another thread is done: Dart is only answered from this one.
-constexpr UINT kDone = WM_APP + 0x47;
+// 0x47 is file_drag.cpp's.
+constexpr UINT kDone = WM_APP + 0x48;
 
 struct Done {
   std::unique_ptr<flutter::MethodResult<EncodableValue>> result;

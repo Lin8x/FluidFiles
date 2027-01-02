@@ -46,10 +46,17 @@ $p.Refresh(); if (-not $p.HasExited) { $p.Kill() }
 $q = Start-Process $exe.FullName -ArgumentList "`"$HOME\Documents\Lease agreement.pdf`"" -PassThru
 Start-Sleep 12; $q.Refresh(); [W]::SetForegroundWindow($q.MainWindowHandle) | Out-Null; Start-Sleep 1
 Shot '4-pdf-folder'
-[System.Windows.Forms.SendKeys]::SendWait(' '); Start-Sleep 3; Shot '5-pdf'; Start-Sleep 12; Shot '5-pdf-later'
+[System.Windows.Forms.SendKeys]::SendWait(' '); Start-Sleep 3; Shot '5-pdf'; Start-Sleep 3; Shot '5-pdf-later'
+# The made-up PDF has pale blue pages.
+$i = New-Object System.Drawing.Bitmap "$pwd\look\5-pdf-later.png"; $blue = 0
+for ($px = 200; $px -lt $i.Width; $px += 10) { for ($py = 100; $py -lt $i.Height - 100; $py += 10) {
+  $k = $i.GetPixel($px, $py); if ([Math]::Abs($k.R - 217) -lt 6 -and [Math]::Abs($k.G - 234) -lt 6 -and $k.B -gt 248) { $blue++ } } }
+$i.Dispose(); "$blue points of the PDF's page"
+
 [System.Windows.Forms.SendKeys]::SendWait('{ESC}'); Start-Sleep 1
 [W]::keybd_event(0x12, 0, 0, [IntPtr]::Zero); [W]::keybd_event(0x20, 0, 0, [IntPtr]::Zero)
 [W]::keybd_event(0x20, 0, 2, [IntPtr]::Zero); [W]::keybd_event(0x12, 0, 2, [IntPtr]::Zero)
 Start-Sleep 2; Shot '6-quick-search'
 $q.Refresh(); if (-not $q.HasExited) { $q.Kill() }
 if ($n.L -eq $r.L) { Write-Output "::error::dragging the bar didn't move the window"; exit 1 }
+if ($blue -lt 50) { Write-Output "::error::Quick Look doesn't show the PDF"; exit 1 }
