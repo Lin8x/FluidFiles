@@ -111,7 +111,7 @@ extension ConvertOps on FileOps {
       });
       return (made: r.created, failed: failed.toList());
     } finally {
-      if (await stage.exists()) await stage.delete(recursive: true);
+      await _clear(stage);
     }
   }
 }

@@ -27,7 +27,7 @@ extension ArchiveOps on FileOps {
       _changed([out]);
       return out;
     } finally {
-      if (await stage.exists()) await stage.delete(recursive: true);
+      await _clear(stage);
     }
   }
 
@@ -39,7 +39,7 @@ extension ArchiveOps on FileOps {
       final kids = [await for (final x in stage.list(followLinks: false)) x.path];
       return await transfer(kids, destDir, move: true, ask: ask, fresh: true);
     } finally {
-      if (await stage.exists()) await stage.delete(recursive: true);
+      await _clear(stage);
     }
   }
 
@@ -48,6 +48,20 @@ extension ArchiveOps on FileOps {
     final box = await ArcTemp.dir.createTemp('open-');
     if (!await _unpack(archive, box, only: {inner}, password: password, bytes: bytes)) return null;
     return p.join(box.path, p.posix.basename(inner));
+  }
+
+  /// Takes away what a job no longer needs. Windows keeps a file while the work that was just
+  /// canceled lets go of it, so it's tried for a moment.
+  Future<void> _clear(FileSystemEntity x) async {
+    for (var n = 0; ; n++) {
+      try {
+        if (await x.exists()) await x.delete(recursive: true);
+        return;
+      } on FileSystemException {
+        if (n == 20) return;
+        await Future<void>.delayed(const Duration(milliseconds: 150));
+      }
+    }
   }
 
   /// A hidden folder on the same drive, so the finished files move into place at once.
@@ -78,7 +92,7 @@ extension ArchiveOps on FileOps {
       return out;
     } finally {
       for (final x in [part, '$part.tarpart', '$part.$format']) {
-        if (File(x).existsSync()) await File(x).delete();
+        await _clear(File(x));
       }
     }
   }
@@ -137,7 +151,7 @@ extension ArchiveOps on FileOps {
       _changed([archive]);
       return true;
     } finally {
-      if (await stage.exists()) await stage.delete(recursive: true);
+      await _clear(stage);
     }
   }
 

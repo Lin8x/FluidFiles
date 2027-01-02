@@ -68,7 +68,7 @@ void main() {
       expect(p.basename(dir!), 'Trip (2)', reason: 'Trip is still there; one folder, not Trip/Trip');
       expect(File(p.join(dir, 'notes.txt')).readAsStringSync(), 'hello');
       expect(File(p.join(dir, 'Édité', 'ü.txt')).readAsStringSync(), 'unicode');
-      expect(File(p.join(dir, 'run.sh')).statSync().mode & 0x40, isNot(0), reason: 'still runnable');
+      if (!Platform.isWindows) expect(File(p.join(dir, 'run.sh')).statSync().mode & 0x40, isNot(0), reason: 'still runnable');
       await ops.undo();
       expect(Directory(dir).existsSync(), isFalse);
       expect(tmp.listSync().where((e) => p.basename(e.path).startsWith('.')), isEmpty, reason: 'nothing left behind');
